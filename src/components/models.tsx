@@ -1,0 +1,437 @@
+"use client";
+
+import { useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import * as THREE from "three";
+import type { ModeId } from "@/lib/security";
+
+type P = { color: string; streak: number; progress: number };
+
+const GOLD = "#f2b544";
+const CORAL = "#ff6b4a";
+
+/** Material "holográfico": cor sólida, não afetado por tone mapping para o bloom pegar. */
+const Glow = ({ color, opacity = 1, wire = false }: { color: string; opacity?: number; wire?: boolean }) => (
+  <meshBasicMaterial color={color} wireframe={wire} transparent={opacity < 1} opacity={opacity} toneMapped={false} />
+);
+
+/* --------------------------------------------------------------- Central */
+function Reactor({ color, progress }: P) {
+  const a = useRef<THREE.Group>(null!);
+  const b = useRef<THREE.Group>(null!);
+  const c = useRef<THREE.Group>(null!);
+  const core = useRef<THREE.Mesh>(null!);
+  useFrame((s, dt) => {
+    a.current.rotation.z += dt * 0.5;
+    b.current.rotation.z -= dt * 0.32;
+    c.current.rotation.z += dt * 0.12;
+    c.current.rotation.x = Math.sin(s.clock.elapsedTime * 0.4) * 0.25;
+    const pulse = 1 + Math.sin(s.clock.elapsedTime * 2.2) * 0.06 + progress * 0.12;
+    core.current.scale.setScalar(pulse);
+  });
+  const coils = useMemo(() => Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2), []);
+  return (
+    <group>
+      <mesh ref={core}>
+        <sphereGeometry args={[0.32, 32, 32]} />
+        <meshBasicMaterial color="#ffffff" toneMapped={false} />
+      </mesh>
+      <mesh>
+        <icosahedronGeometry args={[0.62, 1]} />
+        <Glow color={color} wire />
+      </mesh>
+      <group ref={a}>
+        <mesh>
+          <torusGeometry args={[1.05, 0.035, 12, 128]} />
+          <Glow color={color} />
+        </mesh>
+        {coils.map((r, i) => (
+          <mesh key={i} position={[Math.cos(r) * 1.45, Math.sin(r) * 1.45, 0]} rotation={[0, 0, r]}>
+            <boxGeometry args={[0.34, 0.14, 0.14]} />
+            <Glow color={color} opacity={0.85} />
+          </mesh>
+        ))}
+      </group>
+      <group ref={b}>
+        <mesh>
+          <torusGeometry args={[1.8, 0.015, 8, 12 * 8]} />
+          <Glow color={GOLD} opacity={0.9} />
+        </mesh>
+        <mesh>
+          <torusGeometry args={[1.8, 0.05, 8, 24]} />
+          <Glow color={color} opacity={0.25} wire />
+        </mesh>
+      </group>
+      <group ref={c}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[2.25, 0.01, 8, 160, Math.PI * 1.4]} />
+          <Glow color={color} opacity={0.6} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/* ----------------------------------------------------------------- Treino */
+const BODY: { p: [number, number, number]; r: [number, number, number]; s: [number, number]; sc?: [number, number, number] }[] = [
+  { p: [0, 0.75, 0], r: [0, 0, 0], s: [0.36, 0.7], sc: [1.15, 1, 0.68] }, // tronco
+  { p: [0, 0.0, 0], r: [0, 0, 0], s: [0.3, 0.12], sc: [1.1, 1, 0.7] }, // pelve
+  { p: [-0.62, 0.78, 0], r: [0, 0, 0.12], s: [0.1, 0.5] },
+  { p: [0.62, 0.78, 0], r: [0, 0, -0.12], s: [0.1, 0.5] },
+  { p: [-0.74, 0.18, 0], r: [0, 0, 0.06], s: [0.08, 0.5] },
+  { p: [0.74, 0.18, 0], r: [0, 0, -0.06], s: [0.08, 0.5] },
+  { p: [-0.22, -0.72, 0], r: [0, 0, 0.03], s: [0.15, 0.78] },
+  { p: [0.22, -0.72, 0], r: [0, 0, -0.03], s: [0.15, 0.78] },
+  { p: [-0.24, -1.62, 0], r: [0, 0, 0.02], s: [0.1, 0.78] },
+  { p: [0.24, -1.62, 0], r: [0, 0, -0.02], s: [0.1, 0.78] },
+];
+const NODES: [number, number, number][] = [
+  [-0.22, 1.0, 0.24], [0.22, 1.0, 0.24], // peito
+  [-0.5, 1.2, 0.05], [0.5, 1.2, 0.05], // ombros
+  [-0.64, 0.8, 0.1], [0.64, 0.8, 0.1], // bíceps
+  [0, 0.5, 0.25], // core
+  [-0.22, -0.55, 0.15], [0.22, -0.55, 0.15], // quadríceps
+  [-0.24, -1.55, -0.1], [0.24, -1.55, -0.1], // panturrilhas
+];
+function Body({ color }: P) {
+  const scan = useRef<THREE.Mesh>(null!);
+  const nodes = useRef<THREE.Group>(null!);
+  useFrame((s) => {
+    const t = s.clock.elapsedTime;
+    const y = Math.sin(t * 0.8) * 1.75 - 0.05;
+    scan.current.position.y = y;
+    nodes.current.children.forEach((n, i) => {
+      const d = Math.abs(NODES[i][1] - y);
+      const k = Math.max(0, 1 - d * 1.4);
+      n.scale.setScalar(0.5 + k * 1.2);
+    });
+  });
+  return (
+    <group position={[0, 0.1, 0]} scale={0.9}>
+      <mesh position={[0, 1.55, 0]}>
+        <sphereGeometry args={[0.24, 24, 24]} />
+        <Glow color={color} wire />
+      </mesh>
+      <mesh position={[0, 1.25, 0]}>
+        <cylinderGeometry args={[0.08, 0.1, 0.16, 12]} />
+        <Glow color={color} opacity={0.5} wire />
+      </mesh>
+      {BODY.map((b, i) => (
+        <group key={i} position={b.p} rotation={b.r} scale={b.sc ?? [1, 1, 1]}>
+          <mesh>
+            <capsuleGeometry args={[b.s[0], b.s[1], 6, 16]} />
+            <Glow color={color} opacity={0.14} />
+          </mesh>
+          <mesh>
+            <capsuleGeometry args={[b.s[0] * 1.01, b.s[1], 6, 12]} />
+            <Glow color={color} opacity={0.55} wire />
+          </mesh>
+        </group>
+      ))}
+      <group ref={nodes}>
+        {NODES.map((p, i) => (
+          <mesh key={i} position={p}>
+            <sphereGeometry args={[0.07, 12, 12]} />
+            <Glow color={i % 3 === 0 ? CORAL : GOLD} />
+          </mesh>
+        ))}
+      </group>
+      <mesh ref={scan} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.95, 0.008, 6, 96]} />
+        <Glow color={color} />
+      </mesh>
+    </group>
+  );
+}
+
+/* --------------------------------------------------------------- Nutrição */
+function Nutrition({ color }: P) {
+  const g = useRef<THREE.Group>(null!);
+  const orbit = useRef<THREE.Group>(null!);
+  const arcs = [
+    { r: 1.0, share: 0.3, c: color },
+    { r: 1.35, share: 0.45, c: GOLD },
+    { r: 1.7, share: 0.25, c: CORAL },
+  ];
+  useFrame((s, dt) => {
+    g.current.rotation.z += dt * 0.1;
+    orbit.current.rotation.y += dt * 0.7;
+  });
+  return (
+    <group rotation={[-0.9, 0, 0]}>
+      <group ref={g}>
+        {arcs.map((a, i) => (
+          <group key={i} rotation={[0, 0, i * 1.4]}>
+            <mesh>
+              <torusGeometry args={[a.r, 0.1, 16, 96, Math.PI * 2 * a.share]} />
+              <Glow color={a.c} opacity={0.8} />
+            </mesh>
+            <mesh rotation={[0, 0, 0]}>
+              <torusGeometry args={[a.r, 0.012, 6, 128]} />
+              <Glow color={a.c} opacity={0.5} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.1]}>
+        <cylinderGeometry args={[0.6, 0.6, 0.04, 48]} />
+        <Glow color={color} opacity={0.3} />
+      </mesh>
+      <group ref={orbit} rotation={[Math.PI / 2, 0, 0]}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <mesh key={i} position={[Math.cos((i / 5) * Math.PI * 2) * 0.35, Math.sin((i / 5) * Math.PI * 2) * 0.35, 0]}>
+            <sphereGeometry args={[0.09, 16, 16]} />
+            <Glow color={["#fff", GOLD, CORAL, color, "#ffffff"][i]} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+/* ------------------------------------------------------------------- Sono */
+function Sleep({ color }: P) {
+  const moon = useRef<THREE.Mesh>(null!);
+  const stars = useRef<THREE.Group>(null!);
+  const geo = useMemo(() => {
+    const g = new THREE.IcosahedronGeometry(1.15, 5);
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const n = Math.sin(v.x * 5.1) * Math.cos(v.y * 4.3) * Math.sin(v.z * 6.7);
+      v.multiplyScalar(1 + n * 0.035);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    return g;
+  }, []);
+  const starPts = useMemo(
+    () => Array.from({ length: 14 }, (_, i) => ({ a: (i / 14) * Math.PI * 2, r: 1.7 + (i % 3) * 0.28, y: ((i * 37) % 10) / 10 - 0.5 })),
+    [],
+  );
+  useFrame((s, dt) => {
+    moon.current.rotation.y += dt * 0.08;
+    stars.current.rotation.y += dt * 0.18;
+    stars.current.children.forEach((c, i) => c.scale.setScalar(0.7 + Math.sin(s.clock.elapsedTime * 1.4 + i) * 0.3));
+  });
+  return (
+    <group rotation={[0.35, 0, -0.25]}>
+      <directionalLight position={[4, 2, 3]} intensity={2.4} color="#dfe4ff" />
+      <mesh ref={moon} geometry={geo}>
+        <meshStandardMaterial color="#aeb6ee" emissive={color} emissiveIntensity={0.06} roughness={1} flatShading />
+      </mesh>
+      <mesh scale={1.02} geometry={geo}>
+        <Glow color={color} opacity={0.12} wire />
+      </mesh>
+      <mesh rotation={[Math.PI / 2.4, 0, 0]}>
+        <torusGeometry args={[2.0, 0.008, 6, 160]} />
+        <Glow color={color} opacity={0.7} />
+      </mesh>
+      <group ref={stars}>
+        {starPts.map((s, i) => (
+          <mesh key={i} position={[Math.cos(s.a) * s.r, s.y, Math.sin(s.a) * s.r]}>
+            <octahedronGeometry args={[0.05, 0]} />
+            <Glow color={i % 4 === 0 ? GOLD : "#ffffff"} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+/* ------------------------------------------------------------------ Mente */
+function Mind({ color }: P) {
+  const g = useRef<THREE.Group>(null!);
+  const pulses = useRef<THREE.Group>(null!);
+  const { points, lines, edges } = useMemo(() => {
+    const N = 80;
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (i / (N - 1)) * 2;
+      const r = Math.sqrt(1 - y * y);
+      const th = i * 2.399963;
+      const jitter = 1 + (((i * 7919) % 100) / 100 - 0.5) * 0.18;
+      pts.push(new THREE.Vector3(Math.cos(th) * r, y * 0.88, Math.sin(th) * r).multiplyScalar(1.55 * jitter));
+    }
+    const e: [number, number][] = [];
+    for (let i = 0; i < N; i++)
+      for (let j = i + 1; j < N; j++) if (pts[i].distanceTo(pts[j]) < 0.78) e.push([i, j]);
+    const arr = new Float32Array(e.length * 6);
+    e.forEach(([i, j], k) => {
+      pts[i].toArray(arr, k * 6);
+      pts[j].toArray(arr, k * 6 + 3);
+    });
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute("position", new THREE.BufferAttribute(arr, 3));
+    return { points: pts, lines: lg, edges: e };
+  }, []);
+  const picks = useMemo(() => [3, 17, 29, 41, 53, 61].map((i) => i % edges.length), [edges.length]);
+  useFrame((s, dt) => {
+    g.current.rotation.y += dt * 0.12;
+    pulses.current.children.forEach((m, i) => {
+      const [a, b] = edges[picks[i]];
+      const t = (s.clock.elapsedTime * 0.6 + i * 0.37) % 1;
+      m.position.lerpVectors(points[a], points[b], t);
+    });
+  });
+  return (
+    <group ref={g}>
+      <lineSegments geometry={lines}>
+        <lineBasicMaterial color={color} transparent opacity={0.35} toneMapped={false} />
+      </lineSegments>
+      {points.map((p, i) => (
+        <mesh key={i} position={p}>
+          <sphereGeometry args={[0.035 + (i % 5 === 0 ? 0.025 : 0), 8, 8]} />
+          <Glow color={i % 9 === 0 ? GOLD : color} />
+        </mesh>
+      ))}
+      <group ref={pulses}>
+        {picks.map((_, i) => (
+          <mesh key={i}>
+            <sphereGeometry args={[0.07, 10, 10]} />
+            <meshBasicMaterial color="#ffffff" toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+/* --------------------------------------------------------------- Finanças */
+const COLS = [0.5, 0.8, 1.2, 1.55, 2.05, 2.6];
+function Finance({ color }: P) {
+  const g = useRef<THREE.Group>(null!);
+  const arrow = useRef<THREE.Mesh>(null!);
+  const trend = useMemo(() => {
+    const pts = COLS.map((h, i) => new THREE.Vector3(-1.5 + i * 0.6, -1.3 + h + 0.25, 0));
+    const geo = new THREE.BufferGeometry().setFromPoints(new THREE.CatmullRomCurve3(pts).getPoints(60));
+    return new THREE.Line(geo, new THREE.LineBasicMaterial({ color: GOLD, toneMapped: false }));
+  }, []);
+  useFrame((s, dt) => {
+    g.current.rotation.y += dt * 0.3;
+    arrow.current.position.y = -1.3 + COLS[5] + 0.7 + Math.sin(s.clock.elapsedTime * 2) * 0.07;
+  });
+  return (
+    <group position={[0, -0.1, 0]}>
+      <group ref={g}>
+        {COLS.map((h, i) => (
+          <group key={i} position={[-1.5 + i * 0.6, -1.3 + h / 2, 0]}>
+            {/* pilha de moedas: segmentos de altura viram as bordas das moedas */}
+            <mesh>
+              <cylinderGeometry args={[0.24, 0.24, h, 28, Math.round(h / 0.11), false]} />
+              <Glow color={i === 5 ? GOLD : color} opacity={0.5} wire />
+            </mesh>
+            <mesh>
+              <cylinderGeometry args={[0.2, 0.2, h - 0.02, 20]} />
+              <Glow color={i === 5 ? GOLD : color} opacity={0.12} />
+            </mesh>
+            <mesh position={[0, h / 2 + 0.005, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[0.235, 0.012, 6, 32]} />
+              <Glow color={i === 5 ? GOLD : "#ffffff"} />
+            </mesh>
+          </group>
+        ))}
+        <primitive object={trend} />
+        <mesh ref={arrow} position={[1.5, 1.7, 0]}>
+          <coneGeometry args={[0.18, 0.38, 4]} />
+          <Glow color={GOLD} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/* ---------------------------------------------------------------- Carreira */
+function Career({ color }: P) {
+  const g = useRef<THREE.Group>(null!);
+  const beacon = useRef<THREE.Mesh>(null!);
+  const steps = useMemo(() => Array.from({ length: 7 }, (_, i) => i), []);
+  useFrame((s, dt) => {
+    g.current.rotation.y += dt * 0.25;
+    beacon.current.rotation.y += dt * 1.4;
+    beacon.current.position.y = 1.85 + Math.sin(s.clock.elapsedTime * 1.6) * 0.07;
+  });
+  return (
+    <group position={[0, -0.35, 0]}>
+      <group ref={g}>
+        {steps.map((i) => {
+          const h = 0.35 + i * 0.28;
+          return (
+            <group key={i} position={[-1.5 + i * 0.5, -1 + h / 2, 0]}>
+              <mesh>
+                <boxGeometry args={[0.42, h, 0.9]} />
+                <Glow color={color} opacity={0.12 + i * 0.03} />
+              </mesh>
+              <lineSegments>
+                <edgesGeometry args={[new THREE.BoxGeometry(0.42, h, 0.9)]} />
+                <lineBasicMaterial color={i === 6 ? GOLD : color} toneMapped={false} />
+              </lineSegments>
+            </group>
+          );
+        })}
+        <mesh ref={beacon} position={[1.5, 1.85, 0]}>
+          <octahedronGeometry args={[0.3, 0]} />
+          <Glow color={GOLD} />
+        </mesh>
+        <mesh position={[1.5, 0.6, 0]}>
+          <cylinderGeometry args={[0.02, 0.02, 2.4, 8]} />
+          <Glow color={GOLD} opacity={0.5} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/* ---------------------------------------------------------------- Hábitos */
+function Habits({ color, streak }: P) {
+  const g = useRef<THREE.Group>(null!);
+  const days = useMemo(() => Array.from({ length: 7 }, (_, i) => i), []);
+  const lit = Math.min(7, streak);
+  useFrame((s, dt) => {
+    g.current.rotation.y += dt * 0.28;
+    g.current.children.forEach((c, i) => {
+      if (i < 7) c.scale.y = 1 + Math.sin(s.clock.elapsedTime * 1.2 + i) * 0.04;
+    });
+  });
+  return (
+    <group position={[0, -0.2, 0]}>
+      <group ref={g}>
+        {days.map((i) => {
+          const a = (i / 7) * Math.PI * 2;
+          const on = i < lit;
+          const h = on ? 0.9 + i * 0.12 : 0.4;
+          return (
+            <mesh key={i} position={[Math.cos(a) * 1.5, -0.9 + h / 2, Math.sin(a) * 1.5]}>
+              <boxGeometry args={[0.46, h, 0.46]} />
+              <Glow color={on ? color : "#6f8299"} opacity={on ? 0.85 : 0.75} wire={!on} />
+            </mesh>
+          );
+        })}
+      </group>
+      <mesh position={[0, 0.2, 0]}>
+        <icosahedronGeometry args={[0.5, 1]} />
+        <Glow color={GOLD} wire />
+      </mesh>
+      <mesh position={[0, 0.2, 0]}>
+        <sphereGeometry args={[0.2, 20, 20]} />
+        <meshBasicMaterial color="#fff" toneMapped={false} />
+      </mesh>
+      <mesh position={[0, -0.92, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[1.5, 0.01, 6, 120]} />
+        <Glow color={color} opacity={0.7} />
+      </mesh>
+    </group>
+  );
+}
+
+export const MODELS: Record<ModeId, (p: P) => React.ReactElement> = {
+  jarvis: Reactor,
+  treino: Body,
+  nutricao: Nutrition,
+  sono: Sleep,
+  mente: Mind,
+  financas: Finance,
+  carreira: Career,
+  habitos: Habits,
+};

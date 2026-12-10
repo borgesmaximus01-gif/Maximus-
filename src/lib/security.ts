@@ -1,0 +1,142 @@
+import { z } from "zod";
+
+/* ---------------------------------------------------------------- limites */
+export const LIMITS = {
+  bodyBytes: 24_000,
+  messages: 16,
+  messageChars: 1_800,
+  profileField: 60,
+} as const;
+
+export const MODE_IDS = [
+  "jarvis",
+  "treino",
+  "nutricao",
+  "sono",
+  "mente",
+  "financas",
+  "carreira",
+  "habitos",
+] as const;
+export type ModeId = (typeof MODE_IDS)[number];
+
+/* ------------------------------------------------------------- sanitização */
+// Remove caracteres de controle (exceto \n e \t) e marcas bidi usadas em ataques de spoofing.
+const CONTROL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F‪-‮⁦-⁩﻿]/g;
+
+export function clean(input: string, max: number): string {
+  return input.normalize("NFC").replace(CONTROL, "").slice(0, max).trim();
+}
+
+/* ---------------------------------------------------------------- schemas */
+const num = (min: number, max: number) => z.number().finite().min(min).max(max);
+
+export const ProfileSchema = z
+  .object({
+    nome: z.string().max(LIMITS.profileField).optional(),
+    objetivo: z.string().max(120).optional(),
+    idade: num(10, 110).optional(),
+    pesoKg: num(25, 400).optional(),
+    alturaCm: num(100, 250).optional(),
+    sexo: z.enum(["m", "f"]).optional(),
+    atividade: z.enum(["sedentario", "leve", "moderado", "intenso"]).optional(),
+  })
+  .strict();
+export type Profile = z.infer<typeof ProfileSchema>;
+
+export const ChatRequestSchema = z
+  .object({
+    mode: z.enum(MODE_IDS),
+    // O cliente só pode enviar "user" e "assistant": nunca "system" (anti prompt-injection de papel).
+    messages: z
+      .array(
+        z
+          .object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string().min(1).max(LIMITS.messageChars),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(LIMITS.messages),
+    profile: ProfileSchema.optional(),
+  })
+  .strict();
+export type ChatRequest = z.infer<typeof ChatRequestSchema>;
+
+export function sanitizeRequest(req: ChatRequest): ChatRequest {
+  const profile = req.profile
+    ? {
+        ...req.profile,
+        nome: req.profile.nome ? clean(req.profile.nome, LIMITS.profileField) : undefined,
+        objetivo: req.profile.objetivo ? clean(req.profile.objetivo, 120) : undefined,
+      }
+    : undefined;
+  return {
+    ...req,
+    profile,
+    messages: req.messages
+      .map((m) => ({ ...m, content: clean(m.content, LIMITS.messageChars) }))
+      .filter((m) => m.content.length > 0),
+  };
+}
+
+/* ------------------------------------------------------------ rate limiter */
+type Bucket = { hits: number[] };
+
+export class SlidingWindowLimiter {
+  private buckets = new Map<string, Bucket>();
+  constructor(
+    private limit: number,
+    private windowMs: number,
+    private maxKeys = 5_000,
+  ) {}
+
+  /** Retorna { ok, retryAfterSec }. */
+  check(key: string, now = Date.now()): { ok: boolean; retryAfterSec: number } {
+    const cutoff = now - this.windowMs;
+    let b = this.buckets.get(key);
+    if (!b) {
+      if (this.buckets.size >= this.maxKeys) this.evict(cutoff);
+      // Se ainda cheio após limpeza, falha fechada (protege memória contra inundação de chaves).
+      if (this.buckets.size >= this.maxKeys) return { ok: false, retryAfterSec: Math.ceil(this.windowMs / 1000) };
+      b = { hits: [] };
+      this.buckets.set(key, b);
+    }
+    b.hits = b.hits.filter((t) => t > cutoff);
+    if (b.hits.length >= this.limit) {
+      const retry = Math.max(1, Math.ceil((b.hits[0] + this.windowMs - now) / 1000));
+      return { ok: false, retryAfterSec: retry };
+    }
+    b.hits.push(now);
+    return { ok: true, retryAfterSec: 0 };
+  }
+
+  private evict(cutoff: number) {
+    for (const [k, b] of this.buckets) {
+      if (b.hits.every((t) => t <= cutoff)) this.buckets.delete(k);
+    }
+  }
+}
+
+/* ----------------------------------------------------------------- origem */
+/** Mitiga CSRF: em POST, Origin (quando presente) precisa ser o mesmo host da requisição. */
+export function isSameOrigin(origin: string | null, host: string | null, secFetchSite: string | null): boolean {
+  if (secFetchSite && secFetchSite !== "same-origin" && secFetchSite !== "none") return false;
+  if (!origin) return secFetchSite === "same-origin" || secFetchSite === "none";
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+/** IP do cliente. Atrás de proxy confiável (Vercel), o primeiro item de x-forwarded-for é o cliente. */
+export function clientIp(headers: Headers): string {
+  const real = headers.get("x-real-ip");
+  if (real) return real.slice(0, 64);
+  const xff = headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0].trim().slice(0, 64);
+  return "unknown";
+}

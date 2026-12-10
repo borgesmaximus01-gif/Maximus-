@@ -1,0 +1,466 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MODES, MODE_MAP } from "@/lib/modes";
+import { think } from "@/lib/brain";
+import * as calc from "@/lib/calc";
+import {
+  addCustom,
+  emptyState,
+  hoje,
+  levelOf,
+  load,
+  mergeProfile,
+  missionsOf,
+  save,
+  streakOf,
+  toggleMission,
+  wipe,
+  type State,
+} from "@/lib/store";
+import { LIMITS, type ModeId, type Profile } from "@/lib/security";
+import { useSpeech } from "@/lib/useSpeech";
+import Icon from "./icons";
+import Markdown from "./Markdown";
+
+const Stage = dynamic(() => import("./Stage"), {
+  ssr: false,
+  loading: () => <div className="stage-loading">Carregando holograma…</div>,
+});
+
+type Msg = { role: "user" | "assistant"; content: string; intro?: boolean; tag?: "llm" | "local" | "alerta" };
+type Tab = "chat" | "missoes" | "perfil";
+
+const INTRO: Record<ModeId, string> = {
+  jarvis: "Sistemas online. Sou o MAXIMUS. Cuido do seu corpo, da sua mente, do seu dinheiro e da sua rotina como um só sistema. Por onde começamos?",
+  treino: "Módulo de treino ativo. Me diga seu objetivo, quantos dias por semana você treina e onde, e eu monto o plano.",
+  nutricao: "Módulo de nutrição ativo. Passe peso, altura, idade e sexo, ou escolha um atalho, e eu calculo suas metas.",
+  sono: "Módulo de sono ativo. Sono bom é a base de todo o resto. Que horas você dorme e acorda hoje?",
+  mente: "Módulo de mente ativo. Conte o que está acontecendo em uma ou duas frases e eu escolho a técnica certa.",
+  financas: "Módulo de finanças ativo. Educativo e sem promessas. Qual é a sua renda mensal líquida e o seu maior incômodo com dinheiro?",
+  carreira: "Módulo de carreira ativo. Qual é o seu momento profissional e onde você quer estar daqui a 12 meses?",
+  habitos: "Módulo de hábitos ativo. Constância vence intensidade. Qual hábito você quer instalar primeiro?",
+};
+
+const intro = (m: ModeId): Msg[] => [{ role: "assistant", content: INTRO[m], intro: true }];
+
+export default function Shell() {
+  const [mode, setMode] = useState<ModeId>("jarvis");
+  const [tab, setTab] = useState<Tab>("chat");
+  const [state, setState] = useState<State>(emptyState);
+  const [ready, setReady] = useState(false);
+  const [chats, setChats] = useState<Record<ModeId, Msg[]>>(() =>
+    Object.fromEntries(MODES.map((m) => [m.id, intro(m.id)])) as Record<ModeId, Msg[]>,
+  );
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState<"aguardando" | "llm" | "local">("aguardando");
+  const [clock, setClock] = useState("");
+  const logRef = useRef<HTMLDivElement>(null);
+  const m = MODE_MAP[mode];
+
+  /* carrega estado salvo (apenas no navegador) */
+  useEffect(() => {
+    setState(load());
+    setReady(true);
+  }, []);
+  useEffect(() => {
+    if (ready) save(state);
+  }, [state, ready]);
+
+  useEffect(() => {
+    const tick = () => setClock(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
+    tick();
+    const id = setInterval(tick, 20_000);
+    return () => clearInterval(id);
+  }, []);
+
+  const day = hoje();
+  const missions = useMemo(() => missionsOf(state, day), [state, day]);
+  const done = state.history[day] ?? [];
+  const streak = streakOf(state);
+  const lvl = levelOf(state.xp);
+  const progress = missions.length ? done.length / missions.length : 0;
+
+  const send = useCallback(
+    async (text: string) => {
+      const content = text.trim().slice(0, LIMITS.messageChars);
+      if (!content || busy) return;
+      const current = chats[mode].filter((x) => !x.intro);
+      const history: Msg[] = [...current, { role: "user", content }];
+      setChats((c) => ({ ...c, [mode]: [...c[mode], { role: "user", content }] }));
+      setInput("");
+      setBusy(true);
+      setTab("chat");
+
+      const payload = {
+        mode,
+        messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
+        profile: state.profile,
+      };
+      let reply: Msg;
+      try {
+        const res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          credentials: "same-origin",
+        });
+        const data = (await res.json()) as { text?: string; source?: "llm" | "local"; flag?: string; profilePatch?: Partial<Profile>; error?: string };
+        if (!res.ok || !data.text) throw new Error(data.error ?? "erro");
+        reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source };
+        if (data.source) setLink(data.source);
+        if (data.profilePatch) setState((s) => ({ ...s, profile: mergeProfile(s.profile, data.profilePatch!) }));
+      } catch {
+        // Sem servidor? O cérebro local roda no próprio navegador.
+        const out = think({ mode, profile: state.profile, messages: history.slice(-12) });
+        reply = { role: "assistant", content: out.text, tag: out.flag ? "alerta" : "local" };
+        setLink("local");
+        if (out.profilePatch) setState((s) => ({ ...s, profile: mergeProfile(s.profile, out.profilePatch!) }));
+      }
+      setChats((c) => ({ ...c, [mode]: [...c[mode], reply] }));
+      setBusy(false);
+      if (state.voice) speech.speak(reply.content);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [busy, chats, mode, state.profile, state.voice],
+  );
+
+  const speech = useSpeech((t) => void send(t));
+
+  useEffect(() => {
+    const el = logRef.current;
+    if (el) el.scrollTop = el.scrollHeight; // rola só o log (scrollIntoView rolaria a página inteira no celular)
+  }, [chats, mode, tab, busy]);
+
+  const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  return (
+    <div className="app" style={{ ["--accent" as string]: m.cor }} data-mode={mode}>
+      <div className="boot" aria-hidden="true">
+        <span>MAXIMUS</span>
+      </div>
+
+      <div className="stage" aria-hidden={false}>
+        <Stage mode={mode} color={m.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} />
+        <i className="bracket tl" />
+        <i className="bracket tr" />
+        <i className="bracket bl" />
+        <i className="bracket br" />
+      </div>
+
+      <header className="topbar">
+        <div className="brand">
+          <span className="reactor" aria-hidden="true" />
+          <div>
+            <h1>MAXIMUS</h1>
+            <p>{m.status}</p>
+          </div>
+        </div>
+        <div className="sys" role="status">
+          <span className={`dot ${link}`} />
+          <span>{link === "llm" ? "IA conectada" : link === "local" ? "Núcleo local" : "Pronto"}</span>
+          <span className="clock">{clock}</span>
+        </div>
+      </header>
+
+      <nav className="rail" aria-label="Modos">
+        {MODES.map((x) => (
+          <button
+            key={x.id}
+            className={x.id === mode ? "on" : ""}
+            style={{ ["--c" as string]: x.cor }}
+            onClick={() => setMode(x.id)}
+            aria-pressed={x.id === mode}
+            title={x.funcao}
+          >
+            <Icon id={x.id} />
+            <span>{x.nome}</span>
+          </button>
+        ))}
+      </nav>
+
+      <section className="hero" aria-label={`Modo ${m.nome}`}>
+        <h2 key={mode}>{m.nome}</h2>
+        <p>{m.funcao}</p>
+        <dl className="vitals">
+          <div>
+            <dt>Nível {lvl.nivel}</dt>
+            <dd>
+              <span className="bar" role="progressbar" aria-valuenow={lvl.dentro} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso do nível">
+                <i style={{ width: `${lvl.dentro}%` }} />
+              </span>
+              {state.xp} XP
+            </dd>
+          </div>
+          <div>
+            <dt>Sequência</dt>
+            <dd>
+              <b>{streak}</b> {streak === 1 ? "dia" : "dias"}
+            </dd>
+          </div>
+          <div>
+            <dt>Hoje</dt>
+            <dd>
+              <b>
+                {done.length}/{missions.length}
+              </b>{" "}
+              missões
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      <aside className="console">
+        <div className="tabs" role="tablist" aria-label="Painel">
+          {(
+            [
+              ["chat", "Conversa"],
+              ["missoes", "Missões"],
+              ["perfil", "Perfil"],
+            ] as [Tab, string][]
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "chat" && (
+          <div className="chat" role="tabpanel">
+            <div className="log" ref={logRef} aria-live="polite" aria-relevant="additions">
+              {chats[mode].map((x, i) => (
+                <article key={i} className={`msg ${x.role} ${x.tag === "alerta" ? "alerta" : ""}`}>
+                  <Markdown text={x.content} />
+                </article>
+              ))}
+              {busy && (
+                <article className="msg assistant typing" aria-label="MAXIMUS está pensando">
+                  <i /> <i /> <i />
+                </article>
+              )}
+              {chats[mode].length === 1 && !busy && (
+                <div className="starters">
+                  {m.atalhos.map((a) => (
+                    <button key={a} onClick={() => void send(a)}>
+                      {a}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <form
+              className="composer"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send(input);
+              }}
+            >
+              <textarea
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    void send(input);
+                  }
+                }}
+                maxLength={LIMITS.messageChars}
+                rows={1}
+                placeholder={`Fale com o MAXIMUS sobre ${m.nome.toLowerCase()}`}
+                aria-label="Mensagem"
+              />
+              {speech.supported && (
+                <button type="button" className={`icon ${speech.listening ? "rec" : ""}`} onClick={speech.toggle} aria-pressed={speech.listening} aria-label={speech.listening ? "Parar de ouvir" : "Falar por voz"}>
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+                    <rect x="9" y="3" width="6" height="11" rx="3" />
+                    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                  </svg>
+                </button>
+              )}
+              <button type="submit" className="send" disabled={busy || !input.trim()}>
+                Enviar
+              </button>
+            </form>
+            <label className="voice">
+              <input
+                type="checkbox"
+                checked={state.voice}
+                onChange={(e) => {
+                  setState((s) => ({ ...s, voice: e.target.checked }));
+                  if (!e.target.checked) speech.stopSpeaking();
+                }}
+              />
+              Ler as respostas em voz alta
+            </label>
+          </div>
+        )}
+
+        {tab === "missoes" && (
+          <MissionsPanel
+            missions={missions}
+            done={done}
+            onToggle={(id) => setState((s) => toggleMission(s, day, id))}
+            onAdd={(t) => setState((s) => addCustom(s, day, t))}
+          />
+        )}
+
+        {tab === "perfil" && (
+          <ProfilePanel
+            profile={state.profile}
+            onChange={(p) => setState((s) => ({ ...s, profile: p }))}
+            onWipe={() => {
+              wipe();
+              setState(emptyState());
+              setChats(Object.fromEntries(MODES.map((x) => [x.id, intro(x.id)])) as Record<ModeId, Msg[]>);
+            }}
+          />
+        )}
+      </aside>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ painéis */
+function MissionsPanel({
+  missions,
+  done,
+  onToggle,
+  onAdd,
+}: {
+  missions: { id: string; texto: string; area: string }[];
+  done: string[];
+  onToggle: (id: string) => void;
+  onAdd: (t: string) => void;
+}) {
+  const [t, setT] = useState("");
+  return (
+    <div className="panel" role="tabpanel">
+      <p className="lead">Cada missão concluída vale 10 XP. Falhar um dia não zera nada: volte no seguinte.</p>
+      <ul className="missions">
+        {missions.map((x) => (
+          <li key={x.id}>
+            <label>
+              <input type="checkbox" checked={done.includes(x.id)} onChange={() => onToggle(x.id)} />
+              <span className="check" aria-hidden="true" />
+              <span className="txt">{x.texto}</span>
+              <small>{x.area}</small>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <form
+        className="add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onAdd(t);
+          setT("");
+        }}
+      >
+        <input value={t} onChange={(e) => setT(e.target.value)} maxLength={90} placeholder="Adicionar uma meta para hoje" aria-label="Nova missão" />
+        <button type="submit" disabled={!t.trim()}>
+          Adicionar
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function ProfilePanel({ profile, onChange, onWipe }: { profile: Profile; onChange: (p: Profile) => void; onWipe: () => void }) {
+  const set = (patch: Partial<Profile>) => onChange(mergeProfile(profile, patch));
+  const numField = (k: "idade" | "pesoKg" | "alturaCm", label: string, unit: string, min: number, max: number) => (
+    <label className="field">
+      <span>{label}</span>
+      <div>
+        <input
+          type="number"
+          inputMode="decimal"
+          min={min}
+          max={max}
+          value={profile[k] ?? ""}
+          onChange={(e) => {
+            const v = e.target.value === "" ? undefined : Number(e.target.value);
+            const next = { ...profile } as Record<string, unknown>;
+            if (v === undefined) delete next[k];
+            else if (Number.isFinite(v) && v >= min && v <= max) next[k] = v;
+            else return;
+            onChange(next as Profile);
+          }}
+        />
+        <em>{unit}</em>
+      </div>
+    </label>
+  );
+
+  const full = profile.pesoKg && profile.alturaCm && profile.idade && profile.sexo;
+  const tmb = full ? calc.tmb(profile as Required<Pick<Profile, "pesoKg" | "alturaCm" | "idade" | "sexo">>) : null;
+  const gasto = tmb ? calc.gastoTotal(tmb, profile.atividade ?? "leve") : null;
+  const imc = profile.pesoKg && profile.alturaCm ? calc.imc(profile.pesoKg, profile.alturaCm) : null;
+
+  return (
+    <div className="panel" role="tabpanel">
+      <p className="lead">Quanto mais o MAXIMUS souber, mais preciso fica o plano. Tudo fica salvo apenas neste navegador.</p>
+      <div className="form">
+        <label className="field wide">
+          <span>Como devo te chamar?</span>
+          <input
+            maxLength={LIMITS.profileField}
+            value={profile.nome ?? ""}
+            onChange={(e) => set({ nome: e.target.value || undefined })}
+            autoComplete="off"
+          />
+        </label>
+        <label className="field wide">
+          <span>Objetivo principal</span>
+          <input maxLength={120} value={profile.objetivo ?? ""} onChange={(e) => set({ objetivo: e.target.value || undefined })} placeholder="Ex.: ganhar massa e dormir melhor" autoComplete="off" />
+        </label>
+        {numField("idade", "Idade", "anos", 10, 110)}
+        {numField("pesoKg", "Peso", "kg", 25, 400)}
+        {numField("alturaCm", "Altura", "cm", 100, 250)}
+        <label className="field">
+          <span>Sexo biológico</span>
+          <select value={profile.sexo ?? ""} onChange={(e) => set({ sexo: (e.target.value || undefined) as Profile["sexo"] })}>
+            <option value="">Não informar</option>
+            <option value="m">Masculino</option>
+            <option value="f">Feminino</option>
+          </select>
+        </label>
+        <label className="field wide">
+          <span>Nível de atividade</span>
+          <select value={profile.atividade ?? ""} onChange={(e) => set({ atividade: (e.target.value || undefined) as Profile["atividade"] })}>
+            <option value="">Não informar</option>
+            <option value="sedentario">Sedentário</option>
+            <option value="leve">Leve (1 a 3 treinos por semana)</option>
+            <option value="moderado">Moderado (3 a 5 treinos)</option>
+            <option value="intenso">Intenso (6 ou mais)</option>
+          </select>
+        </label>
+      </div>
+
+      <dl className="readouts">
+        <div>
+          <dt>IMC</dt>
+          <dd>{imc ? `${imc.valor} · ${imc.faixa}` : "—"}</dd>
+        </div>
+        <div>
+          <dt>Metabolismo basal</dt>
+          <dd>{tmb ? `${tmb} kcal` : "—"}</dd>
+        </div>
+        <div>
+          <dt>Gasto diário</dt>
+          <dd>{gasto ? `${gasto} kcal` : "—"}</dd>
+        </div>
+        <div>
+          <dt>Água por dia</dt>
+          <dd>{profile.pesoKg ? `${calc.aguaLitros(profile.pesoKg)} L` : "—"}</dd>
+        </div>
+      </dl>
+      <p className="note">Estimativas educativas. Não substituem avaliação de médico, nutricionista ou educador físico.</p>
+      <button className="danger" onClick={() => confirm("Apagar perfil, missões e XP deste navegador?") && onWipe()}>
+        Apagar meus dados
+      </button>
+    </div>
+  );
+}

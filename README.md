@@ -1,0 +1,80 @@
+# MAXIMUS
+
+Inteligência pessoal no estilo JARVIS que atua como **treinador de vida**: treino, nutrição, sono, mente, finanças, carreira e hábitos em um painel com **modelos 3D** que mudam a cada modo.
+
+## Como rodar
+
+```bash
+npm install
+cp .env.example .env.local   # opcional: coloque AI_GATEWAY_API_KEY para ligar a IA
+npm run dev                  # http://localhost:3000
+```
+
+Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e filtros de segurança, no servidor e no navegador). Com `AI_GATEWAY_API_KEY` (Vercel AI Gateway), as respostas passam a vir de um modelo de linguagem com a personalidade e as referências de cada modo. O modelo é configurável em `MAXIMUS_MODEL`.
+
+## Os oito modos
+
+| Modo | Modelo 3D | Função |
+|---|---|---|
+| Central | Reator arc | Briefing, prioridades, triagem de decisões |
+| Treino | Corpo com varredura muscular | Planos, progressão, dor e lesão |
+| Nutrição | Anéis de macros | TMB, calorias, macros, hidratação |
+| Sono | Lua com órbita | Rotina da noite, insônia, energia |
+| Mente | Rede neural com pulsos | Foco, ansiedade, procrastinação |
+| Finanças | Pilhas de moedas | Orçamento 50/30/20, reserva, dívidas, metas |
+| Carreira | Escada com farol | Plano de estudo, entrevista, transição |
+| Hábitos | Anel de 7 dias | Missões diárias, XP, sequência |
+
+Também há: voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
+
+## Como o "pensamento" funciona
+
+1. **Filtro de segurança primeiro**, sempre: risco de vida devolve acolhimento + CVV 188 / SAMU 192; tentativa de prompt injection é recusada.
+2. **Extração**: peso, altura, idade e sexo são lidos do texto e viram perfil.
+3. **Raciocínio**: com IA, o prompt de sistema obriga a ler a situação, calcular mostrando a conta, dar o próximo passo em 24 h e fazer no máximo uma pergunta. Sem IA, o núcleo local faz o mesmo com playbooks por modo.
+4. Se a IA falhar ou estiver fora do ar, cai automaticamente para o núcleo local.
+
+## Segurança
+
+Não existe site "100% seguro", e quem promete isso está errado. O que este projeto faz é reduzir a superfície de ataque e **provar** cada defesa com testes:
+
+- **Sem banco de dados, sem login, sem cookies.** Perfil, missões e XP ficam só no `localStorage` do navegador e são revalidados com Zod ao carregar.
+- **CSP com nonce por requisição** (`src/proxy.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'`, sem `unsafe-inline`/`unsafe-eval` em scripts; `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
+- HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP, Permissions-Policy, sem `X-Powered-By`.
+- **API `/api/chat`**: somente POST; JSON obrigatório; checagem de origem (CSRF) com `Origin` e `Sec-Fetch-Site`; corpo limitado a 24 KB mesmo em chunked; schema Zod estrito (rejeita campos extras e `__proto__`); o cliente **não pode** enviar papel `system`; limpeza de caracteres de controle e bidi; limite de taxa por IP e global; erros genéricos, sem stack.
+- **Chave de API só no servidor** (nunca `NEXT_PUBLIC_`). O endpoint do modelo vem só de variável de ambiente (sem SSRF por entrada do usuário).
+- **Respostas renderizadas sem `dangerouslySetInnerHTML`**: um renderizador de markdown próprio só gera elementos React.
+- Dependências: `npm audit` sem vulnerabilidades no momento.
+
+### Como testar
+
+```bash
+npm test                                   # 31 testes unitários (cálculos, cérebro, validação, rate limit, CSRF)
+npm run typecheck
+npm run build && npm start                 # em um terminal
+npm run security:probe http://localhost:3000   # em outro: 54 ataques reais contra o servidor
+npm run security:audit
+```
+
+A sonda (`scripts/security-probe.mjs`) verifica cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
+
+### Limitações conhecidas (leia antes de publicar)
+
+- `style-src` usa `'unsafe-inline'` porque o canvas WebGL e o Next aplicam estilos inline. Scripts continuam estritos.
+- O rate limit é **em memória, por instância**. Em produção na Vercel, ative também o **Vercel Firewall / WAF** (rate limiting e BotID) para um limite global real. O IP vem de `x-real-ip`/`x-forwarded-for`, que a Vercel define; fora dela, ponha um proxy confiável na frente.
+- O texto das conversas é enviado ao servidor (e ao provedor de IA, se configurado). Não digite dados sensíveis.
+- O conteúdo é educativo. Não substitui médico, nutricionista, psicólogo ou consultor financeiro.
+
+## Estrutura
+
+```
+src/proxy.ts              CSP com nonce
+src/app/api/chat/route.ts API endurecida
+src/lib/security.ts       schemas, limites, rate limit, CSRF
+src/lib/modes.ts          modos, referências e prompt de sistema
+src/lib/brain.ts          núcleo local de raciocínio
+src/lib/calc.ts           TMB, macros, IMC, 1RM, orçamento, metas
+src/components/models.tsx modelos 3D procedurais (sem assets externos)
+tests/                    vitest
+scripts/security-probe.mjs
+```
