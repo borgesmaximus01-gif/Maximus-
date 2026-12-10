@@ -6,6 +6,7 @@ import { RODA_AREAS } from "@/lib/store";
 import type { ModeId, Profile } from "@/lib/security";
 import { ATLAS, ATLAS_MAP } from "@/lib/atlas";
 import { Donut, LineChart, Radar } from "./charts";
+import { estilo } from "@/lib/estilo";
 
 type Ask = (mode: ModeId, text: string) => void;
 type Props = {
@@ -448,7 +449,7 @@ function Respiracao() {
       </div>
       <p className="lead">{p.desc}</p>
       <div className="breath" aria-hidden="true">
-        <i className="orb" style={{ transform: `scale(${escala})`, transitionDuration: `${on ? atual[1] : 0.6}s` }} />
+        <i className="orb" ref={estilo({ transform: `scale(${escala})`, "transition-duration": `${on ? atual[1] : 0.6}s` })} />
         <i className="orb-ring" />
       </div>
       <p className="breath-text" role="status" aria-live="polite">

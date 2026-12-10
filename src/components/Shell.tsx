@@ -51,6 +51,7 @@ import { Ring } from "./charts";
 import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
 import { Emblema } from "./Emblema";
+import { estilo } from "@/lib/estilo";
 
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
@@ -381,7 +382,7 @@ export default function Shell() {
   const mmss = `${String(Math.floor(resta / 60)).padStart(2, "0")}:${String(resta % 60).padStart(2, "0")}`;
 
   return (
-    <div className="app" style={{ ["--accent" as string]: ACCENT, ["--mode" as string]: info.cor }} data-mode={mode} data-scene={scene}>
+    <div className="app" ref={estilo({ "--accent": ACCENT, "--mode": info.cor })} data-mode={mode} data-scene={scene}>
       <div className="boot" aria-hidden="true">
         <span>MAXIMUS</span>
       </div>
@@ -421,7 +422,7 @@ export default function Shell() {
           <button
             key={x.id}
             className={x.id === mode ? "on" : ""}
-            style={{ ["--c" as string]: x.cor }}
+            ref={estilo({ "--c": x.cor })}
             onClick={() => {
               setMode(x.id);
               if (isTool(scene)) setTab("chat");
@@ -443,7 +444,7 @@ export default function Shell() {
             <dt>Nível {lvl.nivel}</dt>
             <dd>
               <span className="bar" role="progressbar" aria-valuenow={lvl.dentro} aria-valuemin={0} aria-valuemax={100} aria-label="Progresso do nível">
-                <i style={{ width: `${lvl.dentro}%` }} />
+                <i ref={estilo({ width: `${lvl.dentro}%` })} />
               </span>
               {state.xp} XP
             </dd>

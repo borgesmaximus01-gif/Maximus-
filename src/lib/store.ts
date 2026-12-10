@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 import { CenaSchema } from "./studio";
 import { MODE_IDS, ProfileSchema, clean, type ModeId, type Profile } from "./security";
 

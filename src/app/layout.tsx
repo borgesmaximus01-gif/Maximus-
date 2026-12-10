@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import "@fontsource/chakra-petch/300.css";
 import "@fontsource/chakra-petch/500.css";
 import "@fontsource/chakra-petch/600.css";
@@ -16,9 +17,21 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#04101c", colorScheme: "dark", width: "device-width", initialScale: 1 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/**
+ * Política "default" de Trusted Types, executada antes de qualquer outro script.
+ * O Next/Turbopack carrega os blocos de JavaScript atribuindo `script.src` (e o pdf.js cria um Worker): isso só passa
+ * se a URL for da mesma origem. Não há política para HTML nem para código: innerHTML, eval e afins ficam bloqueados.
+ */
+const POLITICA_TT =
+  'if(window.trustedTypes&&trustedTypes.createPolicy){trustedTypes.createPolicy("default",{createScriptURL:function(u){var x=new URL(u,location.href);if(x.origin===location.origin)return u;throw new TypeError("URL de script de outra origem bloqueada")}})}';
+
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="pt-BR">
+      <head>
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: POLITICA_TT }} />
+      </head>
       <body>{children}</body>
     </html>
   );

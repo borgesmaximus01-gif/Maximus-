@@ -174,6 +174,43 @@ console.log("\nMeus documentos (arquivo hostil)");
   await ctx.close();
 }
 
+console.log("\nTrusted Types e CSP em execução");
+{
+  const { ctx, page, problemas } = await fresh();
+  await page.goto(base);
+  await page.waitForTimeout(2500);
+  const r = await page.evaluate(() => {
+    const tenta = (f) => {
+      try {
+        f();
+        return "passou";
+      } catch (e) {
+        return e.name;
+      }
+    };
+    return {
+      html: tenta(() => { document.body.insertAdjacentHTML("beforeend", "<b>x</b>"); }),
+      inner: tenta(() => { document.createElement("div").innerHTML = "<img src=x>"; }),
+      // (o Playwright liga allowUnsafeEvalBlockedByCSP nas chamadas dele, então eval direto não serve de teste: usa-se texto em setTimeout, que roda depois)
+      timerTexto: tenta(() => { window.__e = 0; setTimeout("window.__e = 1", 0); }),
+      scriptExterno: tenta(() => { document.createElement("script").src = "https://evil.test/a.js"; }),
+      worker: tenta(() => new Worker("https://evil.test/w.js")),
+      workerLocal: tenta(() => new Worker("/vendor/pdf.worker.min.js").terminate()),
+      attrStyle: (() => { const d = document.createElement("div"); d.setAttribute("style", "color:red"); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })(),
+      cssom: (() => { const d = document.createElement("div"); d.style.setProperty("color", "rgb(1, 2, 3)"); document.body.append(d); const c = getComputedStyle(d).color; d.remove(); return c; })(),
+    };
+  });
+  ok("insertAdjacentHTML/innerHTML com texto puro são bloqueados (Trusted Types)", r.html === "TypeError" && r.inner === "TypeError", JSON.stringify(r));
+  await page.waitForTimeout(300);
+  const executouTexto = await page.evaluate(() => window.__e === 1);
+  ok("código passado como texto (setTimeout com string) é bloqueado", !executouTexto, JSON.stringify(r));
+  ok("script e Worker de outra origem são recusados; Worker local segue funcionando", r.scriptExterno === "TypeError" && r.worker === "TypeError" && r.workerLocal === "passou", JSON.stringify(r));
+  ok("atributo style injetado por texto não tem efeito; estilo pelo CSSOM funciona", r.attrStyle !== "rgb(255, 0, 0)" && r.cssom === "rgb(1, 2, 3)", JSON.stringify(r));
+  const viol = problemas.filter((p) => !/Content Security Policy|Trusted(HTML|Script)|Trusted Type|unsafe-eval/i.test(p));
+  ok("o app em si não gerou erros fora dos testes ofensivos acima", viol.length === 0, viol.join(" | "));
+  await ctx.close();
+}
+
 console.log("\nModo Jarvis (voz)");
 {
   const { ctx, page, problemas, externos } = await fresh();

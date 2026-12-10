@@ -11,10 +11,10 @@ export function proxy(request: NextRequest) {
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
-    // Produção: <style>/<link> só com nonce; atributos style="" (React/R3F) ficam liberados à parte.
-    // Dev: o Next injeta <style> próprios (HMR/overlay); com nonce presente 'unsafe-inline' seria ignorado, então sem nonce.
+    // Produção: <style>/<link> só com nonce e NENHUM atributo style="" no HTML (o app aplica estilos pelo CSSOM, ver lib/estilo.ts).
+    // Dev: o Next injeta <style> e atributos próprios (HMR/overlay); com nonce presente 'unsafe-inline' seria ignorado, então sem nonce.
     isDev ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
-    "style-src-attr 'unsafe-inline'",
+    isDev ? "style-src-attr 'unsafe-inline'" : "style-src-attr 'none'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
     "connect-src 'self'" + (isDev ? " ws: wss:" : ""),
@@ -25,6 +25,9 @@ export function proxy(request: NextRequest) {
     "form-action 'self'",
     "frame-ancestors 'none'",
     "manifest-src 'self'",
+    // Trusted Types: nenhuma API que injeta HTML ou código (innerHTML, eval) aceita texto puro; só a política "default" do layout.
+    "require-trusted-types-for 'script'",
+    "trusted-types default",
     ...(isDev ? [] : ["upgrade-insecure-requests"]),
   ].join("; ");
 

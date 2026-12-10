@@ -7,6 +7,7 @@ import { CURSOS, CURSO_MAP, embaralhar, notaFinal, type Curso } from "@/lib/aula
 import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
+import { estilo } from "@/lib/estilo";
 
 type Props = {
   state: State;
@@ -145,7 +146,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit, speak }: { cur
           </small>
         </div>
         <span className="bar" role="progressbar" aria-valuenow={i} aria-valuemin={0} aria-valuemax={total} aria-label="Progresso da aula">
-          <i style={{ width: `${((i + (resp !== null ? 1 : 0)) / total) * 100}%` }} />
+          <i ref={estilo({ width: `${((i + (resp !== null ? 1 : 0)) / total) * 100}%` })} />
         </span>
       </div>
 

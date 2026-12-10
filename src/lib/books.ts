@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /** Consulta ao Internet Archive (busca avançada pública). Tudo aqui é puro: o servidor só chama o host fixo. */
 export const IA_HOST = "https://archive.org/advancedsearch.php";

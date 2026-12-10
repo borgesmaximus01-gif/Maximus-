@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 import { AGENT_IDS } from "./agents";
 
 /* ---------------------------------------------------------------- limites */

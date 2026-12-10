@@ -4,6 +4,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { addTask, atrasadas, conflitos, dataBR, doDia, horarioLivre, moveTask, PRIO_NOME, proxima, removeTask, semana, toggleTask, toMin } from "@/lib/agenda";
 import { somaDias } from "@/lib/calc";
 import type { State } from "@/lib/store";
+import { estilo } from "@/lib/estilo";
 
 const DIA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const diaSemana = (iso: string) => DIA[new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))).getDay()];
@@ -56,7 +57,7 @@ export default function Hoje({ state, onChange, hojeIso, agoraMin, extra }: Prop
           <button key={d.data} className={`${d.data === dia ? "on" : ""} ${d.data === hojeIso ? "now" : ""}`} aria-pressed={d.data === dia} onClick={() => setDia(d.data)} aria-label={`${diaSemana(d.data)} ${dataBR(d.data)}, ${d.total} ${d.total === 1 ? "tarefa" : "tarefas"}`}>
             <small>{diaSemana(d.data)}</small>
             <b>{d.data.slice(8)}</b>
-            <i style={{ ["--p" as string]: d.total ? d.feitas / d.total : 0 }} data-has={d.total > 0 || undefined} />
+            <i ref={estilo({ "--p": d.total ? d.feitas / d.total : 0 })} data-has={d.total > 0 || undefined} />
           </button>
         ))}
       </div>

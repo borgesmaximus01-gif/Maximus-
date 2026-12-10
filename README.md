@@ -63,7 +63,7 @@ Três abas ao lado de Conversa/Missões/Perfil. Cada uma tem a **própria cena 3
 Não existe site "100% seguro", e quem promete isso está errado. O que este projeto faz é reduzir a superfície de ataque e **provar** cada defesa com testes:
 
 - **Sem banco de dados, sem login, sem cookies.** Perfil, missões e XP ficam só no `localStorage` do navegador e são revalidados com Zod ao carregar.
-- **CSP com nonce por requisição** (`src/proxy.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'` e `style-src 'self' 'nonce-…'`, sem `unsafe-inline`/`unsafe-eval` (só atributos `style=""` ficam liberados, via `style-src-attr`); `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`. Em dev, estilos são relaxados porque o Next injeta `<style>` próprios.
+- **CSP com nonce por requisição** (`src/proxy.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'` e `style-src 'self' 'nonce-…'`, sem `unsafe-inline`/`unsafe-eval` e com `style-src-attr 'none'` (o app aplica estilos dinâmicos pelo CSSOM, `src/lib/estilo.ts`, e o HTML não tem nenhum `style=""`); **Trusted Types** obrigatórios (`require-trusted-types-for 'script'; trusted-types default`): `innerHTML`, `eval` e `script.src`/`Worker` de outra origem são recusados, e a única política (`default`, no `<head>`) só aceita URLs de script da mesma origem; `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`. Em dev, estilos são relaxados porque o Next injeta `<style>` próprios.
 - HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP, Permissions-Policy, sem `X-Powered-By`.
 - **API `/api/chat`**: somente POST; JSON obrigatório; checagem de origem (CSRF) com `Origin` e `Sec-Fetch-Site`; corpo limitado a 24 KB mesmo em chunked; schema Zod estrito (rejeita campos extras e `__proto__`); o cliente **não pode** enviar papel `system`; limpeza de caracteres de controle e bidi; limite de taxa por IP e global; erros genéricos, sem stack. Os cabeçalhos de IP (`x-real-ip`, `x-forwarded-for`) só são confiáveis atrás de proxy que os reescreve (Vercel, ou `MAXIMUS_TRUST_PROXY=1`); sem isso são ignorados, então forjá-los não burla o limite.
 - **Dados locais validados:** estado, conversas e backups importados passam por Zod estrito; dado adulterado é descartado, nunca executado.
@@ -89,7 +89,9 @@ A sonda (`scripts/security-probe.mjs`) verifica cabeçalhos, unicidade do nonce,
 
 ### Limitações conhecidas (leia antes de publicar)
 
-- `style-src-attr 'unsafe-inline'` continua liberado porque o React renderiza atributos `style=""` (variável de cor do modo). Scripts e elementos `<style>` são estritos, com nonce.
+- Em desenvolvimento (`next dev`) a CSP de estilos é relaxada, porque o Next injeta `<style>` e atributos próprios. A CSP estrita vale em produção (`next build && next start`), que é o que a sonda e os testes de navegador usam.
+- O único `dangerouslySetInnerHTML` do projeto é o script fixo da política de Trusted Types em `src/app/layout.tsx` (texto constante, com nonce). O conteúdo de usuário e de IA nunca passa por ele.
+- Trusted Types: só testado no Chromium. Navegadores sem suporte ignoram a diretiva (as demais defesas continuam valendo).
 - O rate limit é **em memória, por instância**. Em produção na Vercel, ative também o **Vercel Firewall / WAF** (rate limiting e BotID) para um limite global real. Na Vercel o IP vem de cabeçalhos definidos pela plataforma; fora dela, ponha um proxy confiável na frente e defina `MAXIMUS_TRUST_PROXY=1`.
 - O texto das conversas é enviado ao servidor (e ao provedor de IA, se configurado). Não digite dados sensíveis.
 - O conteúdo é educativo. Não substitui médico, nutricionista, psicólogo ou consultor financeiro.

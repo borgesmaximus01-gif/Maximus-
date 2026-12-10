@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "./zod";
 
 /**
  * Estúdio 3D: monte uma cena escrevendo ("crie um cubo vermelho grande à direita"). Os objetos são formas simples,

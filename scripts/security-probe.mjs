@@ -72,6 +72,16 @@ const csp = home.headers["content-security-policy"] ?? "";
 await check("página responde 200", () => home.status === 200);
 await check("CSP presente, sem unsafe-inline/eval em script-src", () => /script-src[^;]*'nonce-/.test(csp) && !/script-src[^;]*'unsafe-(inline|eval)'/.test(csp) || csp);
 await check("CSP: frame-ancestors, object-src, base-uri, default-src restritos", () => ["frame-ancestors 'none'", "object-src 'none'", "base-uri 'none'", "default-src 'self'"].every((d) => csp.includes(d)) || csp);
+await check("CSP: nenhum 'unsafe-inline' em style-src nem style-src-attr (atributos style bloqueados)", () => !/style-src[^;]*'unsafe-inline'/.test(csp) && /style-src-attr 'none'/.test(csp) || csp);
+await check("CSP: Trusted Types obrigatórios (require-trusted-types-for 'script'; só a política default)", () => /require-trusted-types-for 'script'/.test(csp) && /trusted-types default(;|$)/.test(csp) || csp);
+await check("o HTML entregue não tem atributo style=\"\" (a CSP o bloquearia)", () => !/<[a-z][^>]*\sstyle="/i.test(home.body));
+await check("política de Trusted Types está no <head>, é script inline com o nonce da resposta e vem antes de qualquer <script> do <body>", () => {
+  const i = home.body.indexOf("trustedTypes.createPolicy");
+  const abre = home.body.lastIndexOf("<script", i);
+  const nonce = csp.match(/nonce-([^']+)/)?.[1];
+  const corpo = home.body.indexOf("<body");
+  return i > 0 && i < home.body.indexOf("</head>") && corpo > i && home.body.slice(abre, i).includes(`nonce="${nonce}"`) && !home.body.slice(abre, i).includes("src=");
+});
 await check("nonce diferente a cada requisição", () => csp.match(/nonce-([^']+)/)?.[1] !== home2.headers["content-security-policy"].match(/nonce-([^']+)/)?.[1]);
 await check("todo <script> da página carrega o nonce da resposta", () => {
   const nonce = csp.match(/nonce-([^']+)/)[1];
