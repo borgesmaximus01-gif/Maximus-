@@ -8,12 +8,14 @@ import * as THREE from "three";
 import type { SceneId } from "@/lib/scenes";
 import { MODELS } from "./models";
 import AtlasModel from "./Atlas";
+import EstudioScene from "./EstudioScene";
+import type { Obj } from "@/lib/studio";
 import type { ModeloAtlas } from "@/lib/atlas";
 
-type Props = { mode: SceneId; color: string; streak: number; progress: number; reduced?: boolean; atlas?: ModeloAtlas | null; onHover?: (label: string | null) => void };
+type Props = { mode: SceneId; color: string; streak: number; progress: number; reduced?: boolean; atlas?: ModeloAtlas | null; estudio?: Obj[]; onHover?: (label: string | null) => void };
 
 /** Troca de modelo com animação: encolhe o atual, troca, e cresce o novo. */
-function Swapper({ mode, color, streak, progress, atlas, onHover }: Props) {
+function Swapper({ mode, color, streak, progress, atlas, estudio, onHover }: Props) {
   const group = useRef<THREE.Group>(null!);
   const [shown, setShown] = useState<SceneId>(mode);
   const phase = useRef<"in" | "out">("in");
@@ -40,7 +42,7 @@ function Swapper({ mode, color, streak, progress, atlas, onHover }: Props) {
   const Model = MODELS[shown];
   return (
     <group ref={group}>
-      {atlas && shown === "lab" ? <AtlasModel key={atlas.id} modelo={atlas} onHover={onHover ?? (() => {})} /> : <Model color={color} streak={streak} progress={progress} />}
+      {shown === "estudio" ? <EstudioScene objs={estudio ?? []} /> : atlas && shown === "lab" ? <AtlasModel key={atlas.id} modelo={atlas} onHover={onHover ?? (() => {})} /> : <Model color={color} streak={streak} progress={progress} />}
     </group>
   );
 }

@@ -35,6 +35,7 @@ A barra no pé do painel entende português: **"agende dentista amanhã às 14h 
 
 - **Hoje**: agenda por dia com faixa semanal, conflitos de horário, atrasadas, "achar horário livre", prioridades, cronômetro de foco, missões e metas. O MAXIMUS recebe os próximos compromissos e a data/hora local **como dado**, nunca como instrução.
 - **Aula**: sala de aula em tempo real. O professor (um dos especialistas) fala aos poucos, o quadro escreve os pontos, você responde uma pergunta por passo (com explicação), pode "levantar a mão" para tirar dúvida no chat e, no fim, agenda revisões em 1, 3 e 7 dias. Seis cursos de cinco passos. Cena 3D própria.
+- **Estúdio 3D**: monte uma cena escrevendo. "Crie um cubo vermelho grande à direita", "adicione 2 esferas azuis", "pinte a esfera de dourado", "mova o cubo para a esquerda", "aumente o cone", "monte uma casa", "limpe o estúdio". Seis formas, até 40 objetos, ajuste fino por cor/tamanho/posição e download em **GLB** e **OBJ**. A cena é validada por schema e fica no navegador. Sem IA: um interpretador de comandos, bem mais simples que o Studio do repositório `Maximus` (que gera cenas por JSON via IA).
 - **Especialistas**: 27 agentes (Max + 26), escolhidos por lista fechada, que mudam a missão do prompt de sistema.
 
 ## Laboratório, Pesquisa e Biblioteca
@@ -117,6 +118,7 @@ src/lib/commands.ts       interpretador de comandos em português
 src/lib/agenda.ts         tarefas, conflitos, horário livre, semana
 src/lib/aula.ts           cursos da sala de aula
 src/lib/agents.ts         27 especialistas
+src/lib/studio.ts         cena do Estúdio 3D (formas, comandos, limites)
 src/lib/atlas.ts          modelos científicos do Atlas 3D (dados puros)
 src/lib/catalogo.ts       135 clássicos (só metadados)
 src/lib/books.ts          consulta ao Internet Archive (validação, mapeamento)

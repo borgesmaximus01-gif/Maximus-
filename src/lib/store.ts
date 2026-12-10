@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CenaSchema } from "./studio";
 import { MODE_IDS, ProfileSchema, clean, type ModeId, type Profile } from "./security";
 
 /** Estado do usuário guardado SOMENTE no navegador (localStorage). Nada disso vai para um banco. */
@@ -53,6 +54,8 @@ const StateSchema = z
     tarefas: z.array(TaskSchema).max(300).default([]),
     /** aulas concluídas: id do curso -> nota (0 a 100) */
     aulas: z.record(z.string().max(30), z.number().int().min(0).max(100)).refine((o) => Object.keys(o).length <= 40).default({}),
+    /** cena do Estúdio 3D */
+    estudio: CenaSchema.default([]),
     /** especialista escolhido para a conversa */
     agente: z.string().max(20).default("max"),
     /** ids de itens da Biblioteca marcados como favoritos */
@@ -68,7 +71,7 @@ const StateSchema = z
   .strict();
 export type State = z.infer<typeof StateSchema>;
 
-export const emptyState = (): State => ({ profile: {}, history: {}, custom: {}, goals: [], tarefas: [], aulas: {}, agente: "max", favoritos: [], roda: {}, xp: 0, voice: false });
+export const emptyState = (): State => ({ profile: {}, history: {}, custom: {}, goals: [], tarefas: [], aulas: {}, estudio: [], agente: "max", favoritos: [], roda: {}, xp: 0, voice: false });
 
 /** Valida um objeto qualquer como estado salvo (usado ao carregar e ao importar). */
 export function parseState(raw: unknown): State | null {

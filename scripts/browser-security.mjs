@@ -79,7 +79,7 @@ console.log("\nXSS por todos os campos de entrada");
     await cmd.press("Enter");
   }
   await page.waitForTimeout(1500);
-  for (const tab of ["Conversa", "Hoje", "Aula", "Lab", "Pesquisa", "Biblioteca", "Perfil"]) {
+  for (const tab of ["Conversa", "Hoje", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Perfil"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(250);
   }
@@ -119,6 +119,7 @@ console.log("\nlocalStorage adulterado");
     ],
     "protótipo": [`{"__proto__":{"admin":true},"profile":{},"xp":1}`, `{"constructor":{"prototype":{"x":1}}}`],
     "campo enorme": [JSON.stringify({ profile: { nome: "a".repeat(5_000_000) } })],
+    "cena 3D adulterada": [JSON.stringify({ profile: {}, history: {}, custom: {}, goals: [], tarefas: [], aulas: {}, estudio: [{ id: "o-aaaa", forma: "<img src=x onerror=window.__xss=1>", cor: "url(javascript:1)", pos: [1e9, 0, 0], esc: -5 }], agente: "max", favoritos: [], roda: {}, xp: 0, voice: false })],
     "agente inválido": [JSON.stringify({ profile: {}, history: {}, custom: {}, goals: [], tarefas: [], aulas: {}, agente: "<img src=x>", favoritos: [], roda: {}, xp: 0, voice: false })],
   };
   for (const [nome, [estado, chats]] of Object.entries(casos)) {
@@ -174,7 +175,7 @@ console.log("\nCelular (390x844)");
   const { ctx, page } = await fresh({ width: 390, height: 844 });
   await page.goto(base);
   await page.waitForTimeout(2500);
-  for (const tab of ["Conversa", "Hoje", "Aula", "Lab", "Pesquisa", "Biblioteca", "Perfil"]) {
+  for (const tab of ["Conversa", "Hoje", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Perfil"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(250);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);

@@ -1,5 +1,6 @@
 import { somaDias } from "./calc";
 import type { ModeId } from "./security";
+import { CORES, type Alvo, type Dir, type Forma } from "./studio";
 
 /**
  * Interpretador de comandos em português: transforma uma frase em uma ação do app.
@@ -7,7 +8,7 @@ import type { ModeId } from "./security";
  * (adicione, abra, agende, conclua...). Todo o resto vai para a conversa normalmente.
  */
 
-export type TabId = "chat" | "hoje" | "aula" | "lab" | "pesquisa" | "biblioteca" | "perfil";
+export type TabId = "chat" | "hoje" | "aula" | "estudio" | "lab" | "pesquisa" | "biblioteca" | "perfil";
 
 export type Action =
   | { kind: "addTask"; texto: string; data: string; hora?: string; dur?: number; prio?: 1 | 2 | 3 }
@@ -22,7 +23,11 @@ export type Action =
   | { kind: "search"; q: string }
   | { kind: "library"; q: string }
   | { kind: "aula"; q: string }
-  | { kind: "agente"; id: string };
+  | { kind: "agente"; id: string }
+  | { kind: "estAdd"; forma: Forma; n: number; cor?: string; esc?: number; pos?: [number, number, number] }
+  | { kind: "estMudar"; alvo: Alvo; cor?: string; fator?: number; dir?: Dir }
+  | { kind: "estRemover"; alvo: Alvo }
+  | { kind: "estCasa" };
 
 export type Interpretation = { action: Action; preview: string };
 
@@ -178,6 +183,7 @@ const MODO_ALIAS: [RegExp, ModeId][] = [
 const ABAS: [RegExp, TabId][] = [
   [/\b(agenda|hoje|tarefas?|missoes|metas?|compromissos)\b/, "hoje"],
   [/\b(aula|sala de aula|curso)\b/, "aula"],
+  [/\b(estudio|cena 3d|modelagem)\b/, "estudio"],
   [/\b(laboratorio|lab)\b/, "lab"],
   [/\bpesquisa\b/, "pesquisa"],
   [/\b(biblioteca|livros)\b/, "biblioteca"],
@@ -188,6 +194,99 @@ const ABAS: [RegExp, TabId][] = [
 const NOMES_AGENTES = ["max", "invictus", "prime", "honor", "sentinela", "logos", "yasaf", "knight", "sirius", "maestro", "vulcanus", "tita", "aurelio", "constantino", "legacy", "virtus", "concordia", "elo", "rocky", "magno", "apogeu", "royal", "courage", "spartacus", "colosso", "brasao", "solis"];
 
 const FILLER = /^(?:(?:ei|oi|ola|max|maximus|jarvis)[,!\s]+)?(?:por favor[,\s]+|pode\s+|poderia\s+|consegue\s+|vamos\s+)?/;
+
+
+/* ------------------------------------------------------------------ estúdio 3D */
+const FORMA_PALAVRAS: [RegExp, Forma][] = [
+  [/\b(?:cubos?|caixas?)\b/, "cubo"],
+  [/\b(?:esferas?|bolas?)\b/, "esfera"],
+  [/\b(?:cilindros?|tubos?|colunas?)\b/, "cilindro"],
+  [/\bcones?\b/, "cone"],
+  [/\b(?:toros?|rosca|aneis|anel|donut)\b/, "toro"],
+  [/\b(?:chao|piso)\b/, "plano"],
+];
+const NOME_FORMA: Record<Forma, string> = { cubo: "cubo", esfera: "esfera", cilindro: "cilindro", cone: "cone", toro: "toro", plano: "plano" };
+const achaForma = (n: string): Forma | null => {
+  for (const [re, f] of FORMA_PALAVRAS) if (re.test(n)) return f;
+  return /\bplano\b/.test(n) && !/\bplano\s+(?:de|para|pra|do|da)\b/.test(n) && achaCor(n) ? "plano" : null;
+};
+const FORMAS_COR = (c: string) => (c === "azul" ? "(?:azul|azuis)" : c.endsWith("o") ? `${c.slice(0, -1)}[oa]s?` : c === "marrom" ? "(?:marrom|marrons)" : `${c}s?`);
+const COR_RE = Object.keys(CORES).map((c) => [c, new RegExp(`\\b${FORMAS_COR(c)}\\b`)] as const);
+const achaCor = (n: string): string | undefined => {
+  const k = COR_RE.find(([, re]) => re.test(n));
+  return k ? CORES[k[0]] : undefined;
+};
+const corDe = (palavra: string): string | undefined => COR_RE.find(([, re]) => re.test(palavra))?.[0] && CORES[COR_RE.find(([, re]) => re.test(palavra))![0]];
+const TAMANHOS: [RegExp, number][] = [[/\b(?:minusculo|minuscula|bem pequeno|bem pequena)\b/, 0.4], [/\b(?:pequeno|pequena|mini)\b/, 0.65], [/\b(?:grande)\b/, 1.8], [/\b(?:enorme|gigante|bem grande)\b/, 2.8]];
+const POSICOES: [RegExp, [number, number, number], string][] = [
+  [/\b(?:a|à|na|para a)?\s*esquerda\b/, [-2.8, 0, 0], "à esquerda"],
+  [/\b(?:a|à|na|para a)?\s*direita\b/, [2.8, 0, 0], "à direita"],
+  [/\b(?:na\s+)?frente\b/, [0, 0, 2.8], "na frente"],
+  [/\b(?:ao\s+)?fundo\b|\batras\b/, [0, 0, -2.8], "ao fundo"],
+];
+const DIRS: [RegExp, Dir][] = [[/\besquerda\b/, "esquerda"], [/\bdireita\b/, "direita"], [/\bfrente\b/, "frente"], [/\b(?:fundo|tras)\b/, "atras"], [/\bcima\b/, "cima"], [/\bbaixo\b/, "baixo"]];
+
+function alvoDe(n: string): Alvo | null {
+  if (/\b(?:tudo|todos|todas|cena|estudio)\b/.test(n)) return "todos";
+  const forma = achaForma(n);
+  return forma ? { forma, cor: achaCor(n) } : null;
+}
+const rotuloAlvo = (a: Alvo) => (a === "todos" ? "tudo" : `${a.forma ?? "objeto"}${a.cor ? " " + (Object.entries(CORES).find(([, h]) => h === a.cor)?.[0] ?? "") : ""}`.trim());
+
+function interpretarEstudio(n: string): Interpretation | null {
+  let m: RegExpExecArray | null;
+  if (/\b(?:tarefa|lembrete|meta|compromisso|reuniao)\b/.test(n)) return null;
+  if (/^(?:monta|monte|montar|faz|faca|fazer|cria|crie|criar)\s+(?:uma?\s+)?casa(?:inha)?\s*$/.test(n)) return { action: { kind: "estCasa" }, preview: "Montar uma casinha no estúdio 3D" };
+  if ((m = /^(?:limpa|limpe|limpar|esvazia|esvazie|apaga|apague)\s+(?:o\s+|a\s+|tudo\s+d[oa]\s+)?(?:estudio|cena)(?:\s+3d)?\s*$/.exec(n))) return { action: { kind: "estRemover", alvo: "todos" }, preview: "Limpar a cena do estúdio" };
+  // criar
+  if ((m = /^(?:cria|crie|criar|adiciona|adicione|adicionar|coloca|coloque|colocar|faz|faca|fazer|desenha|desenhe|desenhar|poe|ponha|monta|monte|montar|gera|gere)\s+(.{2,80})$/.exec(n))) {
+    const resto = m[1];
+    const forma = achaForma(resto);
+    if (forma) {
+      const q = /\b(\d{1,2}|dois|duas|tres|quatro|cinco)\b/.exec(resto);
+      const num = q ? ({ dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5 } as Record<string, number>)[q[1]] ?? Number(q[1]) : 1;
+      const cnt = Math.max(1, Math.min(5, num));
+      const cor = achaCor(resto);
+      const esc = TAMANHOS.find(([re]) => re.test(resto))?.[1];
+      const pos = POSICOES.find(([re]) => re.test(resto));
+      const partes = [`${cnt > 1 ? cnt + " " : ""}${NOME_FORMA[forma]}${cnt > 1 && forma !== "toro" ? "s" : ""}`];
+      const corNome = cor ? Object.entries(CORES).find(([, h]) => h === cor)?.[0] : undefined;
+      if (corNome) partes.push(corNome);
+      if (esc) partes.push(esc < 1 ? "pequeno" : "grande");
+      if (pos) partes.push(pos[2]);
+      return {
+        action: { kind: "estAdd", forma, n: cnt, ...(cor ? { cor } : {}), ...(esc ? { esc } : {}), ...(pos ? { pos: pos[1] as [number, number, number] } : {}) },
+        preview: `Criar no estúdio 3D: ${partes.join(" ")}`,
+      };
+    }
+  }
+  // pintar
+  if ((m = /^(?:pinta|pinte|pintar|muda|mude|mudar|troca|troque|trocar)\s+(?:a\s+cor\s+d[oa]s?\s+|d[oa]s?\s+|o\s+|a\s+|os\s+|as\s+)?(.{2,40}?)\s+(?:de|para|pra|em)\s+(?:cor\s+)?(\w+)$/.exec(n))) {
+    const cor = corDe(m[2]);
+    const alvo = alvoDe(m[1]);
+    if (cor && alvo) return { action: { kind: "estMudar", alvo, cor }, preview: `Pintar ${rotuloAlvo(alvo)} de ${m[2]}` };
+  }
+  // tamanho
+  if ((m = /^(aumenta|aumente|aumentar|cresce|cresca|diminui|diminua|diminuir|reduz|reduza|reduzir)\s+(?:o\s+|a\s+|os\s+|as\s+)?(.{2,40})$/.exec(n))) {
+    const alvo = alvoDe(m[2]);
+    if (alvo) {
+      const maior = /^(?:aumenta|aumente|aumentar|cresce|cresca)/.test(m[1]);
+      return { action: { kind: "estMudar", alvo, fator: maior ? 1.4 : 0.7 }, preview: `${maior ? "Aumentar" : "Diminuir"} ${rotuloAlvo(alvo)}` };
+    }
+  }
+  // mover
+  if ((m = /^(?:move|mova|mover|empurra|empurre|desloca|desloque)\s+(?:o\s+|a\s+|os\s+|as\s+)?(.{2,40}?)\s+(?:para|pra)\s+(?:a\s+|o\s+)?(esquerda|direita|frente|fundo|tras|cima|baixo)$/.exec(n))) {
+    const alvo = alvoDe(m[1]);
+    const dir = DIRS.find(([re]) => re.test(m![2]))?.[1];
+    if (alvo && dir) return { action: { kind: "estMudar", alvo, dir }, preview: `Mover ${rotuloAlvo(alvo)} para ${m[2] === "tras" || m[2] === "fundo" ? "o fundo" : m[2]}` };
+  }
+  // apagar
+  if ((m = /^(?:apaga|apague|apagar|remove|remova|remover|exclui|exclua|excluir|deleta|delete|tira|tire|tirar)\s+(?:o\s+|a\s+|os\s+|as\s+)?(.{2,40})$/.exec(n))) {
+    const alvo = alvoDe(m[1]);
+    if (alvo && (alvo === "todos" ? /\b(?:estudio|cena)\b/.test(m[1]) : true)) return { action: { kind: "estRemover", alvo }, preview: `Apagar ${rotuloAlvo(alvo)} do estúdio 3D` };
+  }
+  return null;
+}
 
 /** Interpreta uma frase. Retorna null quando não é um comando (vai para a conversa). */
 export function interpret(texto: string, now: Date = new Date()): Interpretation | null {
@@ -241,6 +340,12 @@ export function interpret(texto: string, now: Date = new Date()): Interpretation
     const texto = limpaTexto(orig.slice(n.length - m[1].length));
     const area = AREAS.find(([re]) => re.test(n))?.[1] ?? "Outra";
     if (texto) return { action: { kind: "addGoal", area, texto: texto.slice(0, 90) }, preview: `Criar meta “${texto.slice(0, 90)}” (${area})` };
+  }
+
+  /* ---- estúdio 3D (antes das tarefas: "crie um cubo" não é uma tarefa) ---- */
+  {
+    const e = interpretarEstudio(n);
+    if (e) return e;
   }
 
   /* ---- tarefa / compromisso ---- */

@@ -11,7 +11,7 @@ Este arquivo diz, sem enfeite, de onde vem cada coisa do MAXIMUS e o que **não*
 | idem, `public/library.js` e `public/vendor/pdf*` | Ideia e configuração segura de **importar documentos** (limites, só texto, IndexedDB) e os arquivos vendorizados do pdf.js | `src/lib/docs.ts`, `src/components/Docs.tsx`, `public/vendor/` |
 | idem, `PROMPT-MAXIMUS.md` | Requisitos: paleta (#04101C, #4FD8FF, #9BE8FF, #D8F1FF, #F2B544, #FF6B6B), fontes Chakra Petch + IBM Plex Sans, lista de testes de ataque | `src/app/globals.css`, `scripts/` |
 
-**Ainda não portado** desse repositório: streaming com raciocínio visível, modo de voz "Jarvis" em tela cheia, Studio 3D (cena a partir de JSON, exportação GLB/OBJ), KaTeX, realce de sintaxe, geração de imagem. O texto de sistema desse repositório também afirma que o projeto "é cristão católico"; **isso não foi copiado**, por ser uma decisão de produto que cabe ao autor.
+**Ainda não portado** desse repositório: streaming com raciocínio visível, modo de voz "Jarvis" em tela cheia, Studio 3D por IA (cena a partir de JSON gerado pelo modelo; aqui existe um Estúdio 3D por comandos em português, sem IA, que só reaproveita a ideia de exportar GLB/OBJ), KaTeX, realce de sintaxe, geração de imagem. O texto de sistema desse repositório também afirma que o projeto "é cristão católico"; **isso não foi copiado**, por ser uma decisão de produto que cabe ao autor.
 
 ## Segurança (padrões seguidos)
 

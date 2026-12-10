@@ -979,6 +979,7 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   habitos: Habits,
   hoje: Today,
   aula: Classroom,
+  estudio: () => <group />,
   lab: Lab,
   pesquisa: Research,
   biblioteca: Library,

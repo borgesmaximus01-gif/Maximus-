@@ -1,7 +1,7 @@
 import type { ModeId } from "./security";
 
 /** Cenas extras (ferramentas) além dos 10 modos. Cada uma tem seu próprio modelo 3D e cor. */
-export const TOOL_IDS = ["hoje", "aula", "lab", "pesquisa", "biblioteca"] as const;
+export const TOOL_IDS = ["hoje", "aula", "estudio", "lab", "pesquisa", "biblioteca"] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type SceneId = ModeId | ToolId;
 
@@ -17,6 +17,12 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     funcao: "Aulas ao vivo, passo a passo: o professor explica, o quadro mostra e você responde.",
     status: "Aula pronta para começar",
     cor: "#6ea8ff",
+  },
+  estudio: {
+    nome: "Estúdio 3D",
+    funcao: "Monte uma cena escrevendo: crie, pinte, mova e apague formas. Depois baixe em OBJ ou GLB.",
+    status: "Mesa de modelagem pronta",
+    cor: "#ff8a5c",
   },
   lab: {
     nome: "Laboratório",

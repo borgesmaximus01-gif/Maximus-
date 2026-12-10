@@ -39,6 +39,8 @@ import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
 import { ATLAS_MAP } from "@/lib/atlas";
+import { casa, criar, mudar, remover } from "@/lib/studio";
+import Estudio from "./Estudio";
 import Aula from "./Aula";
 import Hoje from "./Hoje";
 import Icon from "./icons";
@@ -60,6 +62,7 @@ const TABS: [Tab, string][] = [
   ["chat", "Conversa"],
   ["hoje", "Hoje"],
   ["aula", "Aula"],
+  ["estudio", "Estúdio"],
   ["lab", "Lab"],
   ["pesquisa", "Pesquisa"],
   ["biblioteca", "Biblioteca"],
@@ -187,7 +190,7 @@ export default function Shell() {
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
         profile: state.profile,
         goals: state.goals.filter((g) => !g.feito).slice(0, 8).map((g) => ({ area: g.area, texto: g.texto })),
-        agente: state.agente,
+        agente: Object.hasOwn(AGENTS, state.agente) ? state.agente : "max",
         agenda,
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
       };
@@ -303,6 +306,32 @@ export default function Shell() {
         setTab("aula");
         return ok(`Aula: ${c.titulo}.`, false);
       }
+      case "estAdd": {
+        if (state.estudio.length >= 40) return null;
+        let o = state.estudio;
+        for (let i = 0; i < a.n; i++) o = criar(o, { forma: a.forma, cor: a.cor, esc: a.esc, pos: a.pos ? [a.pos[0] + i * 1.4, a.esc ? a.esc * 0.5 : 0.5, a.pos[2]] : undefined });
+        setState((s) => ({ ...s, estudio: o }));
+        setTab("estudio");
+        return ok(`Estúdio 3D: ${o.length - state.estudio.length} ${a.forma === "toro" ? "toro" : a.forma}${a.n > 1 && a.forma !== "toro" ? "s" : ""} criado${a.n > 1 ? "s" : ""}.`);
+      }
+      case "estMudar": {
+        const r = mudar(state.estudio, a.alvo, { cor: a.cor, fator: a.fator, dir: a.dir });
+        if (!r.n) return null;
+        setState((s) => ({ ...s, estudio: r.objs }));
+        setTab("estudio");
+        return ok(`Estúdio 3D: ${r.n} ${r.n === 1 ? "objeto alterado" : "objetos alterados"}.`);
+      }
+      case "estRemover": {
+        const r = remover(state.estudio, a.alvo);
+        if (!r.n) return null;
+        setState((s) => ({ ...s, estudio: r.objs }));
+        setTab("estudio");
+        return ok(`Estúdio 3D: ${r.n} ${r.n === 1 ? "objeto apagado" : "objetos apagados"}.`);
+      }
+      case "estCasa":
+        setState((s) => ({ ...s, estudio: casa() }));
+        setTab("estudio");
+        return ok("Estúdio 3D: casinha montada.");
       case "agente":
         if (!(a.id in AGENTS)) return null;
         setState((s) => ({ ...s, agente: a.id }));
@@ -341,7 +370,7 @@ export default function Shell() {
 
       <div className="stage" aria-hidden={false}>
         <StageBoundary>
-          <Stage mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} atlas={tab === "lab" && atlas ? (ATLAS_MAP[atlas] ?? null) : null} onHover={setPeca} />
+          <Stage mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} atlas={tab === "lab" && atlas ? (ATLAS_MAP[atlas] ?? null) : null} onHover={setPeca} estudio={state.estudio} />
         </StageBoundary>
         <i className="bracket tl" />
         <i className="bracket tr" />
@@ -479,6 +508,8 @@ export default function Shell() {
 
           {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} speak={state.voice ? speech.speak : undefined} />}
 
+          {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} />}
+
           {tab === "lab" && <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} atlas={atlas} onAtlas={setAtlasStable} hover={peca} />}
 
           {tab === "pesquisa" && (
@@ -591,7 +622,7 @@ export default function Shell() {
           <div className="cmd-opts">
             <label>
               <span>Especialista</span>
-              <select value={state.agente} onChange={(e) => setState((s) => ({ ...s, agente: e.target.value }))} aria-label="Especialista">
+              <select value={Object.hasOwn(AGENTS, state.agente) ? state.agente : "max"} onChange={(e) => setState((s) => ({ ...s, agente: e.target.value }))} aria-label="Especialista">
                 {AREAS_AGENTE.map((area) => (
                   <optgroup key={area} label={area}>
                     {Object.entries(AGENTS)

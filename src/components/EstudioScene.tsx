@@ -1,0 +1,35 @@
+"use client";
+
+import { useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import type * as THREE from "three";
+import type { Obj } from "@/lib/studio";
+
+function Geo({ forma }: { forma: Obj["forma"] }) {
+  switch (forma) {
+    case "cubo": return <boxGeometry args={[1, 1, 1]} />;
+    case "esfera": return <sphereGeometry args={[0.5, 40, 28]} />;
+    case "cilindro": return <cylinderGeometry args={[0.4, 0.4, 1, 36]} />;
+    case "cone": return <coneGeometry args={[0.5, 1, 36]} />;
+    case "toro": return <torusGeometry args={[0.4, 0.15, 20, 48]} />;
+    case "plano": return <boxGeometry args={[1, 0.05, 1]} />;
+  }
+}
+
+/** Cena do Estúdio 3D: cada objeto é uma forma simples com material padrão (iluminada pelas luzes do palco). */
+export default function EstudioScene({ objs }: { objs: Obj[] }) {
+  const g = useRef<THREE.Group>(null!);
+  useFrame(() => {
+    if (g.current) g.current.scale.setScalar(0.55);
+  });
+  return (
+    <group ref={g} position={[0, -1.2, 0]}>
+      {objs.map((o) => (
+        <mesh key={o.id} position={o.pos} scale={o.forma === "plano" ? [o.esc * 2, 1, o.esc * 2] : o.forma === "toro" ? [o.esc * 1.2, o.esc * 1.2, o.esc * 1.2] : [o.esc, o.esc, o.esc]} rotation={o.forma === "toro" ? [Math.PI / 2, 0, 0] : [0, 0, 0]}>
+          <Geo forma={o.forma} />
+          <meshStandardMaterial color={o.cor} roughness={0.45} metalness={0.15} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
