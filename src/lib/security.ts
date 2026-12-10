@@ -142,8 +142,13 @@ export function isSameOrigin(origin: string | null, host: string | null, secFetc
   }
 }
 
-/** IP do cliente. Atrás de proxy confiável (Vercel), o primeiro item de x-forwarded-for é o cliente. */
-export function clientIp(headers: Headers): string {
+/**
+ * IP do cliente. Cabeçalhos como x-real-ip e x-forwarded-for são triviais de forjar quando o app
+ * está exposto direto à internet; só são confiáveis atrás de um proxy que os reescreve (Vercel).
+ * Sem proxy confiável, todos compartilham o mesmo balde ("unknown"), o que é conservador, nunca burlável.
+ */
+export function clientIp(headers: Headers, trustProxy: boolean): string {
+  if (!trustProxy) return "unknown";
   const real = headers.get("x-real-ip");
   if (real) return real.slice(0, 64);
   const xff = headers.get("x-forwarded-for");

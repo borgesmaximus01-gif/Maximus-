@@ -13,9 +13,14 @@ import {
   toggleGoal,
   type StoredGoal,
   emptyState,
+  exportBackup,
   hoje,
   levelOf,
   load,
+  loadChats,
+  parseBackup,
+  saveChats,
+  type ChatMsg,
   mergeProfile,
   missionsOf,
   save,
@@ -28,13 +33,14 @@ import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
 import Icon from "./icons";
 import Markdown from "./Markdown";
+import StageBoundary from "./StageBoundary";
 
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
   loading: () => <div className="stage-loading">Carregando holograma…</div>,
 });
 
-type Msg = { role: "user" | "assistant"; content: string; intro?: boolean; tag?: "llm" | "local" | "alerta" };
+type Msg = ChatMsg;
 type Tab = "chat" | "missoes" | "perfil";
 
 const INTRO: Record<ModeId, string> = {
@@ -69,12 +75,18 @@ export default function Shell() {
 
   /* carrega estado salvo (apenas no navegador) */
   useEffect(() => {
+    const stored = loadChats();
     setState(load());
+    setChats(Object.fromEntries(MODES.map((x) => [x.id, [...intro(x.id), ...(stored[x.id] ?? [])]])) as Record<ModeId, Msg[]>);
     setReady(true);
   }, []);
   useEffect(() => {
     if (ready) save(state);
   }, [state, ready]);
+  useEffect(() => {
+    if (ready) saveChats(chats);
+  }, [chats, ready]);
+  const [note, setNote] = useState("");
 
   useEffect(() => {
     const tick = () => setClock(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
@@ -151,7 +163,9 @@ export default function Shell() {
       </div>
 
       <div className="stage" aria-hidden={false}>
-        <Stage mode={mode} color={m.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} />
+        <StageBoundary>
+          <Stage mode={mode} color={m.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} />
+        </StageBoundary>
         <i className="bracket tl" />
         <i className="bracket tr" />
         <i className="bracket bl" />
@@ -323,6 +337,24 @@ export default function Shell() {
           <ProfilePanel
             profile={state.profile}
             onChange={(p) => setState((s) => ({ ...s, profile: p }))}
+            note={note}
+            onExport={() => {
+              const url = URL.createObjectURL(new Blob([exportBackup(state, chats)], { type: "application/json" }));
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = `maximus-backup-${hoje()}.json`;
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+              setNote("Backup baixado. Guarde o arquivo em local seguro: ele contém suas conversas.");
+            }}
+            onImport={async (file) => {
+              if (file.size > 2_000_000) return setNote("Arquivo grande demais para ser um backup do MAXIMUS.");
+              const parsed = parseBackup(await file.text());
+              if (!parsed) return setNote("Arquivo inválido: não é um backup do MAXIMUS ou está corrompido. Nada foi alterado.");
+              setState(parsed.state);
+              setChats(Object.fromEntries(MODES.map((x) => [x.id, [...intro(x.id), ...(parsed.chats[x.id] ?? [])]])) as Record<ModeId, Msg[]>);
+              setNote("Backup restaurado.");
+            }}
             onWipe={() => {
               wipe();
               setState(emptyState());
@@ -430,7 +462,21 @@ function MissionsPanel({
   );
 }
 
-function ProfilePanel({ profile, onChange, onWipe }: { profile: Profile; onChange: (p: Profile) => void; onWipe: () => void }) {
+function ProfilePanel({
+  profile,
+  onChange,
+  onWipe,
+  onExport,
+  onImport,
+  note,
+}: {
+  profile: Profile;
+  onChange: (p: Profile) => void;
+  onWipe: () => void;
+  onExport: () => void;
+  onImport: (f: File) => void | Promise<void>;
+  note: string;
+}) {
   const set = (patch: Partial<Profile>) => onChange(mergeProfile(profile, patch));
   const numField = (k: "idade" | "pesoKg" | "alturaCm", label: string, unit: string, min: number, max: number) => (
     <label className="field">
@@ -520,7 +566,27 @@ function ProfilePanel({ profile, onChange, onWipe }: { profile: Profile; onChang
         </div>
       </dl>
       <p className="note">Estimativas educativas. Não substituem avaliação de médico, nutricionista ou educador físico.</p>
-      <button className="danger" onClick={() => confirm("Apagar perfil, missões e XP deste navegador?") && onWipe()}>
+      <div className="backup">
+        <button onClick={onExport}>Exportar meus dados</button>
+        <label className="file">
+          Importar backup
+          <input
+            type="file"
+            accept="application/json,.json"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              e.target.value = "";
+              if (f) void onImport(f);
+            }}
+          />
+        </label>
+      </div>
+      {note && (
+        <p className="note" role="status">
+          {note}
+        </p>
+      )}
+      <button className="danger" onClick={() => confirm("Apagar perfil, missões, metas, XP e conversas deste navegador?") && onWipe()}>
         Apagar meus dados
       </button>
     </div>

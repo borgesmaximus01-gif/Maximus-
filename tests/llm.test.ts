@@ -15,6 +15,7 @@ const post = (route: { POST: (r: Request) => Promise<Response> }, b: string) =>
 
 async function load(env: Record<string, string>) {
   vi.resetModules();
+  vi.stubEnv("MAXIMUS_TRUST_PROXY", "1");
   for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
   return import("@/app/api/chat/route");
 }

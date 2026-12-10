@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ProfileSchema, clean, type Profile } from "./security";
+import { MODE_IDS, ProfileSchema, clean, type ModeId, type Profile } from "./security";
 
 /** Estado do usuário guardado SOMENTE no navegador (localStorage). Nada disso vai para um banco. */
 const KEY = "maximus.v1";
@@ -12,6 +12,20 @@ const StoredGoalSchema = z
   .strict();
 export type StoredGoal = z.infer<typeof StoredGoalSchema>;
 export const GOAL_AREAS = ["Saúde", "Mente", "Dinheiro", "Carreira", "Estudos", "Outra"] as const;
+
+export const ChatMsgSchema = z
+  .object({
+    role: z.enum(["user", "assistant"]),
+    content: z.string().max(4000),
+    intro: z.boolean().optional(),
+    tag: z.enum(["llm", "local", "alerta"]).optional(),
+  })
+  .strict();
+export type ChatMsg = z.infer<typeof ChatMsgSchema>;
+const ChatsSchema = z.partialRecord(z.enum(MODE_IDS), z.array(ChatMsgSchema).max(40));
+export type Chats = Partial<Record<ModeId, ChatMsg[]>>;
+const CHATS_KEY = "maximus.chats.v1";
+export const CHAT_KEEP = 30;
 
 const StateSchema = z
   .object({
@@ -27,6 +41,12 @@ const StateSchema = z
 export type State = z.infer<typeof StateSchema>;
 
 export const emptyState = (): State => ({ profile: {}, history: {}, custom: {}, goals: [], xp: 0, voice: false });
+
+/** Valida um objeto qualquer como estado salvo (usado ao carregar e ao importar). */
+export function parseState(raw: unknown): State | null {
+  const r = StateSchema.safeParse(raw);
+  return r.success ? r.data : null;
+}
 
 export function load(): State {
   try {
@@ -47,8 +67,57 @@ export function save(s: State) {
   }
 }
 
+export function loadChats(): Chats {
+  try {
+    const raw = localStorage.getItem(CHATS_KEY);
+    if (!raw || raw.length > 1_000_000) return {};
+    const parsed = ChatsSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? (parsed.data as Chats) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Guarda só as últimas mensagens de cada modo (sem a abertura fixa). */
+export function saveChats(chats: Chats) {
+  const out: Chats = {};
+  for (const id of MODE_IDS) {
+    const msgs = (chats[id] ?? []).filter((m) => !m.intro).slice(-CHAT_KEEP);
+    if (msgs.length) out[id] = msgs;
+  }
+  try {
+    localStorage.setItem(CHATS_KEY, JSON.stringify(out));
+  } catch {
+    /* sem espaço: segue sem persistir */
+  }
+}
+
+/* --------------------------------------------------------- exportar/importar */
+const BackupSchema = z.object({ app: z.literal("maximus"), versao: z.literal(1), state: StateSchema, chats: ChatsSchema }).strict();
+
+export function exportBackup(state: State, chats: Chats): string {
+  const limpo: Chats = {};
+  for (const id of MODE_IDS) {
+    const msgs = (chats[id] ?? []).filter((m) => !m.intro).slice(-CHAT_KEEP);
+    if (msgs.length) limpo[id] = msgs;
+  }
+  return JSON.stringify({ app: "maximus", versao: 1, state, chats: limpo }, null, 2);
+}
+
+/** Importa com validação estrita: arquivo malformado, grande demais ou com campos extras é recusado. */
+export function parseBackup(text: string): { state: State; chats: Chats } | null {
+  if (text.length > 2_000_000) return null;
+  try {
+    const r = BackupSchema.safeParse(JSON.parse(text));
+    return r.success ? { state: r.data.state, chats: r.data.chats as Chats } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function wipe() {
   try {
+    localStorage.removeItem(CHATS_KEY);
     localStorage.removeItem(KEY);
   } catch {
     /* ignore */

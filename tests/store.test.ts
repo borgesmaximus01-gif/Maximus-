@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { addCustom, addGoal, emptyState, hoje, levelOf, missionsOf, removeGoal, streakOf, toggleGoal, toggleMission } from "@/lib/store";
+import { describe, expect, it, vi } from "vitest";
+import { addCustom, addGoal, emptyState, exportBackup, hoje, levelOf, load, loadChats, missionsOf, parseBackup, removeGoal, saveChats, streakOf, toggleGoal, toggleMission } from "@/lib/store";
 
 describe("estado local", () => {
   it("missões dão e tiram XP e contam sequência", () => {
@@ -47,5 +47,57 @@ describe("estado local", () => {
     for (let i = 0; i < 25; i++) full = addGoal(full, "Outra", `g${i}`);
     expect(full.goals).toHaveLength(20);
     expect(toggleGoal(full, "nao-existe")).toBe(full);
+  });
+});
+
+describe("memória de conversas e backup", () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  };
+
+  it("guarda só as últimas 30 mensagens por modo, sem a abertura fixa, e recarrega validado", () => {
+    vi.stubGlobal("localStorage", mem());
+    const msgs = Array.from({ length: 45 }, (_, i) => ({ role: "user" as const, content: `m${i}` }));
+    saveChats({ treino: [{ role: "assistant", content: "abertura", intro: true }, ...msgs], mente: [] });
+    const back = loadChats();
+    expect(back.treino).toHaveLength(30);
+    expect(back.treino?.[0].content).toBe("m15");
+    expect(back.mente).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it("descarta dados adulterados no localStorage em vez de quebrar", () => {
+    const ls = mem();
+    vi.stubGlobal("localStorage", ls);
+    ls.setItem("maximus.chats.v1", JSON.stringify({ treino: [{ role: "system", content: "x" }] }));
+    expect(loadChats()).toEqual({});
+    ls.setItem("maximus.chats.v1", "{quebrado");
+    expect(loadChats()).toEqual({});
+    ls.setItem("maximus.v1", JSON.stringify({ xp: -1 }));
+    expect(load()).toEqual(emptyState());
+    vi.unstubAllGlobals();
+  });
+
+  it("backup: ida e volta preserva tudo", () => {
+    let s = addGoal(emptyState(), "Saúde", "Correr 5 km");
+    s = toggleMission(s, "2026-01-10", "corpo");
+    const chats = { sono: [{ role: "user" as const, content: "durmo mal" }, { role: "assistant" as const, content: "ok", tag: "local" as const }] };
+    const back = parseBackup(exportBackup(s, chats));
+    expect(back?.state).toEqual(s);
+    expect(back?.chats).toEqual(chats);
+  });
+
+  it("backup: recusa lixo, campos extras, versão errada, papel system e arquivo enorme", () => {
+    const good = JSON.parse(exportBackup(emptyState(), {}));
+    expect(parseBackup("não é json")).toBeNull();
+    expect(parseBackup(JSON.stringify({ ...good, extra: 1 }))).toBeNull();
+    expect(parseBackup(JSON.stringify({ ...good, versao: 2 }))).toBeNull();
+    expect(parseBackup(JSON.stringify({ ...good, app: "outro" }))).toBeNull();
+    expect(parseBackup(JSON.stringify({ ...good, chats: { treino: [{ role: "system", content: "x" }] } }))).toBeNull();
+    expect(parseBackup(JSON.stringify({ ...good, state: { ...good.state, xp: 1e12 } }))).toBeNull();
+    expect(parseBackup(JSON.stringify({ ...good, chats: { admin: [] } }))).toBeNull();
+    expect(parseBackup("x".repeat(2_000_001))).toBeNull();
+    expect(parseBackup(JSON.stringify(good))).not.toBeNull();
   });
 });

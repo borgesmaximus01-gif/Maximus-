@@ -19,6 +19,9 @@ const global = new SlidingWindowLimiter(Number(process.env.MAXIMUS_RATE_GLOBAL) 
 const BASE = process.env.MAXIMUS_LLM_BASE_URL || "https://ai-gateway.vercel.sh/v1";
 const MODEL = process.env.MAXIMUS_MODEL || "anthropic/claude-sonnet-4.5";
 
+/** Na Vercel os cabeçalhos de IP são definidos pela plataforma. Fora dela, só com MAXIMUS_TRUST_PROXY=1. */
+const TRUST_PROXY = process.env.VERCEL === "1" || process.env.MAXIMUS_TRUST_PROXY === "1";
+
 const NO_STORE = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } as const;
 
 function fail(status: number, error: string, extra?: HeadersInit) {
@@ -36,7 +39,7 @@ export async function POST(req: Request) {
   if (!ct.toLowerCase().startsWith("application/json")) return fail(415, "Use application/json.");
 
   /* 3. Limite de taxa (por IP e global) */
-  const ip = clientIp(req.headers);
+  const ip = clientIp(req.headers, TRUST_PROXY);
   const g = global.check("all");
   const i = perIp.check(ip);
   if (!g.ok || !i.ok) {

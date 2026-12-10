@@ -11,8 +11,10 @@ export function proxy(request: NextRequest) {
   const csp = [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${isDev ? " 'unsafe-eval'" : ""}`,
-    // three.js/R3F aplicam estilos inline no canvas via CSSOM; atributos style são necessários.
-    `style-src 'self' 'unsafe-inline'`,
+    // Produção: <style>/<link> só com nonce; atributos style="" (React/R3F) ficam liberados à parte.
+    // Dev: o Next injeta <style> próprios (HMR/overlay); com nonce presente 'unsafe-inline' seria ignorado, então sem nonce.
+    isDev ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
+    "style-src-attr 'unsafe-inline'",
     "img-src 'self' blob: data:",
     "font-src 'self'",
     "connect-src 'self'" + (isDev ? " ws: wss:" : ""),

@@ -27,7 +27,7 @@ Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e fi
 | Planejador | Cronograma com linha do "hoje" | Objetivo + prazo vira plano reverso por semana, pré-mortem |
 | Hábitos | Anel de 7 dias | Missões diárias, XP, sequência |
 
-Também há **metas** de médio prazo (o MAXIMUS usa as abertas para orientar os conselhos; concluir uma vale 30 XP), voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
+Também há **memória local** (as conversas de cada modo ficam salvas neste navegador e a IA recebe o contexto recente), **exportar/importar backup** em JSON validado, app **instalável** (PWA) e **metas** de médio prazo (o MAXIMUS usa as abertas para orientar os conselhos; concluir uma vale 30 XP), voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
 
 ## Como o "pensamento" funciona
 
@@ -41,9 +41,11 @@ Também há **metas** de médio prazo (o MAXIMUS usa as abertas para orientar os
 Não existe site "100% seguro", e quem promete isso está errado. O que este projeto faz é reduzir a superfície de ataque e **provar** cada defesa com testes:
 
 - **Sem banco de dados, sem login, sem cookies.** Perfil, missões e XP ficam só no `localStorage` do navegador e são revalidados com Zod ao carregar.
-- **CSP com nonce por requisição** (`src/proxy.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'`, sem `unsafe-inline`/`unsafe-eval` em scripts; `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`.
+- **CSP com nonce por requisição** (`src/proxy.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'` e `style-src 'self' 'nonce-…'`, sem `unsafe-inline`/`unsafe-eval` (só atributos `style=""` ficam liberados, via `style-src-attr`); `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`. Em dev, estilos são relaxados porque o Next injeta `<style>` próprios.
 - HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP, Permissions-Policy, sem `X-Powered-By`.
-- **API `/api/chat`**: somente POST; JSON obrigatório; checagem de origem (CSRF) com `Origin` e `Sec-Fetch-Site`; corpo limitado a 24 KB mesmo em chunked; schema Zod estrito (rejeita campos extras e `__proto__`); o cliente **não pode** enviar papel `system`; limpeza de caracteres de controle e bidi; limite de taxa por IP e global; erros genéricos, sem stack.
+- **API `/api/chat`**: somente POST; JSON obrigatório; checagem de origem (CSRF) com `Origin` e `Sec-Fetch-Site`; corpo limitado a 24 KB mesmo em chunked; schema Zod estrito (rejeita campos extras e `__proto__`); o cliente **não pode** enviar papel `system`; limpeza de caracteres de controle e bidi; limite de taxa por IP e global; erros genéricos, sem stack. Os cabeçalhos de IP (`x-real-ip`, `x-forwarded-for`) só são confiáveis atrás de proxy que os reescreve (Vercel, ou `MAXIMUS_TRUST_PROXY=1`); sem isso são ignorados, então forjá-los não burla o limite.
+- **Dados locais validados:** estado, conversas e backups importados passam por Zod estrito; dado adulterado é descartado, nunca executado.
+- **Resiliência:** sem WebGL o 3D cai num aviso e o chat segue funcionando; páginas 404 e de erro têm o estilo do app.
 - **Chave de API só no servidor** (nunca `NEXT_PUBLIC_`). O endpoint do modelo vem só de variável de ambiente (sem SSRF por entrada do usuário).
 - **Respostas renderizadas sem `dangerouslySetInnerHTML`**: um renderizador de markdown próprio só gera elementos React.
 - Dependências: `npm audit` sem vulnerabilidades no momento.
@@ -51,10 +53,13 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 50 testes (cálculos, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 55 testes (cálculos, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
-npm run build && npm start                 # em um terminal
-npm run security:probe http://localhost:3000   # em outro: 54 ataques reais contra o servidor
+npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
+npm run security:probe -- http://localhost:3000     # em outro: 54 ataques reais contra o servidor
+# e, sem a variável, prova que cabeçalhos de IP forjados não burlam o limite:
+npm start   # outro terminal / porta
+npm run security:probe -- http://localhost:3000 --untrusted   # 25 verificações
 npm run security:audit
 ```
 
@@ -62,8 +67,8 @@ A sonda (`scripts/security-probe.mjs`) verifica cabeçalhos, unicidade do nonce,
 
 ### Limitações conhecidas (leia antes de publicar)
 
-- `style-src` usa `'unsafe-inline'` porque o canvas WebGL e o Next aplicam estilos inline. Scripts continuam estritos.
-- O rate limit é **em memória, por instância**. Em produção na Vercel, ative também o **Vercel Firewall / WAF** (rate limiting e BotID) para um limite global real. O IP vem de `x-real-ip`/`x-forwarded-for`, que a Vercel define; fora dela, ponha um proxy confiável na frente.
+- `style-src-attr 'unsafe-inline'` continua liberado porque o React renderiza atributos `style=""` (variável de cor do modo). Scripts e elementos `<style>` são estritos, com nonce.
+- O rate limit é **em memória, por instância**. Em produção na Vercel, ative também o **Vercel Firewall / WAF** (rate limiting e BotID) para um limite global real. Na Vercel o IP vem de cabeçalhos definidos pela plataforma; fora dela, ponha um proxy confiável na frente e defina `MAXIMUS_TRUST_PROXY=1`.
 - O texto das conversas é enviado ao servidor (e ao provedor de IA, se configurado). Não digite dados sensíveis.
 - O conteúdo é educativo. Não substitui médico, nutricionista, psicólogo ou consultor financeiro.
 
