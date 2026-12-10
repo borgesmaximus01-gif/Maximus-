@@ -65,6 +65,15 @@ A sonda (`scripts/security-probe.mjs`) verifica cabeçalhos, unicidade do nonce,
 - O texto das conversas é enviado ao servidor (e ao provedor de IA, se configurado). Não digite dados sensíveis.
 - O conteúdo é educativo. Não substitui médico, nutricionista, psicólogo ou consultor financeiro.
 
+## CLI Máximo (Python)
+
+Este repositório também contém o **CLI Máximo** (`maximo/`), uma versão de terminal, de custo zero, só com a biblioteca padrão do Python, memória em SQLite e Ollama opcional. Ele é independente do app web.
+
+```bash
+python -m maximo --modo fitness
+python -m unittest discover tests
+```
+
 ## Estrutura
 
 ```

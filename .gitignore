@@ -8,3 +8,8 @@ out
 next-env.d.ts
 .vercel
 coverage
+
+# Python (CLI Máximo)
+__pycache__/
+*.pyc
+*.db
