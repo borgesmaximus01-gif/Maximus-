@@ -1,5 +1,5 @@
 import * as calc from "./calc";
-import type { ModeId, Profile } from "./security";
+import type { Goal, ModeId, Profile } from "./security";
 
 /**
  * Cérebro local do MAXIMUS: roda sem rede e sem chave de API.
@@ -8,7 +8,7 @@ import type { ModeId, Profile } from "./security";
  */
 
 export type Turn = { role: "user" | "assistant"; content: string };
-export type BrainInput = { mode: ModeId; profile?: Profile; messages: Turn[] };
+export type BrainInput = { mode: ModeId; profile?: Profile; messages: Turn[]; goals?: Goal[] };
 export type BrainOutput = { text: string; profilePatch?: Partial<Profile>; flag?: "crise" | "injecao" };
 
 /* ----------------------------------------------------------------- detectores */
@@ -281,6 +281,96 @@ function carreira(t: string): string {
   return "Posso montar **planos de estudo**, preparar **entrevistas e currículo**, desenhar **transição de carreira** e definir **metas de crescimento**. Qual é seu momento profissional e onde você quer estar daqui a 12 meses?";
 }
 
+/** Extrai um prazo em semanas de frases como "60 dias", "8 semanas", "3 meses". */
+function prazoEmSemanas(t: string): number | null {
+  const m = t.match(/(\d{1,3})\s*(dias?|semanas?|meses|m[eê]s)/i);
+  if (!m) return null;
+  const n = Number(m[1]);
+  const un = m[2].toLowerCase();
+  const semanas = un.startsWith("dia") ? Math.ceil(n / 7) : un.startsWith("sem") ? n : n * 4;
+  return semanas >= 1 && semanas <= 104 ? semanas : null;
+}
+
+function estudos(t: string): string {
+  const w = prazoEmSemanas(t);
+  if (has(t, /(prova|concurso|vestibular|enem|exame)/i)) {
+    if (w) {
+      const rev = Math.max(1, Math.round(w * 0.25));
+      const base = Math.max(1, w - rev - 1);
+      return (
+        `**Leitura:** ${w} semana(s) até a prova. Estude de trás para frente:\n` +
+        bullets([
+          `**Semanas 1 a ${base}:** cubra o conteúdo por tópicos, sempre terminando cada sessão com questões (recuperação ativa).`,
+          `**Últimas ${rev} semana(s) antes da última:** só simulados cronometrados e revisão dos erros, numa planilha de erros.`,
+          "**Última semana:** revisão leve, sono em dia e nenhum conteúdo novo.",
+          "**Revisão espaçada:** reveja cada tópico em 1, 3, 7 e 14 dias.",
+        ]) +
+        "\n\n**Próximo passo:** liste os tópicos da prova e marque os 3 em que você mais erra. Começamos por eles."
+      );
+    }
+    return "Para montar o plano de trás para frente, me diga **quanto tempo falta** (ex.: \"prova em 2 semanas\") e **quantas horas por dia** você tem.";
+  }
+  if (has(t, /(memoriz|decor|esquec|lembrar|reten)/i)) {
+    return "**Memorizar de verdade** é recuperar da memória, não reler:\n" + bullets([
+      "**Recuperação ativa:** feche o material e escreva ou diga o que lembra. Só depois confira.",
+      "**Revisão espaçada:** 1 dia, 3 dias, 7 dias, 14 dias. Cada revisão achata a curva do esquecimento.",
+      "**Técnica Feynman:** explique o tema como a uma criança de 10 anos. Onde travar, volte ao material.",
+      "**Sono:** dormir depois de estudar consolida a memória. Estudar de madrugada rende menos do que parece.",
+    ]) + "\n\n**Próximo passo:** escolha o tema de hoje e faça agora 5 perguntas sobre ele, sem olhar a resposta.";
+  }
+  if (has(t, /(foco|pomodoro|concentr|distra)/i)) {
+    return "**Bloco de estudo eficaz:**\n" + bullets([
+      "25 a 50 minutos com um único objetivo escrito (\"resolver 10 questões de X\").",
+      "Celular em outro cômodo e notificações desligadas.",
+      "Pausa de 5 a 10 minutos longe da tela; a cada 4 blocos, uma pausa de 20 a 30.",
+      "No fim do bloco, 2 minutos escrevendo o que aprendeu.",
+    ]) + "\n\n**Próximo passo:** programe o primeiro bloco agora, com início e fim definidos.";
+  }
+  if (has(t, /(estud|aprender|plano|30 dias|cronograma|curso|rotina)/i)) {
+    return "**Plano de estudos de 30 dias:**\n" + bullets([
+      "**Semana 1, fundamentos:** 5 sessões de 50 min, teoria curta e exercícios imediatos.",
+      "**Semana 2, aplicação:** um mini-projeto pequeno, terminado.",
+      "**Semana 3, lacunas:** refaça o que errou e ensine em voz alta (Feynman).",
+      "**Semana 4, entrega:** projeto ou simulado final, com resultado verificável.",
+      "**Revisão espaçada** de cada tópico em 1, 3, 7 e 14 dias.",
+    ]) + "\n\n**Próximo passo:** diga o tema, o nível atual e quantas horas por semana você tem, e eu monto o cronograma dia a dia.";
+  }
+  return "Posso montar **plano de estudos**, **plano para prova**, ensinar **técnicas de memorização** e organizar **blocos de foco**. O que você quer aprender, para quê e até quando?";
+}
+
+function planejador(t: string): string {
+  if (has(t, /(dar errado|riscos?|pr[eé]-?mortem|e se|falhar)/i)) {
+    return "**Pré-mortem:** imagine que o plano falhou daqui a um mês. Por quê?\n" + bullets([
+      "Liste 5 motivos plausíveis (tempo, energia, dependência de alguém, escopo grande demais, distração).",
+      "Para cada um, escreva um **sinal de alerta** e uma **ação preventiva** (\"se eu perder 2 dias seguidos, reduzo o escopo\").",
+      "Reserve **20% de folga** no cronograma para o que você não previu.",
+    ]) + "\n\n**Próximo passo:** me conte o plano e eu faço o pré-mortem dele com você.";
+  }
+  const w = prazoEmSemanas(t);
+  if (w) {
+    // Fases em semanas: Fundação (25%), Construção (até 75%), Refino (até a penúltima), Entrega (última).
+    const f = Math.max(1, Math.round(w * 0.25));
+    const c = Math.max(f, Math.round(w * 0.75));
+    const fases = [
+      { nome: "Fundação", a: 1, b: Math.min(f, w), txt: 'defina o resultado final em uma frase, o que é "pronto" e entregue a menor versão que funciona.' },
+      { nome: "Construção", a: f + 1, b: Math.min(c, w - 1), txt: "ciclos semanais de 3 a 5 tarefas pequenas, cada uma terminável em até 2 horas." },
+      { nome: "Refino", a: c + 1, b: w - 1, txt: "teste com outra pessoa, corte o que não importa e conserte o que quebra." },
+      { nome: "Entrega", a: w, b: w, txt: "publique ou entregue e registre o que aprendeu." },
+    ].filter((x) => x.a <= x.b && !(x.nome === "Fundação" && w === 1));
+    const faixa = (x: { a: number; b: number }) => (x.a === x.b ? `semana ${x.a}` : `semanas ${x.a} a ${x.b}`);
+    return (
+      `**Plano reverso de ${w} semana(s):**\n` +
+      bullets([
+        ...fases.map((x) => `**${x.nome} (${faixa(x)}):** ${x.txt}`),
+        "**Ritual semanal (20 min, domingo):** o que andou, o que travou, as 3 tarefas da semana seguinte.",
+        "Reserve **20% de folga** para imprevistos.",
+      ]) +
+      "\n\n**Próximo passo:** escreva o objetivo em uma frase e a primeira tarefa de menos de 30 minutos. Qual é o objetivo?"
+    );
+  }
+  return "Eu transformo um objetivo em **plano semanal**. Me diga: (1) qual é o **objetivo**, em uma frase, e (2) o **prazo** (ex.: \"60 dias\"). Com isso eu trabalho de trás para frente, divido em marcos e aponto o primeiro passo. Também faço o **pré-mortem**: o que pode dar errado.";
+}
+
 function habitos(t: string, p: Profile): string {
   if (has(t, /(miss[õo]es|hoje|dia)/i) && has(t, /(crie|monte|quais|minhas)/i)) {
     return `${abertura(p)}suas 3 missões de hoje:\n` + bullets([
@@ -308,7 +398,7 @@ function habitos(t: string, p: Profile): string {
   return "Eu cuido das suas **missões diárias**, **sequências** e da **arquitetura dos hábitos**. Diga qual hábito você quer construir e quando ele cabe na sua rotina, ou peça: \"crie minhas 3 missões de hoje\".";
 }
 
-function jarvis(t: string, p: Profile): string {
+function jarvis(t: string, p: Profile, goals: Goal[] = []): string {
   const nome = abertura(p);
   if (has(t, /(briefing|bom dia|boa tarde|boa noite|resumo|hoje)/i)) {
     const h = new Date().getHours();
@@ -318,6 +408,7 @@ function jarvis(t: string, p: Profile): string {
       "**Corpo:** 20 a 40 minutos de movimento, água ao longo do dia, proteína nas refeições.",
       "**Mente:** 5 minutos de respiração ou silêncio antes de abrir o celular.",
       "**Noite:** horário de desligar as telas combinado, para amanhã começar bem.",
+      ...(goals.length ? [`**Metas abertas:** ${goals.slice(0, 3).map((g) => g.texto).join("; ")}. Dê hoje um passo em pelo menos uma.`] : []),
     ]) + "\n\nQuer que eu transforme isso em missões no painel? Se me disser a tarefa principal de hoje, monto o plano em blocos.";
   }
   if (has(t, /(prioridade|semana|decidir|sobrecarreg|muita coisa|perdido)/i)) {
@@ -328,11 +419,11 @@ function jarvis(t: string, p: Profile): string {
       "Defina para cada uma a próxima ação física, com dia e hora.",
     ]) + "\n\n**Próximo passo:** me mande a lista despejada e eu faço a triagem completa.";
   }
-  return `${nome}sou o MAXIMUS, sua inteligência de apoio. Atuo em oito frentes: **treino, nutrição, sono, mente, finanças, carreira, hábitos** e esta central, que conecta tudo.\n\nPara calibrar o plano, me diga seu **objetivo principal para os próximos 90 dias** e o que mais está travando hoje. Se preferir, comece por: "faça meu briefing de hoje".`;
+  return `${nome}sou o MAXIMUS, sua inteligência de apoio. Atuo em dez frentes: **treino, nutrição, sono, mente, finanças, carreira, estudos, planejamento, hábitos** e esta central, que conecta tudo.\n\nPara calibrar o plano, me diga seu **objetivo principal para os próximos 90 dias** e o que mais está travando hoje. Se preferir, comece por: "faça meu briefing de hoje".`;
 }
 
 /* --------------------------------------------------------------- pensamento */
-export function think({ mode, profile, messages }: BrainInput): BrainOutput {
+export function think({ mode, profile, messages, goals }: BrainInput): BrainOutput {
   const ultima = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
   const t = ultima.toLowerCase();
 
@@ -363,13 +454,15 @@ export function think({ mode, profile, messages }: BrainInput): BrainOutput {
   }
 
   const fn: Record<ModeId, () => string> = {
-    jarvis: () => jarvis(t, perfil),
+    jarvis: () => jarvis(t, perfil, goals),
     treino: () => treino(t, perfil),
     nutricao: () => nutricao(t, perfil),
     sono: () => sono(t, perfil),
     mente: () => mente(t),
     financas: () => financas(t),
     carreira: () => carreira(t),
+    estudos: () => estudos(t),
+    planejador: () => planejador(t),
     habitos: () => habitos(t, perfil),
   };
 

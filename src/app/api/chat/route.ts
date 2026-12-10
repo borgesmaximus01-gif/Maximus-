@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { think } from "@/lib/brain";
-import { buildSystemPrompt } from "@/lib/modes";
+import { CRITIQUE_PROMPT, buildSystemPrompt } from "@/lib/modes";
 import {
   ChatRequestSchema,
   LIMITS,
@@ -115,25 +115,38 @@ async function readLimited(req: Request, max: number): Promise<string> {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
+type Msg = { role: "system" | "user" | "assistant"; content: string };
+
+async function chatOnce(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number): Promise<string> {
+  const res = await fetch(`${BASE}/chat/completions`, {
+    method: "POST",
+    signal,
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, temperature: 0.6, messages }),
+  });
+  if (!res.ok) throw new Error(`upstream ${res.status}`);
+  const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
+  const text = data.choices?.[0]?.message?.content;
+  return typeof text === "string" ? text.slice(0, 4000).trim() : "";
+}
+
+/**
+ * Raciocínio em duas etapas: o modelo escreve um rascunho, critica o próprio rascunho
+ * (conta, realismo, segurança) e entrega a versão final. Se a revisão falhar, vale o rascunho.
+ */
 async function askModel(key: string, body: ReturnType<typeof sanitizeRequest>): Promise<string> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 25_000);
+  const timer = setTimeout(() => ctrl.abort(), 45_000);
   try {
-    const res = await fetch(`${BASE}/chat/completions`, {
-      method: "POST",
-      signal: ctrl.signal,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 700,
-        temperature: 0.6,
-        messages: [{ role: "system", content: buildSystemPrompt(body.mode, body.profile) }, ...body.messages],
-      }),
-    });
-    if (!res.ok) throw new Error(`upstream ${res.status}`);
-    const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
-    const text = data.choices?.[0]?.message?.content;
-    return typeof text === "string" ? text.slice(0, 4000).trim() : "";
+    const base: Msg[] = [{ role: "system", content: buildSystemPrompt(body.mode, body.profile, body.goals) }, ...body.messages];
+    const draft = await chatOnce(key, base, ctrl.signal, 700);
+    if (!draft) return "";
+    try {
+      const final = await chatOnce(key, [...base, { role: "assistant", content: draft }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, 600);
+      return final || draft;
+    } catch {
+      return draft;
+    }
   } finally {
     clearTimeout(timer);
   }

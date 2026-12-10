@@ -12,7 +12,7 @@ npm run dev                  # http://localhost:3000
 
 Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e filtros de segurança, no servidor e no navegador). Com `AI_GATEWAY_API_KEY` (Vercel AI Gateway), as respostas passam a vir de um modelo de linguagem com a personalidade e as referências de cada modo. O modelo é configurável em `MAXIMUS_MODEL`.
 
-## Os oito modos
+## Os dez modos
 
 | Modo | Modelo 3D | Função |
 |---|---|---|
@@ -23,15 +23,17 @@ Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e fi
 | Mente | Rede neural com pulsos | Foco, ansiedade, procrastinação |
 | Finanças | Pilhas de moedas | Orçamento 50/30/20, reserva, dívidas, metas |
 | Carreira | Escada com farol | Plano de estudo, entrevista, transição |
+| Estudos | Livro aberto + curva de revisão espaçada | Plano de estudo, prova, memorização |
+| Planejador | Cronograma com linha do "hoje" | Objetivo + prazo vira plano reverso por semana, pré-mortem |
 | Hábitos | Anel de 7 dias | Missões diárias, XP, sequência |
 
-Também há: voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
+Também há **metas** de médio prazo (o MAXIMUS usa as abertas para orientar os conselhos; concluir uma vale 30 XP), voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
 
 ## Como o "pensamento" funciona
 
 1. **Filtro de segurança primeiro**, sempre: risco de vida devolve acolhimento + CVV 188 / SAMU 192; tentativa de prompt injection é recusada.
 2. **Extração**: peso, altura, idade e sexo são lidos do texto e viram perfil.
-3. **Raciocínio**: com IA, o prompt de sistema obriga a ler a situação, calcular mostrando a conta, dar o próximo passo em 24 h e fazer no máximo uma pergunta. Sem IA, o núcleo local faz o mesmo com playbooks por modo.
+3. **Raciocínio em duas etapas** (herdado do CLI): com IA, o modelo escreve um rascunho, **critica o próprio rascunho** (conta, realismo, segurança, enrolação) e entrega a versão final. Se a autocrítica falhar, vale o rascunho. O prompt obriga a ler a situação, mostrar a conta, dar o próximo passo em 24 h e fazer no máximo uma pergunta. Sem IA, o núcleo local faz o equivalente com playbooks por modo.
 4. Se a IA falhar ou estiver fora do ar, cai automaticamente para o núcleo local.
 
 ## Segurança
@@ -49,7 +51,7 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 38 testes (cálculos, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 50 testes (cálculos, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && npm start                 # em um terminal
 npm run security:probe http://localhost:3000   # em outro: 54 ataques reais contra o servidor
@@ -67,7 +69,7 @@ A sonda (`scripts/security-probe.mjs`) verifica cabeçalhos, unicidade do nonce,
 
 ## CLI Máximo (Python)
 
-Este repositório também contém o **CLI Máximo** (`maximo/`), uma versão de terminal, de custo zero, só com a biblioteca padrão do Python, memória em SQLite e Ollama opcional. Ele é independente do app web.
+Este repositório também contém o **CLI Máximo** (`maximo/`), de onde vieram os modos Estudos e Planejador, as metas e o raciocínio rascunho → autocrítica, uma versão de terminal, de custo zero, só com a biblioteca padrão do Python, memória em SQLite e Ollama opcional. Ele é independente do app web.
 
 ```bash
 python -m maximo --modo fitness

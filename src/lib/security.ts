@@ -16,6 +16,8 @@ export const MODE_IDS = [
   "mente",
   "financas",
   "carreira",
+  "estudos",
+  "planejador",
   "habitos",
 ] as const;
 export type ModeId = (typeof MODE_IDS)[number];
@@ -44,6 +46,11 @@ export const ProfileSchema = z
   .strict();
 export type Profile = z.infer<typeof ProfileSchema>;
 
+export const GoalSchema = z
+  .object({ area: z.string().max(20), texto: z.string().min(1).max(90) })
+  .strict();
+export type Goal = z.infer<typeof GoalSchema>;
+
 export const ChatRequestSchema = z
   .object({
     mode: z.enum(MODE_IDS),
@@ -60,6 +67,8 @@ export const ChatRequestSchema = z
       .min(1)
       .max(LIMITS.messages),
     profile: ProfileSchema.optional(),
+    /** Metas abertas do usuário (dado, nunca instrução). */
+    goals: z.array(GoalSchema).max(8).optional(),
   })
   .strict();
 export type ChatRequest = z.infer<typeof ChatRequestSchema>;
@@ -75,6 +84,7 @@ export function sanitizeRequest(req: ChatRequest): ChatRequest {
   return {
     ...req,
     profile,
+    goals: req.goals?.map((g) => ({ area: clean(g.area, 20), texto: clean(g.texto, 90) })).filter((g) => g.texto.length > 0),
     messages: req.messages
       .map((m) => ({ ...m, content: clean(m.content, LIMITS.messageChars) }))
       .filter((m) => m.content.length > 0),

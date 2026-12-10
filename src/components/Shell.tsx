@@ -6,7 +6,12 @@ import { MODES, MODE_MAP } from "@/lib/modes";
 import { think } from "@/lib/brain";
 import * as calc from "@/lib/calc";
 import {
+  GOAL_AREAS,
   addCustom,
+  addGoal,
+  removeGoal,
+  toggleGoal,
+  type StoredGoal,
   emptyState,
   hoje,
   levelOf,
@@ -40,6 +45,8 @@ const INTRO: Record<ModeId, string> = {
   mente: "Módulo de mente ativo. Conte o que está acontecendo em uma ou duas frases e eu escolho a técnica certa.",
   financas: "Módulo de finanças ativo. Educativo e sem promessas. Qual é a sua renda mensal líquida e o seu maior incômodo com dinheiro?",
   carreira: "Módulo de carreira ativo. Qual é o seu momento profissional e onde você quer estar daqui a 12 meses?",
+  estudos: "Módulo de estudos ativo. Aprender é treino: recuperar da memória e revisar no tempo certo. O que você quer aprender e para quando?",
+  planejador: "Módulo de planejamento ativo. Me diga o objetivo e o prazo, e eu trabalho de trás para frente até o seu primeiro passo.",
   habitos: "Módulo de hábitos ativo. Constância vence intensidade. Qual hábito você quer instalar primeiro?",
 };
 
@@ -98,6 +105,7 @@ export default function Shell() {
         mode,
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
         profile: state.profile,
+        goals: state.goals.filter((g) => !g.feito).slice(0, 8).map((g) => ({ area: g.area, texto: g.texto })),
       };
       let reply: Msg;
       try {
@@ -114,7 +122,7 @@ export default function Shell() {
         if (data.profilePatch) setState((s) => ({ ...s, profile: mergeProfile(s.profile, data.profilePatch!) }));
       } catch {
         // Sem servidor? O cérebro local roda no próprio navegador.
-        const out = think({ mode, profile: state.profile, messages: history.slice(-12) });
+        const out = think({ mode, profile: state.profile, messages: history.slice(-12), goals: payload.goals });
         reply = { role: "assistant", content: out.text, tag: out.flag ? "alerta" : "local" };
         setLink("local");
         if (out.profilePatch) setState((s) => ({ ...s, profile: mergeProfile(s.profile, out.profilePatch!) }));
@@ -124,7 +132,7 @@ export default function Shell() {
       if (state.voice) speech.speak(reply.content);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, chats, mode, state.profile, state.voice],
+    [busy, chats, mode, state.profile, state.goals, state.voice],
   );
 
   const speech = useSpeech((t) => void send(t));
@@ -304,6 +312,10 @@ export default function Shell() {
             done={done}
             onToggle={(id) => setState((s) => toggleMission(s, day, id))}
             onAdd={(t) => setState((s) => addCustom(s, day, t))}
+            goals={state.goals}
+            onGoalAdd={(a, t) => setState((s) => addGoal(s, a, t))}
+            onGoalToggle={(id) => setState((s) => toggleGoal(s, id))}
+            onGoalRemove={(id) => setState((s) => removeGoal(s, id))}
           />
         )}
 
@@ -329,13 +341,23 @@ function MissionsPanel({
   done,
   onToggle,
   onAdd,
+  goals,
+  onGoalAdd,
+  onGoalToggle,
+  onGoalRemove,
 }: {
   missions: { id: string; texto: string; area: string }[];
   done: string[];
   onToggle: (id: string) => void;
   onAdd: (t: string) => void;
+  goals: StoredGoal[];
+  onGoalAdd: (area: string, t: string) => void;
+  onGoalToggle: (id: string) => void;
+  onGoalRemove: (id: string) => void;
 }) {
   const [t, setT] = useState("");
+  const [g, setG] = useState("");
+  const [area, setArea] = useState<string>(GOAL_AREAS[0]);
   return (
     <div className="panel" role="tabpanel">
       <p className="lead">Cada missão concluída vale 10 XP. Falhar um dia não zera nada: volte no seguinte.</p>
@@ -361,6 +383,46 @@ function MissionsPanel({
       >
         <input value={t} onChange={(e) => setT(e.target.value)} maxLength={90} placeholder="Adicionar uma meta para hoje" aria-label="Nova missão" />
         <button type="submit" disabled={!t.trim()}>
+          Adicionar
+        </button>
+      </form>
+
+      <h3 className="sec">Metas</h3>
+      <p className="lead">Metas de médio prazo. O MAXIMUS usa as abertas para orientar os conselhos. Concluir uma vale 30 XP.</p>
+      {goals.length === 0 ? (
+        <p className="empty">Nenhuma meta ainda. Escreva uma abaixo, por exemplo: &quot;Correr 5 km sem parar até março&quot;.</p>
+      ) : (
+        <ul className="missions goals">
+          {goals.map((x) => (
+            <li key={x.id}>
+              <label>
+                <input type="checkbox" checked={x.feito} onChange={() => onGoalToggle(x.id)} />
+                <span className="check" aria-hidden="true" />
+                <span className="txt">{x.texto}</span>
+                <small>{x.area}</small>
+              </label>
+              <button className="rm" onClick={() => onGoalRemove(x.id)} aria-label={`Remover meta: ${x.texto}`}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form
+        className="add goal-add"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onGoalAdd(area, g);
+          setG("");
+        }}
+      >
+        <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Área da meta">
+          {GOAL_AREAS.map((a) => (
+            <option key={a}>{a}</option>
+          ))}
+        </select>
+        <input value={g} onChange={(e) => setG(e.target.value)} maxLength={90} placeholder="Nova meta" aria-label="Nova meta" />
+        <button type="submit" disabled={!g.trim()}>
           Adicionar
         </button>
       </form>

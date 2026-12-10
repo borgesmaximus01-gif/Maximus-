@@ -383,6 +383,143 @@ function Career({ color }: P) {
   );
 }
 
+/* ----------------------------------------------------------------- Estudos */
+function Study({ color }: P) {
+  const g = useRef<THREE.Group>(null!);
+  const cards = useRef<THREE.Group>(null!);
+  const board = useRef<THREE.Group>(null!);
+  const curve = useMemo(() => {
+    // curva do esquecimento com 4 revisões espaçadas: a retenção volta ao topo e decai mais devagar
+    const pts: THREE.Vector3[] = [];
+    let t0 = 0;
+    const gaps = [1, 2.2, 4.5, 9];
+    const total = gaps.reduce((a, b) => a + b, 0) + 6;
+    const x = (t: number) => -2 + (t / total) * 4;
+    let strength = 1;
+    for (const gap of [...gaps, 6]) {
+      for (let k = 0; k <= 12; k++) {
+        const t = (k / 12) * gap;
+        pts.push(new THREE.Vector3(x(t0 + t), -0.1 + Math.exp(-t / (strength * 1.4)) * 1.7, 0));
+      }
+      t0 += gap;
+      strength *= 1.9;
+    }
+    const geo = new THREE.BufferGeometry().setFromPoints(pts);
+    return new THREE.Line(geo, new THREE.LineBasicMaterial({ color: GOLD, toneMapped: false }));
+  }, []);
+  useFrame((s, dt) => {
+    g.current.rotation.y += dt * 0.22;
+    cards.current.rotation.y -= dt * 0.45;
+    board.current.quaternion.copy(s.camera.quaternion); // a curva fica sempre de frente para a câmera
+    cards.current.children.forEach((c, i) => (c.position.y = 0.55 + Math.sin(s.clock.elapsedTime * 1.3 + i) * 0.07 + i * 0.05));
+  });
+  return (
+    <group position={[0, -0.85, 0]} scale={1.3}>
+      <group ref={g} rotation={[0.18, 0, 0]}>
+        {[-1, 1].map((d) => (
+          <group key={d} position={[d * 0.56, 0, 0]} rotation={[0, 0, -d * 0.22]}>
+            <mesh>
+              <boxGeometry args={[1.1, 0.05, 1.5]} />
+              <Glow color={color} opacity={0.22} />
+            </mesh>
+            <mesh>
+              <boxGeometry args={[1.1, 0.05, 1.5]} />
+              <Glow color={color} opacity={0.8} wire />
+            </mesh>
+            {[0.2, 0.0, -0.2, -0.4].map((z, i) => (
+              <mesh key={i} position={[0, 0.03, z]}>
+                <boxGeometry args={[0.8, 0.005, 0.04]} />
+                <Glow color="#ffffff" opacity={0.7} />
+              </mesh>
+            ))}
+          </group>
+        ))}
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.04, 0.04, 1.5, 10]} />
+          <Glow color={GOLD} />
+        </mesh>
+      </group>
+      <group ref={board} position={[0, 1.15, 0]} scale={0.5}>
+        <primitive object={curve} />
+        <mesh position={[0, 0.75, -0.01]}>
+          <planeGeometry args={[4.5, 2.2]} />
+          <meshBasicMaterial color={color} transparent opacity={0.035} toneMapped={false} />
+        </mesh>
+        <mesh position={[-2.1, 0.75, 0]}>
+          <boxGeometry args={[0.02, 2.0, 0.01]} />
+          <Glow color={color} opacity={0.7} />
+        </mesh>
+        <mesh position={[0, -0.12, 0]}>
+          <boxGeometry args={[4.3, 0.02, 0.01]} />
+          <Glow color={color} opacity={0.7} />
+        </mesh>
+      </group>
+      <group ref={cards}>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <mesh key={i} position={[Math.cos((i / 5) * Math.PI * 2) * 1.5, 0.6, Math.sin((i / 5) * Math.PI * 2) * 1.5]} rotation={[0, -(i / 5) * Math.PI * 2 + Math.PI / 2, 0]}>
+            <planeGeometry args={[0.3, 0.4]} />
+            <meshBasicMaterial color={i % 2 ? GOLD : color} transparent opacity={0.5} side={THREE.DoubleSide} toneMapped={false} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+/* -------------------------------------------------------------- Planejador */
+const BARS = [
+  { x0: -2.0, w: 1.2 },
+  { x0: -1.2, w: 1.6 },
+  { x0: -0.2, w: 1.3 },
+  { x0: 0.6, w: 1.5 },
+  { x0: 1.4, w: 0.9 },
+];
+function Planner({ color, progress }: P) {
+  const g = useRef<THREE.Group>(null!);
+  const today = useRef<THREE.Mesh>(null!);
+  useFrame((s, dt) => {
+    g.current.rotation.y = Math.sin(s.clock.elapsedTime * 0.25) * 0.5;
+    today.current.position.x = -2.1 + ((s.clock.elapsedTime * 0.35 + progress * 0.3) % 1) * 4.4;
+    void dt;
+  });
+  return (
+    <group position={[0, 0, 0]}>
+      <group ref={g}>
+        {BARS.map((b, i) => (
+          <group key={i} position={[b.x0 + b.w / 2, 1.2 - i * 0.55, 0]}>
+            <mesh>
+              <boxGeometry args={[b.w, 0.22, 0.5]} />
+              <Glow color={color} opacity={0.2} />
+            </mesh>
+            <mesh>
+              <boxGeometry args={[b.w, 0.22, 0.5]} />
+              <Glow color={i === 4 ? GOLD : color} opacity={0.9} wire />
+            </mesh>
+            <mesh position={[-b.w / 2 + (b.w * 0.55) / 2, 0, 0]}>
+              <boxGeometry args={[b.w * 0.55, 0.1, 0.3]} />
+              <Glow color={i === 4 ? GOLD : color} opacity={0.85} />
+            </mesh>
+          </group>
+        ))}
+        {[-2.0, -0.6, 0.8, 2.2].map((x, i) => (
+          <mesh key={i} position={[x, -1.4, 0]}>
+            <boxGeometry args={[0.01, 0.01, 0.9]} />
+            <Glow color={color} opacity={0.5} />
+          </mesh>
+        ))}
+        <mesh ref={today} position={[0, 0.1, 0]}>
+          <boxGeometry args={[0.02, 3.2, 0.9]} />
+          <Glow color="#ffffff" opacity={0.55} />
+        </mesh>
+        <mesh position={[2.35, -0.95, 0]} rotation={[0, 0, Math.PI / 4]}>
+          <boxGeometry args={[0.28, 0.28, 0.28]} />
+          <Glow color={GOLD} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
 /* ---------------------------------------------------------------- Hábitos */
 function Habits({ color, streak }: P) {
   const g = useRef<THREE.Group>(null!);
@@ -433,5 +570,7 @@ export const MODELS: Record<ModeId, (p: P) => React.ReactElement> = {
   mente: Mind,
   financas: Finance,
   carreira: Career,
+  estudos: Study,
+  planejador: Planner,
   habitos: Habits,
 };

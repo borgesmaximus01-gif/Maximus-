@@ -23,6 +23,8 @@ const P: Record<ModeId, React.ReactNode> = {
   ),
   financas: <path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-7M15 6h4v4" />,
   carreira: <path d="M3 20h5v-4h5v-4h5V8h3M18 8V3l3 1.500L18 6" />,
+  estudos: <path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2V5zM4 20a2 2 0 0 0 2 2h13v-4M9 7h6M9 11h4" />,
+  planejador: <path d="M3 5h18v15H3zM3 10h18M8 3v4M16 3v4M7 14h5M10 17h7" />,
   habitos: (
     <>
       <circle cx="12" cy="12" r="9" />

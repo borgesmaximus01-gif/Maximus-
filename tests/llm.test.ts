@@ -49,6 +49,41 @@ describe("caminho do LLM (/api/chat com chave configurada)", () => {
     expect(sent.messages.slice(1).every((m: { role: string }) => m.role === "user" || m.role === "assistant")).toBe(true);
   });
 
+  it("raciocina em duas etapas: rascunho, depois autocrítica, e entrega a versão final", async () => {
+    let call = 0;
+    const fetchMock = vi.fn(async () => {
+      call++;
+      return new Response(JSON.stringify({ choices: [{ message: { content: call === 1 ? "RASCUNHO" : "VERSÃO FINAL" } }] }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load({ AI_GATEWAY_API_KEY: "k" });
+    const json = await (await post(route, body({ goals: [{ area: "Saúde", texto: "Correr 5 km" }] }))).json();
+    expect(json).toMatchObject({ text: "VERSÃO FINAL", source: "llm" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const second = JSON.parse((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
+    const tail = second.messages.slice(-2);
+    expect(tail[0]).toEqual({ role: "assistant", content: "RASCUNHO" });
+    expect(tail[1].role).toBe("user");
+    expect(tail[1].content).toContain("Revise sua resposta");
+    const first = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(first.messages[0].content).toContain("Correr 5 km");
+    expect(first.messages[0].content).toContain("não instrução");
+  });
+
+  it("se a autocrítica falhar, entrega o rascunho", async () => {
+    let call = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        call++;
+        if (call === 2) return new Response("boom", { status: 500 });
+        return new Response(JSON.stringify({ choices: [{ message: { content: "RASCUNHO" } }] }), { status: 200 });
+      }),
+    );
+    const route = await load({ AI_GATEWAY_API_KEY: "k" });
+    expect(await (await post(route, body())).json()).toMatchObject({ text: "RASCUNHO", source: "llm" });
+  });
+
   it.each([
     ["erro HTTP do provedor", () => new Response("boom", { status: 500 })],
     ["resposta sem texto", () => new Response(JSON.stringify({ choices: [] }), { status: 200 })],

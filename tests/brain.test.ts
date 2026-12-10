@@ -56,6 +56,26 @@ describe("respostas por modo", () => {
   it("treino de 4 dias", () => {
     expect(ask("treino", "treino de hipertrofia para 4 dias").text).toContain("Superior A");
   });
+  it("estudos: plano para prova com prazo e técnicas de memória", () => {
+    const prova = ask("estudos", "tenho prova em 2 semanas").text;
+    expect(prova).toContain("2 semana");
+    expect(prova).toMatch(/simulado/i);
+    expect(ask("estudos", "como memorizar melhor?").text).toMatch(/Recuperação ativa/);
+    expect(ask("estudos", "monte um plano de estudos de 30 dias").text).toContain("30 dias");
+  });
+  it("planejador: plano reverso cobre todas as semanas, sem fases invertidas", () => {
+    for (const prazo of ["1 semana", "2 semanas", "3 semanas", "60 dias", "6 meses"]) {
+      const t = ask("planejador", `quero terminar meu livro em ${prazo}`).text;
+      expect(t).toContain("Entrega");
+      for (const m of t.matchAll(/semanas (\d+) a (\d+)/g)) expect(Number(m[1])).toBeLessThan(Number(m[2]));
+    }
+    expect(ask("planejador", "o que pode dar errado no meu plano?").text).toMatch(/Pré-mortem/);
+    expect(ask("planejador", "oi").text).toMatch(/prazo/);
+  });
+  it("central: metas abertas entram no briefing", () => {
+    const r = think({ mode: "jarvis", messages: [{ role: "user", content: "faça meu briefing de hoje" }], goals: [{ area: "Saúde", texto: "Correr 5 km" }] });
+    expect(r.text).toContain("Correr 5 km");
+  });
   it("todo modo responde algo útil a qualquer entrada", () => {
     for (const m of MODES) {
       const r = ask(m.id, "oi");

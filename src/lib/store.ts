@@ -7,19 +7,26 @@ const KEY = "maximus.v1";
 const MissionSchema = z.object({ id: z.string().max(40), texto: z.string().max(90), area: z.string().max(20) }).strict();
 export type Mission = z.infer<typeof MissionSchema>;
 
+const StoredGoalSchema = z
+  .object({ id: z.string().max(40), area: z.string().max(20), texto: z.string().min(1).max(90), feito: z.boolean() })
+  .strict();
+export type StoredGoal = z.infer<typeof StoredGoalSchema>;
+export const GOAL_AREAS = ["Saúde", "Mente", "Dinheiro", "Carreira", "Estudos", "Outra"] as const;
+
 const StateSchema = z
   .object({
     profile: ProfileSchema,
     /** data (AAAA-MM-DD) -> ids concluídos */
     history: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.array(z.string().max(40)).max(40)),
     custom: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.array(MissionSchema).max(12)),
+    goals: z.array(StoredGoalSchema).max(20).default([]),
     xp: z.number().int().min(0).max(10_000_000),
     voice: z.boolean(),
   })
   .strict();
 export type State = z.infer<typeof StateSchema>;
 
-export const emptyState = (): State => ({ profile: {}, history: {}, custom: {}, xp: 0, voice: false });
+export const emptyState = (): State => ({ profile: {}, history: {}, custom: {}, goals: [], xp: 0, voice: false });
 
 export function load(): State {
   try {
@@ -94,4 +101,29 @@ export function toggleMission(s: State, day: string, id: string): State {
 export function mergeProfile(p: Profile, patch: Partial<Profile>): Profile {
   const r = ProfileSchema.safeParse({ ...p, ...patch });
   return r.success ? r.data : p;
+}
+
+/* -------------------------------------------------------------------- metas */
+export function addGoal(s: State, area: string, texto: string): State {
+  const t = clean(texto, 90);
+  if (!t || s.goals.length >= 20) return s;
+  const g: StoredGoal = { id: `g${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`, area: clean(area, 20) || "Outra", texto: t, feito: false };
+  return { ...s, goals: [...s.goals, g] };
+}
+
+/** Concluir uma meta vale 30 XP; desfazer devolve. */
+export function toggleGoal(s: State, id: string): State {
+  const g = s.goals.find((x) => x.id === id);
+  if (!g) return s;
+  return {
+    ...s,
+    xp: Math.max(0, s.xp + (g.feito ? -30 : 30)),
+    goals: s.goals.map((x) => (x.id === id ? { ...x, feito: !x.feito } : x)),
+  };
+}
+
+export function removeGoal(s: State, id: string): State {
+  const g = s.goals.find((x) => x.id === id);
+  if (!g) return s;
+  return { ...s, xp: g.feito ? Math.max(0, s.xp - 30) : s.xp, goals: s.goals.filter((x) => x.id !== id) };
 }

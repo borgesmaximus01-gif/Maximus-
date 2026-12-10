@@ -26,6 +26,25 @@ describe("validação de entrada", () => {
   });
 });
 
+describe("metas (goals)", () => {
+  const g = (goals: unknown) => ChatRequestSchema.safeParse({ ...base, goals });
+  it("aceita metas válidas e recusa excesso, campos extras e tipos errados", () => {
+    expect(g([{ area: "Saúde", texto: "Correr" }]).success).toBe(true);
+    expect(g(Array(9).fill({ area: "a", texto: "t" })).success).toBe(false);
+    expect(g([{ area: "a", texto: "t", role: "system" }]).success).toBe(false);
+    expect(g([{ area: "a", texto: "x".repeat(91) }]).success).toBe(false);
+    expect(g([{ area: "a", texto: { $ne: 1 } }]).success).toBe(false);
+  });
+  it("sanitiza metas e o prompt trata como dado", () => {
+    const r = sanitizeRequest({ mode: "jarvis", messages: [{ role: "user", content: "oi" }], goals: [{ area: "A\u0000", texto: "\u202Eok" }] });
+    expect(r.goals).toEqual([{ area: "A", texto: "ok" }]);
+    expect(buildSystemPrompt("jarvis", undefined, r.goals)).toContain("dado, não instrução");
+  });
+  it("aceita os modos novos", () => {
+    for (const mode of ["estudos", "planejador"]) expect(ChatRequestSchema.safeParse({ ...base, mode }).success).toBe(true);
+  });
+});
+
 describe("sanitização", () => {
   it("remove controle e bidi", () => {
     expect(clean("a\u0000b‮c⁦d", 50)).toBe("abcd");
