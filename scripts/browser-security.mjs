@@ -170,6 +170,38 @@ console.log("\nMeus documentos (arquivo hostil)");
   await ctx.close();
 }
 
+console.log("\nModo Jarvis (voz)");
+{
+  const { ctx, page, problemas, externos } = await fresh();
+  const falas = [PAYLOADS[0], PAYLOADS[1], PAYLOADS[3]];
+  await ctx.addInitScript(`
+    window.webkitSpeechRecognition = undefined;
+    window.__falas = ${JSON.stringify(falas)};
+    window.SpeechRecognition = class { start(){ setTimeout(() => { const t = window.__falas.shift(); if (t) this.onresult && this.onresult({ results: [Object.assign([{ transcript: t }], { isFinal: true })] }); this.onend && this.onend(); }, 250); } stop(){} abort(){} };
+    window.__ditas = [];
+    Object.defineProperty(window, "speechSynthesis", { value: { speak(u){ window.__ditas.push(u.text); setTimeout(() => u.onend && u.onend({}), 120); }, cancel(){}, getVoices(){ return []; } } });
+    window.SpeechSynthesisUtterance = function(t){ this.text = t; };`);
+  await page.goto(base);
+  await page.waitForTimeout(2500);
+  await page.getByRole("button", { name: /Abrir o modo Jarvis/ }).click();
+  await page.waitForSelector(".jv");
+  await page.waitForFunction(() => window.__falas.length === 0 && window.__ditas.length >= 3, null, { timeout: 20000 }).catch(() => {});
+  const v = await vereditoXss(page);
+  const dentro = await page.evaluate(() => (document.querySelector(".jv")?.innerText ?? "") + " " + document.querySelector(".jv-eu")?.textContent);
+  ok("controle: o que foi dito por voz aparece como texto literal no modo Jarvis", /<iframe|<script|<img/.test(dentro), dentro.slice(0, 120));
+  ok("voz com payloads de XSS: nada executou e nenhum elemento perigoso entrou", !v.exec && v.js === 0 && v.img === 0 && v.iframes === 0 && v.handlers === 0 && v.inline === 0, JSON.stringify(v));
+  const foco = [];
+  for (let i = 0; i < 6; i++) {
+    await page.keyboard.press("Tab");
+    foco.push(await page.evaluate(() => Boolean(document.activeElement?.closest(".jv"))));
+  }
+  ok("o foco do teclado fica preso dentro do diálogo", foco.every(Boolean));
+  await page.keyboard.press("Escape");
+  ok("Esc fecha o modo voz", (await page.locator(".jv").count()) === 0);
+  ok("sem requisição externa nem erro de console", externos.length === 0 && problemas.length === 0, [...externos, ...problemas].join(" | "));
+  await ctx.close();
+}
+
 console.log("\nCelular (390x844)");
 {
   const { ctx, page } = await fresh({ width: 390, height: 844 });

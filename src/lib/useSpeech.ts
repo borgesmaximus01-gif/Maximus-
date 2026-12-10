@@ -2,17 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-type Rec = {
+export type Rec = {
   lang: string;
   interimResults: boolean;
   continuous: boolean;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal?: boolean }> }) => void) | null;
   onend: (() => void) | null;
-  onerror: (() => void) | null;
+  onerror: ((e: { error?: string }) => void) | null;
+  onspeechstart?: (() => void) | null;
+  onspeechend?: (() => void) | null;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
 };
-type RecCtor = new () => Rec;
+export type RecCtor = new () => Rec;
+
+/** Construtor do reconhecimento de voz do navegador, se existir. */
+export function vozCtor(): RecCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { SpeechRecognition?: RecCtor; webkitSpeechRecognition?: RecCtor };
+  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
+}
 
 /** Voz em português: ditado (Web Speech API) e leitura das respostas (speechSynthesis). Tudo no navegador. */
 export function useSpeech(onText: (t: string) => void) {

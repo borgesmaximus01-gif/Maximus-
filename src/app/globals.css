@@ -566,3 +566,40 @@ body { font-family: var(--body); letter-spacing: 0.005em; background: radial-gra
 .obj-ctl input[type="range"] { accent-color: var(--accent); width: 100%; }
 .tabs { padding-inline: 8px; gap: 0; }
 .tabs button { padding-inline: 7px; font-size: 0.78rem; }
+
+/* ----------------------------------------------------------------- emblema */
+.emblema { display: grid; place-items: center; color: var(--gold); filter: drop-shadow(0 0 8px color-mix(in srgb, var(--gold) 35%, transparent)); }
+.lost .emblema, .stage-fallback .emblema { margin-bottom: 4px; }
+
+/* ----------------------------------------------------------------- modo Jarvis (voz) */
+.jv { position: fixed; inset: 0; z-index: 60; display: grid; grid-template-rows: auto 1fr auto; background: radial-gradient(ellipse at 50% 38%, #0a2236 0%, var(--bg) 62%); color: var(--text); }
+.jv-cena { position: absolute; inset: 0; }
+.jv-cena canvas { width: 100%; height: 100%; display: block; }
+.jv-topo, .jv-fala, .jv-form { position: relative; z-index: 1; }
+.jv-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; }
+.jv-marca { display: flex; align-items: center; gap: 10px; color: var(--gold); }
+.jv-marca b { color: var(--text); font: 600 1rem/1 var(--display); letter-spacing: 0.32em; }
+.jv-estado { display: inline-flex; align-items: center; gap: 8px; font: 500 0.9rem/1 var(--display); letter-spacing: 0.06em; color: var(--pale); }
+.jv-estado i { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); }
+.jv[data-estado="ouvindo"] .jv-estado i { background: var(--accent); box-shadow: 0 0 10px var(--accent); animation: jv-pulso 1.2s ease-in-out infinite; }
+.jv[data-estado="pensando"] .jv-estado i { background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+.jv[data-estado="falando"] .jv-estado i { background: #4cd98a; box-shadow: 0 0 10px #4cd98a; }
+@keyframes jv-pulso { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .jv[data-estado="ouvindo"] .jv-estado i { animation: none; } }
+.jv-fechar, .jv-btn { background: var(--panel-solid); color: var(--text); border: 1px solid var(--line-strong); padding: 10px 16px; font: 500 0.9rem/1 var(--body); cursor: pointer; clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.jv-fechar:hover, .jv-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.jv-btn:disabled { opacity: 0.45; cursor: default; }
+.jv-fala { align-self: end; justify-self: center; width: min(720px, calc(100% - 32px)); max-height: 38dvh; overflow-y: auto; display: grid; gap: 10px; padding: 14px 18px; background: color-mix(in srgb, var(--panel-solid) 86%, transparent); border: 1px solid var(--line); }
+.jv-fala p { margin: 0; line-height: 1.5; max-width: 70ch; }
+.jv-fala span { display: block; font: 500 0.74rem/1 var(--display); color: var(--dim); margin-bottom: 4px; }
+.jv-max span { color: var(--gold); }
+.jv-eu { color: var(--pale); }
+.jv-dica { color: var(--dim); }
+.jv-aviso { color: var(--gold); }
+.jv-form { display: flex; gap: 8px; justify-content: center; align-items: stretch; width: min(720px, calc(100% - 32px)); justify-self: center; padding: 12px 0 18px; }
+.jv-form input { flex: 1; min-width: 0; background: var(--panel-solid); color: var(--text); border: 1px solid var(--line-strong); padding: 10px 12px; font: inherit; }
+.jv-form input:focus-visible, .jv-btn:focus-visible, .jv-fechar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 640px) { .jv-form { flex-wrap: wrap; } .jv-form input { flex-basis: 100%; order: -1; } .jv-topo { padding: 10px 12px; } .jv-fechar { padding: 8px 10px; font-size: 0.8rem; } }
+.jv-fala > div { margin: 0; line-height: 1.5; max-width: 70ch; }
+.jv-fala > div p { margin: 0 0 6px; }
+@media (max-width: 640px) { .jv-cena { inset: 48px 0 36% 0; } }

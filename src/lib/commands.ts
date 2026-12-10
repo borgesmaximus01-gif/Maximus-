@@ -27,7 +27,8 @@ export type Action =
   | { kind: "estAdd"; forma: Forma; n: number; cor?: string; esc?: number; pos?: [number, number, number] }
   | { kind: "estMudar"; alvo: Alvo; cor?: string; fator?: number; dir?: Dir }
   | { kind: "estRemover"; alvo: Alvo }
-  | { kind: "estCasa" };
+  | { kind: "estCasa" }
+  | { kind: "jarvis" };
 
 export type Interpretation = { action: Action; preview: string };
 
@@ -320,7 +321,7 @@ export function interpret(texto: string, now: Date = new Date()): Interpretation
     const d = n.includes("depois de amanha") ? 2 : n.includes("amanha") ? 1 : 0;
     return { action: { kind: "agenda", data: somaDias(hojeIso, d) }, preview: "Mostrar a agenda" };
   }
-  if ((m = /^(?:mostra|mostre|mostrar|ver|abre|abra|abrir|qual (?:e )?a)?\s*(?:a\s+|minha\s+)?agenda(?:\s+(?:de|para|pra)\s+(hoje|amanha|depois de amanha))?\s*\??$/.exec(n))) {
+  if ((m = /^(?:mostra|mostre|mostrar|ver|abre|abra|abrir|qual (?:e )?(?:a|minha))?\s*(?:a\s+|minha\s+)?agenda(?:\s+(?:de|para|pra)\s+(hoje|amanha|depois de amanha))?\s*\??$/.exec(n))) {
     const d = m[1] === "depois de amanha" ? 2 : m[1] === "amanha" ? 1 : 0;
     return { action: { kind: "agenda", data: somaDias(hojeIso, d) }, preview: "Mostrar a agenda" };
   }
@@ -389,6 +390,11 @@ export function interpret(texto: string, now: Date = new Date()): Interpretation
   /* ---- agente ---- */
   if ((m = new RegExp(`^(?:fala|falar|chama|chamar|ativa|ative|ativar|quero falar com|passa para|passe para)\\s+(?:com\\s+)?(?:o\\s+|a\\s+)?(?:agente\\s+)?(${NOMES_AGENTES.join("|")})\\s*$`).exec(n))) {
     return { action: { kind: "agente", id: m[1] }, preview: `Chamar o especialista ${m[1][0].toUpperCase()}${m[1].slice(1)}` };
+  }
+
+  /* ---- conversa por voz (antes de "modo", porque "modo jarvis" já é o modo Central) ---- */
+  if (/^(?:modo\s+(?:de\s+)?(?:voz|conversa(?:\s+por\s+voz)?)|(?:conversa(?:r)?|fala(?:r)?)\s+(?:comigo\s+)?por\s+voz|conversa(?:r)?\s+comigo|ativa(?:r)?\s+(?:o\s+)?(?:modo\s+)?voz|liga(?:r)?\s+(?:o\s+)?(?:modo\s+)?voz)$/.test(n)) {
+    return { action: { kind: "jarvis" }, preview: "Abrir a conversa por voz (modo Jarvis)" };
   }
 
   /* ---- modo ---- */

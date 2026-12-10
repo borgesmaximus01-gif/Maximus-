@@ -424,7 +424,13 @@ function jarvis(t: string, p: Profile, goals: Goal[] = []): string {
 }
 
 /* --------------------------------------------------------------- pensamento */
-export function think({ mode, profile, messages, goals }: BrainInput): BrainOutput {
+/** Sem nome no perfil, algumas respostas começavam em minúscula ("sou o MAXIMUS…"): corrige a primeira letra. */
+export function think(input: BrainInput): BrainOutput {
+  const r = pensar(input);
+  return { ...r, text: r.text.replace(/^(\s*)(\p{Ll})/u, (_, a: string, b: string) => a + b.toUpperCase()) };
+}
+
+function pensar({ mode, profile, messages, goals }: BrainInput): BrainOutput {
   const ultima = [...messages].reverse().find((m) => m.role === "user")?.content ?? "";
   const t = ultima.toLowerCase();
 

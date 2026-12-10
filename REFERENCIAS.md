@@ -9,9 +9,12 @@ Este arquivo diz, sem enfeite, de onde vem cada coisa do MAXIMUS e o que **não*
 | `borgesmaximus01-gif/Maximus` (Cloudflare Workers, privado, código do próprio autor) | Lista de **27 especialistas** e suas missões | `src/lib/agents.ts` |
 | idem, `public/lab.js` | **Geometria e dados** dos modelos científicos (água, CO₂, metano, amônia, benzeno, DNA, Sistema Solar, sólidos de Platão, superfície), reescritos como dados puros + componentes React Three Fiber, com testes | `src/lib/atlas.ts`, `src/components/Atlas.tsx`, `tests/atlas.test.ts` |
 | idem, `public/library.js` e `public/vendor/pdf*` | Ideia e configuração segura de **importar documentos** (limites, só texto, IndexedDB) e os arquivos vendorizados do pdf.js | `src/lib/docs.ts`, `src/components/Docs.tsx`, `public/vendor/` |
+| idem, `public/jarvis.js` | Ideia do **modo Jarvis**: núcleo 3D (icosaedro em arame, anéis, barras em círculo) reagindo ao estado. Reescrito em React Three Fiber; a conversa por voz em si (ouvir, responder, falar, voltar a ouvir) é nova | `src/components/JarvisVoz.tsx`, `JarvisCore.tsx`, `src/lib/fala.ts` |
+| idem, `public/logo.svg` | **Emblema** (cruz latina em coroa de louros), usado no topo, nos ícones e nas telas de erro. Usado com a autorização do autor nesta sessão | `src/components/Emblema.tsx`, `src/app/icon.svg`, `public/icon*` |
+| idem, `src/prompts.js` | Princípio **"projeto cristão católico"**, adaptado com a ressalva de não puxar religião fora de contexto. Autorizado pelo autor nesta sessão | `src/lib/modes.ts` |
 | idem, `PROMPT-MAXIMUS.md` | Requisitos: paleta (#04101C, #4FD8FF, #9BE8FF, #D8F1FF, #F2B544, #FF6B6B), fontes Chakra Petch + IBM Plex Sans, lista de testes de ataque | `src/app/globals.css`, `scripts/` |
 
-**Ainda não portado** desse repositório: streaming com raciocínio visível, modo de voz "Jarvis" em tela cheia, Studio 3D por IA (cena a partir de JSON gerado pelo modelo; aqui existe um Estúdio 3D por comandos em português, sem IA, que só reaproveita a ideia de exportar GLB/OBJ), KaTeX, realce de sintaxe, geração de imagem. O texto de sistema desse repositório também afirma que o projeto "é cristão católico"; **isso não foi copiado**, por ser uma decisão de produto que cabe ao autor.
+**Ainda não portado** desse repositório: streaming com raciocínio visível (não dá para validar sem chave do modelo), Studio 3D por IA (cena a partir de JSON gerado pelo modelo; aqui existe um Estúdio 3D por comandos em português, sem IA, que só reaproveita a ideia de exportar GLB/OBJ), KaTeX, realce de sintaxe, geração de imagem. O modo Jarvis daqui usa a voz do navegador; não analisa o áudio do microfone.
 
 ## Segurança (padrões seguidos)
 

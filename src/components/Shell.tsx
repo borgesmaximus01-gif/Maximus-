@@ -50,11 +50,14 @@ import Research from "./Research";
 import { Ring } from "./charts";
 import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
+import { Emblema } from "./Emblema";
 
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
   loading: () => <div className="stage-loading">Carregando holograma…</div>,
 });
+
+const JarvisVoz = dynamic(() => import("./JarvisVoz"), { ssr: false });
 
 type Msg = ChatMsg;
 type Tab = TabId;
@@ -108,6 +111,7 @@ export default function Shell() {
   const [peca, setPeca] = useState<string | null>(null);
   const [autoSearch, setAutoSearch] = useState({ q: "", n: 0 });
   const [autoLib, setAutoLib] = useState({ q: "", n: 0 });
+  const [voz, setVoz] = useState(false);
   const logRef = useRef<HTMLDivElement>(null);
   const m = MODE_MAP[mode];
   const scene: SceneId = isTool(tab) ? tab : mode;
@@ -167,9 +171,9 @@ export default function Shell() {
   const progress = total ? feitos / total : 0;
 
   const send = useCallback(
-    async (text: string, forceMode?: ModeId) => {
+    async (text: string, forceMode?: ModeId, calado = false): Promise<string | undefined> => {
       const content = text.trim().slice(0, LIMITS.messageChars);
-      if (!content || busy) return;
+      if (!content || busy) return undefined;
       const mode = forceMode ?? modeNow;
       const current = chats[mode].filter((x) => !x.intro);
       const history: Msg[] = [...current, { role: "user", content }];
@@ -216,7 +220,8 @@ export default function Shell() {
       }
       setChats((c) => ({ ...c, [mode]: [...c[mode], reply] }));
       setBusy(false);
-      if (state.voice) speech.speak(reply.content);
+      if (state.voice && !calado) speech.speak(reply.content);
+      return reply.content;
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [busy, chats, modeNow, state.profile, state.goals, state.voice, state.tarefas, state.agente, day],
@@ -332,6 +337,9 @@ export default function Shell() {
         setState((s) => ({ ...s, estudio: casa() }));
         setTab("estudio");
         return ok("Estúdio 3D: casinha montada.");
+      case "jarvis":
+        setVoz(true);
+        return ok("Modo voz ligado.", false);
       case "agente":
         if (!(a.id in AGENTS)) return null;
         setState((s) => ({ ...s, agente: a.id }));
@@ -353,6 +361,16 @@ export default function Shell() {
     void send(text);
   };
   submitRef.current = submit;
+
+  /** Usado pelo modo voz: executa comandos e conversa, e devolve o que deve ser falado. */
+  const enviarVoz = async (texto: string): Promise<string | null> => {
+    const it = interpret(texto);
+    if (it) {
+      const msg = run(it.action);
+      if (msg !== null) return msg;
+    }
+    return (await send(texto, undefined, true)) ?? null;
+  };
 
   useEffect(() => {
     const el = logRef.current;
@@ -380,7 +398,7 @@ export default function Shell() {
 
       <header className="topbar">
         <div className="brand">
-          <span className="reactor" aria-hidden="true" />
+          <span className="emblema"><Emblema size={38} /></span>
           <div>
             <h1>MAXIMUS</h1>
             <p>{info.status}</p>
@@ -607,6 +625,12 @@ export default function Shell() {
               placeholder="Ex.: agende treino sexta 18h"
               aria-label="Comando ou mensagem"
             />
+            <button type="button" className="icon" onClick={() => setVoz(true)} aria-label="Abrir o modo Jarvis (conversa por voz)" title="Modo Jarvis: conversa por voz">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3" />
+                <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" />
+              </svg>
+            </button>
             {speech.supported && (
               <button type="button" className={`icon ${speech.listening ? "rec" : ""}`} onClick={speech.toggle} aria-pressed={speech.listening} aria-label={speech.listening ? "Parar de ouvir" : "Falar por voz"}>
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
@@ -650,6 +674,7 @@ export default function Shell() {
           </div>
         </form>
       </aside>
+      {voz && <JarvisVoz onClose={() => setVoz(false)} enviar={enviarVoz} cor={info.cor} reduced={Boolean(reduced)} />}
     </div>
   );
 }
