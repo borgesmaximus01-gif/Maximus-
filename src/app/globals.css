@@ -548,3 +548,7 @@ body { font-family: var(--body); letter-spacing: 0.005em; background: radial-gra
 .tasks label { grid-template-columns: 18px 44px 1fr; }
 @media (max-width: 960px) { :root { --rail: 0px; } }
 @media (max-width: 960px) { .cmd { background: var(--panel-solid); } }
+
+.chips .grp { align-self: center; font: 500 0.72rem var(--display); letter-spacing: 0.06em; color: var(--gold); min-width: 82px; }
+.peca { min-height: 2.4em; padding: 8px 12px; border-left: 3px solid var(--gold); background: rgba(242, 181, 68, 0.06); font-size: 0.9rem; color: var(--dim); }
+.peca b { color: var(--text); font-weight: 500; }

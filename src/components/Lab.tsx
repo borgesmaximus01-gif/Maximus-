@@ -4,10 +4,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as calc from "@/lib/calc";
 import { RODA_AREAS } from "@/lib/store";
 import type { ModeId, Profile } from "@/lib/security";
+import { ATLAS, ATLAS_MAP } from "@/lib/atlas";
 import { Donut, LineChart, Radar } from "./charts";
 
 type Ask = (mode: ModeId, text: string) => void;
-type Props = { profile: Profile; roda: Record<string, number>; onRoda: (area: string, v: number) => void; onAsk: Ask };
+type Props = {
+  profile: Profile;
+  roda: Record<string, number>;
+  onRoda: (area: string, v: number) => void;
+  onAsk: Ask;
+  /** modelo do Atlas mostrado no palco 3D, e a peça sob o ponteiro */
+  atlas: string | null;
+  onAtlas: (id: string | null) => void;
+  hover: string | null;
+};
 
 const INSTRUMENTS = [
   ["energia", "Energia"],
@@ -17,6 +27,7 @@ const INSTRUMENTS = [
   ["revisao", "Revisão"],
   ["respiracao", "Respiração"],
   ["roda", "Roda da Vida"],
+  ["atlas", "Atlas 3D"],
 ] as const;
 type Inst = (typeof INSTRUMENTS)[number][0];
 
@@ -40,6 +51,13 @@ function Num({ label, unit, value, onChange, min, max, step }: { label: string; 
 
 export default function Lab(props: Props) {
   const [inst, setInst] = useState<Inst>("energia");
+  const { onAtlas } = props;
+  // o modelo do Atlas só ocupa o palco enquanto o instrumento está aberto
+  useEffect(() => {
+    if (inst === "atlas") onAtlas(ATLAS[0].id);
+    else onAtlas(null);
+    return () => onAtlas(null);
+  }, [inst, onAtlas]);
   return (
     <div className="panel lab" role="tabpanel">
       <p className="lead">Instrumentos para medir e simular. Tudo é calculado no seu navegador e nada é enviado.</p>
@@ -57,6 +75,40 @@ export default function Lab(props: Props) {
       {inst === "revisao" && <Revisao />}
       {inst === "respiracao" && <Respiracao />}
       {inst === "roda" && <Roda roda={props.roda} onRoda={props.onRoda} onAsk={props.onAsk} />}
+      {inst === "atlas" && <Atlas atlas={props.atlas} onAtlas={props.onAtlas} hover={props.hover} onAsk={props.onAsk} />}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------- atlas */
+const AREAS_ATLAS = ["Química", "Biologia", "Física", "Matemática"] as const;
+function Atlas({ atlas, onAtlas, hover, onAsk }: { atlas: string | null; onAtlas: (id: string) => void; hover: string | null; onAsk: Ask }) {
+  const m = atlas ? ATLAS_MAP[atlas] : ATLAS[0];
+  return (
+    <div className="inst">
+      <p className="lead">Modelos científicos no palco 3D, com medidas reais. Arraste para girar e passe o mouse (ou toque) nas peças para identificá-las.</p>
+      {AREAS_ATLAS.map((area) => (
+        <div key={area} className="chips" role="group" aria-label={area}>
+          <span className="grp">{area}</span>
+          {ATLAS.filter((x) => x.area === area).map((x) => (
+            <button key={x.id} aria-pressed={m.id === x.id} className={m.id === x.id ? "on" : ""} onClick={() => onAtlas(x.id)}>
+              {x.titulo}
+            </button>
+          ))}
+        </div>
+      ))}
+      <h3>{m.titulo}</h3>
+      <p className="peca" role="status" aria-live="polite">
+        {hover ? <b>{hover}</b> : "Aponte para uma peça do modelo."}
+      </p>
+      <ul className="checks">
+        {m.fatos.map((f) => (
+          <li key={f}>{f}</li>
+        ))}
+      </ul>
+      <button className="ask" onClick={() => onAsk("estudos", m.pergunta)}>
+        Perguntar sobre isto
+      </button>
     </div>
   );
 }

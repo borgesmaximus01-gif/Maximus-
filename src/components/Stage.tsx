@@ -7,11 +7,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { SceneId } from "@/lib/scenes";
 import { MODELS } from "./models";
+import AtlasModel from "./Atlas";
+import type { ModeloAtlas } from "@/lib/atlas";
 
-type Props = { mode: SceneId; color: string; streak: number; progress: number; reduced?: boolean };
+type Props = { mode: SceneId; color: string; streak: number; progress: number; reduced?: boolean; atlas?: ModeloAtlas | null; onHover?: (label: string | null) => void };
 
 /** Troca de modelo com animação: encolhe o atual, troca, e cresce o novo. */
-function Swapper({ mode, color, streak, progress }: Props) {
+function Swapper({ mode, color, streak, progress, atlas, onHover }: Props) {
   const group = useRef<THREE.Group>(null!);
   const [shown, setShown] = useState<SceneId>(mode);
   const phase = useRef<"in" | "out">("in");
@@ -38,7 +40,7 @@ function Swapper({ mode, color, streak, progress }: Props) {
   const Model = MODELS[shown];
   return (
     <group ref={group}>
-      <Model color={color} streak={streak} progress={progress} />
+      {atlas && shown === "lab" ? <AtlasModel key={atlas.id} modelo={atlas} onHover={onHover ?? (() => {})} /> : <Model color={color} streak={streak} progress={progress} />}
     </group>
   );
 }
@@ -181,7 +183,7 @@ export default function Stage(props: Props) {
       dpr={[1, dpr]}
       camera={{ fov: 42, near: 0.1, far: 60, position: [0, 0.6, 7.4] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
-      aria-label="Modelo 3D interativo do modo atual. Arraste para girar."
+      aria-label="Modelo 3D interativo do modo atual. Arraste para girar; passe o mouse nas peças para identificá-las."
       role="img"
     >
       {/* se o aparelho não acompanha, baixa a resolução em vez de travar */}

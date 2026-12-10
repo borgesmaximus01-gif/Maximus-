@@ -38,6 +38,7 @@ import {
 import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
+import { ATLAS_MAP } from "@/lib/atlas";
 import Aula from "./Aula";
 import Hoje from "./Hoje";
 import Icon from "./icons";
@@ -100,6 +101,8 @@ export default function Shell() {
   const [timer, setTimer] = useState<{ fim: number } | null>(null);
   const [resta, setResta] = useState(0);
   const [cursoCmd, setCursoCmd] = useState<string | undefined>();
+  const [atlas, setAtlas] = useState<string | null>(null);
+  const [peca, setPeca] = useState<string | null>(null);
   const [autoSearch, setAutoSearch] = useState({ q: "", n: 0 });
   const [autoLib, setAutoLib] = useState({ q: "", n: 0 });
   const logRef = useRef<HTMLDivElement>(null);
@@ -216,6 +219,7 @@ export default function Shell() {
     [busy, chats, modeNow, state.profile, state.goals, state.voice, state.tarefas, state.agente, day],
   );
 
+  const setAtlasStable = useCallback((id: string | null) => setAtlas(id), []);
   const submitRef = useRef<(t: string) => void>(() => {});
   const speech = useSpeech((t) => submitRef.current(t));
 
@@ -337,7 +341,7 @@ export default function Shell() {
 
       <div className="stage" aria-hidden={false}>
         <StageBoundary>
-          <Stage mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} />
+          <Stage mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} atlas={tab === "lab" && atlas ? (ATLAS_MAP[atlas] ?? null) : null} onHover={setPeca} />
         </StageBoundary>
         <i className="bracket tl" />
         <i className="bracket tr" />
@@ -475,7 +479,7 @@ export default function Shell() {
 
           {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} speak={state.voice ? speech.speak : undefined} />}
 
-          {tab === "lab" && <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} />}
+          {tab === "lab" && <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} atlas={atlas} onAtlas={setAtlasStable} hover={peca} />}
 
           {tab === "pesquisa" && (
             <Research

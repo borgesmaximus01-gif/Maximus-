@@ -29,13 +29,23 @@ Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e fi
 
 Também há **memória local** (as conversas de cada modo ficam salvas neste navegador e a IA recebe o contexto recente), **exportar/importar backup** em JSON validado, app **instalável** (PWA) e **metas** de médio prazo (o MAXIMUS usa as abertas para orientar os conselhos; concluir uma vale 30 XP), voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
 
+## Escreva e o MAXIMUS faz
+
+A barra no pé do painel entende português: **"agende dentista amanhã às 14h por 45 minutos"**, "adicione tarefa ler 20 páginas hoje alta prioridade", "conclua dentista", "foco 25 minutos", "abra a biblioteca", "pesquise creatina", "comece a aula de sono", "chame o Rocky". Uma linha mostra o que foi entendido antes de você enviar, há **Desfazer** depois de executar, e o que não é comando vai para a conversa. O interpretador roda no navegador, sem IA e sem rede, e só reconhece frases que **começam** com um verbo de comando (para não sequestrar uma conversa normal).
+
+- **Hoje**: agenda por dia com faixa semanal, conflitos de horário, atrasadas, "achar horário livre", prioridades, cronômetro de foco, missões e metas. O MAXIMUS recebe os próximos compromissos e a data/hora local **como dado**, nunca como instrução.
+- **Aula**: sala de aula em tempo real. O professor (um dos especialistas) fala aos poucos, o quadro escreve os pontos, você responde uma pergunta por passo (com explicação), pode "levantar a mão" para tirar dúvida no chat e, no fim, agenda revisões em 1, 3 e 7 dias. Seis cursos de cinco passos. Cena 3D própria.
+- **Especialistas**: 27 agentes (Max + 26), escolhidos por lista fechada, que mudam a missão do prompt de sistema.
+
 ## Laboratório, Pesquisa e Biblioteca
 
 Três abas ao lado de Conversa/Missões/Perfil. Cada uma tem a **própria cena 3D** (frasco com átomo e molécula, rede de fontes com lupa, torre de livros) e troca a cor do HUD.
 
 - **Laboratório**: instrumentos que calculam no navegador e desenham gráficos 2D em SVG. Energia e macros (rosca), 1RM e tabela de cargas, ciclos de sono, dinheiro (orçamento 50/30/20, tempo para a meta com gráfico, reserva), agenda de revisão espaçada com curva de esquecimento (**ilustrativa**, e diz isso), respiração guiada (suspiro cíclico, caixa, 4-7-8) e **Roda da Vida** (radar, salva no navegador). Vários têm o botão "pedir ao MAXIMUS", que abre o chat do modo certo com o seu resultado.
 - **Pesquisa**: busca local em biblioteca, conversas salvas e metas, e **dossiê estruturado**: o MAXIMUS reformula a pergunta, separa o estabelecido do incerto, diz o nível de confiança e o que checar na fonte. **Ele não navega na internet**: com IA conectada o prompt proíbe inventar referências; sem IA, o núcleo local só estrutura a pesquisa e aponta fontes do acervo.
+- **Atlas 3D** (no Laboratório): água, CO₂, metano, amônia, benzeno, DNA, Sistema Solar, sólidos de Platão e uma superfície matemática, desenhados no palco com medidas reais (ligações em ångströms, ângulos, períodos orbitais) e legenda ao apontar cada peça. Vem do laboratório do repositório `Maximus` do mesmo autor; a geometria tem testes.
 - **Biblioteca**: 37 fontes reais (livros, diretrizes, estudos e métodos) com resumo, ideias-chave e "como aplicar", busca sem acento, filtros por tipo e modo e favoritos. Os resumos são pontos de partida, não substituem a fonte. Sem links, para não apontar para endereço desatualizado.
+- **Clássicos e Internet Archive** (dentro da Biblioteca): 135 livros famosos em 12 áreas (literatura brasileira e mundial, filosofia, política, ciência, negócios, desenvolvimento pessoal, psicologia, saúde, espiritualidade, aventura, tecnologia). O app guarda só título, autor e ano; o botão "Procurar para ler" consulta o **Internet Archive** (`/api/books`) e abre a edição no site deles. Nenhum texto de livro é copiado ou hospedado aqui.
 
 ## Como o "pensamento" funciona
 
@@ -71,7 +81,8 @@ npm run security:probe -- http://localhost:3000 --untrusted   # 25 verificaçõe
 npm run security:audit
 ```
 
-A sonda (`scripts/security-probe.mjs`) verifica cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
+A sonda (`scripts/security-probe.mjs     ataques ao servidor (72 verificações)
+scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright)`) verifica cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
 
 ### Limitações conhecidas (leia antes de publicar)
 
@@ -100,12 +111,21 @@ src/lib/brain.ts          núcleo local de raciocínio
 src/lib/calc.ts           TMB, macros, IMC, 1RM, orçamento, metas, sono, revisão espaçada
 src/lib/library.ts        acervo da Biblioteca e busca
 src/lib/research.ts       busca local e dossiê
-src/lib/scenes.ts         cenas das ferramentas (lab, pesquisa, biblioteca)
+src/lib/scenes.ts         cenas das ferramentas (hoje, aula, lab, pesquisa, biblioteca)
+src/lib/commands.ts       interpretador de comandos em português
+src/lib/agenda.ts         tarefas, conflitos, horário livre, semana
+src/lib/aula.ts           cursos da sala de aula
+src/lib/agents.ts         27 especialistas
+src/lib/atlas.ts          modelos científicos do Atlas 3D (dados puros)
+src/lib/catalogo.ts       135 clássicos (só metadados)
+src/lib/books.ts          consulta ao Internet Archive (validação, mapeamento)
+src/app/api/books/        busca de livros (GET, mesma origem, host fixo)
 src/components/models.tsx modelos 3D procedurais (sem assets externos)
 src/components/charts.tsx gráficos 2D em SVG puro (rosca, radar, linha, pirâmide)
 src/components/Lab.tsx, Research.tsx, Library.tsx
 tests/                    vitest
-scripts/security-probe.mjs
+scripts/security-probe.mjs     ataques ao servidor (72 verificações)
+scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright)
 ```
 
 ## Publicar
