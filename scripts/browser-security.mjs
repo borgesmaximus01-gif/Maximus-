@@ -140,6 +140,35 @@ console.log("\nlocalStorage adulterado");
   }
 }
 
+console.log("\nMeus documentos (arquivo hostil)");
+{
+  const { mkdtempSync, writeFileSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = mkdtempSync(join(tmpdir(), "maximus-docs-"));
+  const hostil = join(dir, "hostil.md");
+  writeFileSync(hostil, `# Titulo\n\nmemoria forte ${PAYLOADS.join(" ")}\n`);
+  const exe = join(dir, "malware.exe");
+  writeFileSync(exe, "MZ");
+  const { ctx, page, problemas, externos } = await fresh();
+  await page.goto(base);
+  await page.waitForTimeout(2200);
+  await page.getByRole("tab", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Meus documentos" }).click();
+  await page.locator("input[type=file]").setInputFiles([hostil, exe]);
+  await page.waitForTimeout(1500);
+  const aviso = await page.locator(".note[role=status]").first().innerText();
+  ok("importa o .md hostil e recusa o .exe", /hostil\.md: importado/.test(aviso) && /malware\.exe: Formato não aceito/.test(aviso), aviso);
+  await page.getByLabel("Buscar nos meus documentos").fill("memoria forte");
+  await page.waitForTimeout(400);
+  const v = await vereditoXss(page);
+  const texto = (await page.locator(".trecho").allInnerTexts()).join(" ");
+  ok("controle: o HTML hostil aparece como texto", texto.includes("<script>"), texto.slice(0, 100));
+  ok("nada executou e nenhum elemento perigoso entrou no DOM", !v.exec && v.js === 0 && v.img === 0 && v.iframes === 0 && v.handlers === 0 && v.inline === 0, JSON.stringify(v));
+  ok("sem requisição externa nem erro de console", externos.length === 0 && problemas.length === 0, [...externos, ...problemas].join(" | "));
+  await ctx.close();
+}
+
 console.log("\nCelular (390x844)");
 {
   const { ctx, page } = await fresh({ width: 390, height: 844 });

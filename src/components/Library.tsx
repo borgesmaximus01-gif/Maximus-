@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Classicos from "./Classicos";
+import Docs from "./Docs";
 import { LIBRARY, TIPOS, searchLibrary, type Item, type Tipo } from "@/lib/library";
 import { MODES, MODE_MAP } from "@/lib/modes";
 import type { ModeId } from "@/lib/security";
@@ -22,7 +23,7 @@ type Props = {
 };
 
 export default function Library(props: Props) {
-  const [vista, setVista] = useState<"fundamentos" | "classicos">(props.auto?.q ? "classicos" : "fundamentos");
+  const [vista, setVista] = useState<"fundamentos" | "classicos" | "docs">(props.auto?.q ? "classicos" : "fundamentos");
   return (
     <div className="library-wrap">
       <div className="seg-btns" role="group" aria-label="Acervo">
@@ -32,8 +33,11 @@ export default function Library(props: Props) {
         <button className={vista === "classicos" ? "on" : ""} aria-pressed={vista === "classicos"} onClick={() => setVista("classicos")}>
           Clássicos e Internet Archive
         </button>
+        <button className={vista === "docs" ? "on" : ""} aria-pressed={vista === "docs"} onClick={() => setVista("docs")}>
+          Meus documentos
+        </button>
       </div>
-      {vista === "fundamentos" ? <Fundamentos {...props} /> : <div className="panel library" role="tabpanel"><Classicos onAsk={props.onAsk} auto={props.auto} /></div>}
+      {vista === "fundamentos" ? <Fundamentos {...props} /> : <div className="panel library" role="tabpanel">{vista === "docs" ? <Docs onAsk={props.onAsk} /> : <Classicos onAsk={props.onAsk} auto={props.auto} />}</div>}
     </div>
   );
 }

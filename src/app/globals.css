@@ -552,3 +552,6 @@ body { font-family: var(--body); letter-spacing: 0.005em; background: radial-gra
 .chips .grp { align-self: center; font: 500 0.72rem var(--display); letter-spacing: 0.06em; color: var(--gold); min-width: 82px; }
 .peca { min-height: 2.4em; padding: 8px 12px; border-left: 3px solid var(--gold); background: rgba(242, 181, 68, 0.06); font-size: 0.9rem; color: var(--dim); }
 .peca b { color: var(--text); font-weight: 500; }
+
+.trecho { font-size: 0.9rem; line-height: 1.55; color: var(--text); }
+.trecho mark { background: rgba(242, 181, 68, 0.28); color: var(--text); padding: 0 1px; }

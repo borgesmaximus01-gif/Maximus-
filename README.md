@@ -46,6 +46,7 @@ Três abas ao lado de Conversa/Missões/Perfil. Cada uma tem a **própria cena 3
 - **Atlas 3D** (no Laboratório): água, CO₂, metano, amônia, benzeno, DNA, Sistema Solar, sólidos de Platão e uma superfície matemática, desenhados no palco com medidas reais (ligações em ångströms, ângulos, períodos orbitais) e legenda ao apontar cada peça. Vem do laboratório do repositório `Maximus` do mesmo autor; a geometria tem testes.
 - **Biblioteca**: 37 fontes reais (livros, diretrizes, estudos e métodos) com resumo, ideias-chave e "como aplicar", busca sem acento, filtros por tipo e modo e favoritos. Os resumos são pontos de partida, não substituem a fonte. Sem links, para não apontar para endereço desatualizado.
 - **Clássicos e Internet Archive** (dentro da Biblioteca): 135 livros famosos em 12 áreas (literatura brasileira e mundial, filosofia, política, ciência, negócios, desenvolvimento pessoal, psicologia, saúde, espiritualidade, aventura, tecnologia). O app guarda só título, autor e ano; o botão "Procurar para ler" consulta o **Internet Archive** (`/api/books`) e abre a edição no site deles. Nenhum texto de livro é copiado ou hospedado aqui.
+- **Meus documentos** (dentro da Biblioteca): importe seus próprios `.txt`, `.md` e `.pdf` (até 20 MB). Ficam só no seu navegador (IndexedDB), a busca é local, o texto é sempre exibido como texto (nunca HTML) e só vai ao MAXIMUS se você clicar em "Perguntar" num trecho. PDFs são lidos com o pdf.js (Mozilla, Apache-2.0), servido do próprio site; PDF escaneado, sem camada de texto, não funciona.
 
 ## Como o "pensamento" funciona
 
@@ -119,6 +120,7 @@ src/lib/agents.ts         27 especialistas
 src/lib/atlas.ts          modelos científicos do Atlas 3D (dados puros)
 src/lib/catalogo.ts       135 clássicos (só metadados)
 src/lib/books.ts          consulta ao Internet Archive (validação, mapeamento)
+src/lib/docs.ts           Meus documentos: validação, busca, IndexedDB, leitura de PDF
 src/app/api/books/        busca de livros (GET, mesma origem, host fixo)
 src/components/models.tsx modelos 3D procedurais (sem assets externos)
 src/components/charts.tsx gráficos 2D em SVG puro (rosca, radar, linha, pirâmide)
