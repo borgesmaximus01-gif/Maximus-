@@ -2,6 +2,8 @@
 export function paraFala(md: string, max = 650): string {
   const t = md
     .replace(/```[\s\S]*?```/g, " ")
+    .replace(/\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]/g, " uma fórmula. ")
+    .replace(/\\\(([^\n]*?)\\\)|(?<![\\\w$])\$(?![\s$])([^$\n]+?)(?<![\s\\])\$(?!\d)/g, (_m, a?: string, b?: string) => (a ?? b ?? "").replace(/\\[A-Za-z]+|[{}^_\\]/g, " "))
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
     .replace(/[*_#`>|~]/g, " ")
     .replace(/^\s*[-•]\s+/gm, "")

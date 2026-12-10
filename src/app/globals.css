@@ -603,3 +603,24 @@ body { font-family: var(--body); letter-spacing: 0.005em; background: radial-gra
 .jv-fala > div { margin: 0; line-height: 1.5; max-width: 70ch; }
 .jv-fala > div p { margin: 0 0 6px; }
 @media (max-width: 640px) { .jv-cena { inset: 48px 0 36% 0; } }
+
+/* ----------------------------------------------------------------- código e fórmulas nas respostas */
+.msg p + .codigo, .msg .codigo + p, .msg ul + .codigo, .msg .codigo + ul, .msg p + .tex-bloco, .msg .tex-bloco + p { margin-top: 0.6em; }
+.cod { font: 0.88em/1.4 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; background: rgba(79, 216, 255, 0.1); padding: 0.1em 0.35em; color: var(--pale); }
+.codigo { margin: 0; background: #030c15; border: 1px solid var(--line); border-left: 2px solid var(--gold); }
+.codigo figcaption { display: flex; justify-content: space-between; align-items: center; padding: 4px 6px 4px 10px; border-bottom: 1px solid var(--line); color: var(--dim); font: 500 0.74rem/1 var(--display); letter-spacing: 0.04em; }
+.codigo figcaption button { background: none; border: 1px solid transparent; color: var(--pale); font: inherit; padding: 5px 8px; cursor: pointer; }
+.codigo figcaption button:hover { border-color: var(--line-strong); }
+.codigo figcaption button:focus-visible, .codigo pre:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.codigo pre { margin: 0; padding: 10px 12px; overflow-x: auto; max-width: 100%; font: 0.84rem/1.55 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; color: #cfe3f2; tab-size: 2; }
+.codigo code { white-space: pre; }
+.tk-kw { color: #4fd8ff; }
+.tk-str { color: #f2b544; }
+.tk-num { color: #ff9d86; }
+.tk-com { color: #8aa3b8; font-style: italic; }
+.tk-fn { color: #9be8ff; }
+.tex-bloco { overflow-x: auto; padding: 6px 0; }
+.tex-bloco math { font-size: 1.2em; }
+math { font-size: 1.08em; }
+.tex-erro { font: 0.88em/1.4 ui-monospace, Menlo, Consolas, monospace; color: var(--dim); }
+.jv-fala .codigo, .jv-fala .tex-bloco { max-width: 70ch; }

@@ -55,3 +55,14 @@ describe("agenda por voz", () => {
     expect(interpret("qual é a agenda de amanhã")?.action.kind).toBe("agenda");
   });
 });
+
+describe("paraFala com fórmulas", () => {
+  it("não lê LaTeX em voz alta", () => {
+    const t = paraFala("A área é $\\pi r^2$ e vale:\n$$E = mc^2$$\nFim.");
+    expect(t).not.toMatch(/[$\\^{}]/);
+    expect(t).toContain("uma fórmula");
+  });
+  it("dinheiro continua sendo dito", () => {
+    expect(paraFala("Custa R$ 5 e R$ 10.")).toContain("R$ 5");
+  });
+});

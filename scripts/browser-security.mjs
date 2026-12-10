@@ -20,6 +20,10 @@ const PAYLOADS = [
   `![p](https://evil.test/pixel.png)`,
   `{{constructor.constructor('window.__xss=1')()}}`,
   `<style>@import url(//evil.test/x.css)</style><meta http-equiv="refresh" content="0;url=//evil.test">`,
+  "$\\href{javascript:window.__xss=1}{clique}$ e $<img src=x onerror=window.__xss=1>$",
+  "$$\\htmlClass{x}{\\unicode{1}} \\input{/etc/passwd}$$",
+  "```html\n<script>window.__xss=1</script><img src=x onerror=window.__xss=1>\n```",
+  "```js\n</code></pre><img src=//evil.test/p.png onerror=window.__xss=1>\n```",
 ];
 
 let pass = 0;

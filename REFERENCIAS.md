@@ -12,9 +12,10 @@ Este arquivo diz, sem enfeite, de onde vem cada coisa do MAXIMUS e o que **não*
 | idem, `public/jarvis.js` | Ideia do **modo Jarvis**: núcleo 3D (icosaedro em arame, anéis, barras em círculo) reagindo ao estado. Reescrito em React Three Fiber; a conversa por voz em si (ouvir, responder, falar, voltar a ouvir) é nova | `src/components/JarvisVoz.tsx`, `JarvisCore.tsx`, `src/lib/fala.ts` |
 | idem, `public/logo.svg` | **Emblema** (cruz latina em coroa de louros), usado no topo, nos ícones e nas telas de erro. Usado com a autorização do autor nesta sessão | `src/components/Emblema.tsx`, `src/app/icon.svg`, `public/icon*` |
 | idem, `src/prompts.js` | Princípio **"projeto cristão católico"**, adaptado com a ressalva de não puxar religião fora de contexto. Autorizado pelo autor nesta sessão | `src/lib/modes.ts` |
+| idem, `public/math.js` e `public/highlight.js` (existem lá; **não foram lidos nem reaproveitados**) | Só a ideia: fórmulas LaTeX e realce de código nas respostas. A implementação daqui é nova e menor, sem as bibliotecas KaTeX/highlight.js | `src/lib/mdx.ts`, `src/components/Markdown.tsx`, `Codigo.tsx`, `tests/mdx.test.ts` |
 | idem, `PROMPT-MAXIMUS.md` | Requisitos: paleta (#04101C, #4FD8FF, #9BE8FF, #D8F1FF, #F2B544, #FF6B6B), fontes Chakra Petch + IBM Plex Sans, lista de testes de ataque | `src/app/globals.css`, `scripts/` |
 
-**Ainda não portado** desse repositório: streaming com raciocínio visível (não dá para validar sem chave do modelo), Studio 3D por IA (cena a partir de JSON gerado pelo modelo; aqui existe um Estúdio 3D por comandos em português, sem IA, que só reaproveita a ideia de exportar GLB/OBJ), KaTeX, realce de sintaxe, geração de imagem. O modo Jarvis daqui usa a voz do navegador; não analisa o áudio do microfone.
+**Ainda não portado** desse repositório: streaming com raciocínio visível (não dá para validar sem chave do modelo), Studio 3D por IA (cena a partir de JSON gerado pelo modelo; aqui existe um Estúdio 3D por comandos em português, sem IA, que só reaproveita a ideia de exportar GLB/OBJ), geração de imagem. O modo Jarvis daqui usa a voz do navegador; não analisa o áudio do microfone.
 
 ## Segurança (padrões seguidos)
 
