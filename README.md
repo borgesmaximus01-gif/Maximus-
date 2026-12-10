@@ -49,7 +49,7 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 31 testes unitários (cálculos, cérebro, validação, rate limit, CSRF)
+npm test                                   # 38 testes (cálculos, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && npm start                 # em um terminal
 npm run security:probe http://localhost:3000   # em outro: 54 ataques reais contra o servidor
@@ -87,3 +87,10 @@ src/components/models.tsx modelos 3D procedurais (sem assets externos)
 tests/                    vitest
 scripts/security-probe.mjs
 ```
+
+## Publicar
+
+1. `npm i -g vercel && vercel` (ou conecte o repositório no painel da Vercel).
+2. Em *Settings → Environment Variables*, adicione `AI_GATEWAY_API_KEY` (e, se quiser, `MAXIMUS_MODEL`).
+3. Ative o **Vercel Firewall** com rate limiting para `/api/chat`, que dá o limite global que o contador em memória não dá.
+4. O workflow `.github/workflows/ci.yml` roda tipos, testes, auditoria, build e a sonda de segurança a cada push.
