@@ -27,7 +27,7 @@ Seguidos de memória, não consultados durante esta sessão: OWASP Cheat Sheet S
 
 ## Conteúdo educativo
 
-Os resumos da Biblioteca, os cursos da Aula e as perguntas do Atlas são texto próprio, escrito a partir de obras e diretrizes públicas (ex.: Ebbinghaus 1885; Roediger & Karpicke 2006; Cepeda et al. 2006; Walker, *Por que dormimos*; Clear, *Hábitos Atômicos*; Housel, *A Psicologia Financeira*; ACSM; OMS). Nenhum trecho foi copiado. São introduções, não substituem profissional de saúde, nutrição, educação física ou finanças.
+Os resumos da Biblioteca (37 entradas, cada uma com autor e ano em `src/lib/library.ts`), os cursos da Aula e as perguntas do Atlas são texto próprio, escrito a partir de obras e diretrizes públicas (por exemplo: Clear, *Hábitos Atômicos*; Fogg; Lally et al.; Gollwitzer; Locke e Latham; Brown, Roediger e McDaniel, *Make It Stick*; Ebbinghaus; Organização Mundial da Saúde). Nenhum trecho foi copiado. São introduções, não substituem profissional de saúde, nutrição, educação física ou finanças. Os números e afirmações dos resumos foram escritos de memória e **não foram conferidos de novo contra as fontes nesta sessão**: confira antes de decidir algo importante.
 
 ## Bibliotecas
 
