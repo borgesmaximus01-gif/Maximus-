@@ -15,7 +15,7 @@ Este arquivo diz, sem enfeite, de onde vem cada coisa do MAXIMUS e o que **não*
 | idem, `public/math.js` e `public/highlight.js` (existem lá; **não foram lidos nem reaproveitados**) | Só a ideia: fórmulas LaTeX e realce de código nas respostas. A implementação daqui é nova e menor, sem as bibliotecas KaTeX/highlight.js | `src/lib/mdx.ts`, `src/components/Markdown.tsx`, `Codigo.tsx`, `tests/mdx.test.ts` |
 | idem, `PROMPT-MAXIMUS.md` | Requisitos: paleta (#04101C, #4FD8FF, #9BE8FF, #D8F1FF, #F2B544, #FF6B6B), fontes Chakra Petch + IBM Plex Sans, lista de testes de ataque | `src/app/globals.css`, `scripts/` |
 
-**Ainda não portado** desse repositório: streaming com raciocínio visível (não dá para validar sem chave do modelo), Studio 3D por IA (cena a partir de JSON gerado pelo modelo; aqui existe um Estúdio 3D por comandos em português, sem IA, que só reaproveita a ideia de exportar GLB/OBJ), geração de imagem. O modo Jarvis daqui usa a voz do navegador; não analisa o áudio do microfone.
+**Reescritas simplificadas** (a partir da ideia, sem copiar código): streaming com raciocínio visível, Studio 3D por IA e geração de imagem agora existem aqui (`/api/chat/stream`, `/api/estudio`, `/api/imagem`), mas só foram testados contra um provedor simulado, não contra um modelo real. O raciocínio mostrado é o rascunho da primeira etapa mais o campo de raciocínio que o provedor enviar. O modo Jarvis daqui usa a voz do navegador; não analisa o áudio do microfone.
 
 ## Segurança (padrões seguidos)
 

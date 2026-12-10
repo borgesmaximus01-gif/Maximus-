@@ -5,16 +5,28 @@ import { CORES, FORMAS, MAX_OBJS, LIM, NOME_COR, casa, criar, resumo, type Forma
 
 const ROTULO: Record<Forma, string> = { cubo: "Cubo", esfera: "Esfera", cilindro: "Cilindro", cone: "Cone", toro: "Toro", plano: "Plano" };
 
-/** Painel do Estúdio 3D: edição manual (cor, tamanho, posição) e exportação em OBJ e GLB. */
-export default function Estudio({ objs, onChange }: { objs: Obj[]; onChange: (o: Obj[]) => void }) {
+/** Painel do Estúdio 3D: edição manual (cor, tamanho, posição) e exportação em OBJ, GLB e PNG. */
+export default function Estudio({ objs, onChange, onGerar }: { objs: Obj[]; onChange: (o: Obj[]) => void; onGerar: (desc: string, manter: boolean) => Promise<string> }) {
   const [aviso, setAviso] = useState("");
+  const [desc, setDesc] = useState("");
+  const [manter, setManter] = useState(false);
+  const [gerando, setGerando] = useState(false);
+
+  async function gerar(e: React.FormEvent) {
+    e.preventDefault();
+    if (desc.trim().length < 3 || gerando) return;
+    setGerando(true);
+    setAviso("A IA está montando o modelo…");
+    setAviso(await onGerar(desc, manter));
+    setGerando(false);
+  }
   const set = (id: string, patch: Partial<Obj>) => onChange(objs.map((o) => (o.id === id ? { ...o, ...patch } : o)));
 
-  async function exportar(fmt: "obj" | "glb") {
+  async function exportar(fmt: "obj" | "glb" | "png") {
     if (!objs.length) return setAviso("A cena está vazia. Crie algo primeiro.");
     try {
-      const { exportarCena } = await import("./exportarCena");
-      const blob = await exportarCena(objs, fmt);
+      const { exportarCena, exportarPng } = await import("./exportarCena");
+      const blob = fmt === "png" ? await exportarPng(objs) : await exportarCena(objs, fmt);
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
@@ -32,6 +44,18 @@ export default function Estudio({ objs, onChange }: { objs: Obj[]; onChange: (o:
       <p className="lead">
         Escreva na barra de comando: <b>“crie um cubo vermelho grande à direita”</b>, “pinte a esfera de azul”, “mova o cubo para a esquerda”, “aumente o cone”, “apague tudo”, “monte uma casa”. A cena aparece no palco ao lado e fica salva no navegador.
       </p>
+      <form className="ia-form" onSubmit={gerar}>
+        <label htmlFor="est-ia">Pedir à IA</label>
+        <div className="row">
+          <input id="est-ia" value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={200} placeholder="Ex.: uma mesa de jantar com quatro cadeiras" autoComplete="off" />
+          <button type="submit" className="ask" disabled={gerando || desc.trim().length < 3}>
+            {gerando ? "Gerando…" : "Gerar com IA"}
+          </button>
+        </div>
+        <label className="chk">
+          <input type="checkbox" checked={manter} onChange={(e) => setManter(e.target.checked)} /> Manter os objetos que já estão na cena
+        </label>
+      </form>
       <div className="row">
         {FORMAS.map((f) => (
           <button key={f} className="ghost" disabled={objs.length >= MAX_OBJS} onClick={() => onChange(criar(objs, { forma: f, cor: f === "plano" ? CORES.verde : undefined }))}>
@@ -44,6 +68,7 @@ export default function Estudio({ objs, onChange }: { objs: Obj[]; onChange: (o:
         <button className="ghost" disabled={!objs.length} onClick={() => onChange([])}>Limpar</button>
         <button className="ask" onClick={() => void exportar("glb")}>Baixar GLB</button>
         <button className="ask" onClick={() => void exportar("obj")}>Baixar OBJ</button>
+        <button className="ask" onClick={() => void exportar("png")}>Baixar PNG</button>
       </div>
       {aviso && <p className="note" role="status">{aviso}</p>}
 

@@ -10,7 +10,7 @@ cp .env.example .env.local   # opcional: coloque AI_GATEWAY_API_KEY para ligar a
 npm run dev                  # http://localhost:3000
 ```
 
-Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e filtros de segurança, no servidor e no navegador). Com `AI_GATEWAY_API_KEY` (Vercel AI Gateway), as respostas passam a vir de um modelo de linguagem com a personalidade e as referências de cada modo. O modelo é configurável em `MAXIMUS_MODEL`.
+Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e filtros de segurança, no servidor e no navegador). Com `AI_GATEWAY_API_KEY` (Vercel AI Gateway), as respostas passam a vir de um modelo de linguagem com a personalidade e as referências de cada modo. O modelo é configurável em `MAXIMUS_MODEL`. Para **gerar imagens** defina também `MAXIMUS_IMAGE_MODEL` (um modelo de imagem do seu gateway); sem ele (ou sem chave), a imagem e o Estúdio por IA respondem 503 com a explicação, e o resto do app segue igual.
 
 ## Os dez modos
 
@@ -37,7 +37,8 @@ A barra no pé do painel entende português: **"agende dentista amanhã às 14h 
 - **Aula**: sala de aula em tempo real. O professor (um dos especialistas) fala aos poucos, o quadro escreve os pontos, você responde uma pergunta por passo (com explicação), pode "levantar a mão" para tirar dúvida no chat e, no fim, agenda revisões em 1, 3 e 7 dias. Seis cursos de cinco passos. Cena 3D própria.
 - **Fórmulas e código nas respostas**: `$a^2 + b^2 = c^2$`, `$$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$`, `\\(...\\)` e `\\[...\\]` viram matemática (MathML do navegador); blocos de código com linguagem ganham realce de sintaxe (JS/TS e família C, Python, shell, SQL, JSON, HTML) e botão **Copiar**. É um subconjunto de LaTeX escrito aqui (frações, raízes, potências e índices, gregas, somatório/integral, operadores comuns), **não o KaTeX**; o que não é suportado aparece como texto. Tudo é desenhado como elementos React, sem `innerHTML`.
 - **Modo Jarvis (voz)**: botão ao lado do microfone, ou digite "modo voz". Tela cheia com um núcleo 3D que muda conforme o estado (ouvindo, pensando, falando). Você fala, o MAXIMUS executa comandos ("agende dentista amanhã às 14h") ou responde, fala a resposta e volta a ouvir sozinho. "Sair" ou Esc encerram. Reconhecimento e fala são do navegador (Web Speech API; no Chrome o áudio pode ir ao serviço de voz do Google, pela política do próprio navegador). Sem microfone, dá para digitar e ouvir a resposta. Os pulsos do núcleo vêm dos eventos reais de voz, não de análise do áudio.
-- **Estúdio 3D**: monte uma cena escrevendo. "Crie um cubo vermelho grande à direita", "adicione 2 esferas azuis", "pinte a esfera de dourado", "mova o cubo para a esquerda", "aumente o cone", "monte uma casa", "limpe o estúdio". Seis formas, até 40 objetos, ajuste fino por cor/tamanho/posição e download em **GLB** e **OBJ**. A cena é validada por schema e fica no navegador. Sem IA: um interpretador de comandos, bem mais simples que o Studio do repositório `Maximus` (que gera cenas por JSON via IA).
+- **Estúdio 3D**: monte uma cena escrevendo. "Crie um cubo vermelho grande à direita", "adicione 2 esferas azuis", "pinte a esfera de dourado", "mova o cubo para a esquerda", "aumente o cone", "monte uma casa", "limpe o estúdio". Seis formas, até 40 objetos, ajuste fino por cor/tamanho/posição e download em **GLB**, **OBJ** e **PNG** (render 1280×800 fora da tela). A cena é validada por schema e fica no navegador. **Por IA** (precisa de chave): "modele uma mesa de jantar" ou o campo *Pedir à IA* pede ao modelo uma cena em JSON; a resposta é tratada como não confiável (leitura tolerante, formas desconhecidas descartadas, posição/tamanho limitados, no máximo 40 objetos, IDs sempre gerados aqui). Sem chave, os comandos em português continuam funcionando.
+- **Imagem por IA**: "gere uma imagem de um farol ao amanhecer" (precisa de chave e `MAXIMUS_IMAGE_MODEL`). O servidor só devolve PNG, JPEG ou WebP conferido pelos primeiros bytes (SVG e HTML são recusados), 3 pedidos por minuto por IP; no navegador a imagem vira um `blob:` que é liberado ao fechar e **nunca é salvo** no `localStorage`. Há um filtro local mínimo de prompts; a moderação de verdade é a do provedor do modelo.
 - **Especialistas**: 27 agentes (Max + 26), escolhidos por lista fechada, que mudam a missão do prompt de sistema.
 
 ## Laboratório, Pesquisa e Biblioteca
@@ -58,6 +59,8 @@ Três abas ao lado de Conversa/Missões/Perfil. Cada uma tem a **própria cena 3
 3. **Raciocínio em duas etapas** (herdado do CLI): com IA, o modelo escreve um rascunho, **critica o próprio rascunho** (conta, realismo, segurança, enrolação) e entrega a versão final. Se a autocrítica falhar, vale o rascunho. O prompt obriga a ler a situação, mostrar a conta, dar o próximo passo em 24 h e fazer no máximo uma pergunta. Sem IA, o núcleo local faz o equivalente com playbooks por modo.
 4. Se a IA falhar ou estiver fora do ar, cai automaticamente para o núcleo local.
 
+**Ver o raciocínio.** Com IA, a conversa chega **em fluxo** (`/api/chat/stream`, NDJSON): enquanto o MAXIMUS trabalha, o painel *Como o MAXIMUS pensou* mostra o rascunho e, se o provedor enviar, o campo de raciocínio do próprio modelo (`reasoning_content`/`reasoning`). Isso **não é o raciocínio interno completo** do modelo: é o rascunho da primeira etapa e o que o provedor expõe. A resposta final substitui o fluxo, e o painel fica guardado na mensagem (texto sempre exibido como texto). Se o fluxo falhar, o chat volta ao núcleo local, como antes.
+
 ## Segurança
 
 Não existe site "100% seguro", e quem promete isso está errado. O que este projeto faz é reduzir a superfície de ataque e **provar** cada defesa com testes:
@@ -75,17 +78,17 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 170 testes (cálculos, comandos, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 207 testes (cálculos, comandos, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
-npm run security:probe -- http://localhost:3000     # em outro: 72 ataques reais contra o servidor
+npm run security:probe -- http://localhost:3000     # em outro: 116 verificações reais contra o servidor
 # e, sem a variável, prova que cabeçalhos de IP forjados não burlam o limite:
 npm start   # outro terminal / porta
 npm run security:probe -- http://localhost:3000 --untrusted   # verificações com cabeçalhos de IP forjados
 npm run security:audit
 ```
 
-A sonda (`scripts/security-probe.mjs`) verifica cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
+A sonda (`scripts/security-probe.mjs`) verifica as três rotas de IA (`/api/chat`, `/api/chat/stream`, `/api/estudio`, `/api/imagem`: método, origem, tipo, tamanho, schema, taxa), cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
 
 ### Limitações conhecidas (leia antes de publicar)
 
@@ -93,6 +96,7 @@ A sonda (`scripts/security-probe.mjs`) verifica cabeçalhos, unicidade do nonce,
 - O único `dangerouslySetInnerHTML` do projeto é o script fixo da política de Trusted Types em `src/app/layout.tsx` (texto constante, com nonce). O conteúdo de usuário e de IA nunca passa por ele.
 - Trusted Types: só testado no Chromium. Navegadores sem suporte ignoram a diretiva (as demais defesas continuam valendo).
 - O rate limit é **em memória, por instância**. Em produção na Vercel, ative também o **Vercel Firewall / WAF** (rate limiting e BotID) para um limite global real. Na Vercel o IP vem de cabeçalhos definidos pela plataforma; fora dela, ponha um proxy confiável na frente e defina `MAXIMUS_TRUST_PROXY=1`.
+- **Nada do caminho com IA foi testado contra um provedor real** (não havia chave nesta sessão): conversa, fluxo, Estúdio por IA e imagem foram testados contra um servidor falso compatível com a API da OpenAI. Os nomes dos campos de raciocínio dos provedores e o formato exato do endpoint de imagens do gateway (`POST {base}/images/generations` com `b64_json`) seguem a convenção da OpenAI e **não foram confirmados** na documentação do gateway; se o seu provedor divergir, ajuste `src/lib/llmstream.ts` ou `src/app/api/imagem/route.ts`.
 - O texto das conversas é enviado ao servidor (e ao provedor de IA, se configurado). Não digite dados sensíveis.
 - O conteúdo é educativo. Não substitui médico, nutricionista, psicólogo ou consultor financeiro.
 
@@ -127,6 +131,11 @@ src/lib/fala.ts           texto de resposta -> texto para falar (sem Markdown)
 src/components/JarvisVoz.tsx, JarvisCore.tsx   modo Jarvis (voz + núcleo 3D)
 src/components/Emblema.tsx   emblema (cruz com louros)
 src/lib/studio.ts         cena do Estúdio 3D (formas, comandos, limites)
+src/lib/estudioia.ts      Estúdio por IA: prompt e leitura tolerante da cena
+src/lib/imagem.ts         imagem por IA: filtro de prompt e checagem de PNG/JPEG/WebP
+src/lib/apiguard.ts, chatguard.ts   portarias compartilhadas das rotas POST
+src/lib/llmstream.ts, chatclient.ts conversa em fluxo (servidor e cliente)
+src/app/api/chat/stream/, estudio/, imagem/   rotas de IA
 src/lib/atlas.ts          modelos científicos do Atlas 3D (dados puros)
 src/lib/catalogo.ts       135 clássicos (só metadados)
 src/lib/books.ts          consulta ao Internet Archive (validação, mapeamento)
@@ -136,7 +145,7 @@ src/components/models.tsx modelos 3D procedurais (sem assets externos)
 src/components/charts.tsx gráficos 2D em SVG puro (rosca, radar, linha, pirâmide)
 src/components/Lab.tsx, Research.tsx, Library.tsx
 tests/                    vitest
-scripts/security-probe.mjs     ataques ao servidor (72 verificações)
+scripts/security-probe.mjs     ataques ao servidor (116 verificações)
 scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright)
 ```
 

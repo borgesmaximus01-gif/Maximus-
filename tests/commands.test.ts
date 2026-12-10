@@ -99,3 +99,20 @@ describe("comandos: regressões", () => {
     expect(task("adicione tarefa de comprar pão amanhã").texto).toBe("Comprar pão");
   });
 });
+
+describe("Estúdio 3D por IA (comando)", () => {
+  it.each([
+    ["modele uma mesa de jantar", "mesa de jantar"],
+    ["gere um modelo 3d de um robô", "robô"],
+    ["crie um modelo de uma nave espacial", "nave espacial"],
+  ])("%s", (t, desc) => {
+    const a = interpret(t)?.action;
+    expect(a).toMatchObject({ kind: "estIA" });
+    expect((a as { desc: string }).desc).toContain(desc);
+  });
+  it("não rouba os comandos locais nem a conversa", () => {
+    expect(interpret("monte uma casa")?.action.kind).toBe("estCasa");
+    expect(interpret("crie um cubo vermelho")?.action.kind).toBe("estAdd");
+    expect(interpret("como faço um modelo de negócio")?.action.kind).not.toBe("estIA");
+  });
+});

@@ -28,6 +28,8 @@ export type Action =
   | { kind: "estMudar"; alvo: Alvo; cor?: string; fator?: number; dir?: Dir }
   | { kind: "estRemover"; alvo: Alvo }
   | { kind: "estCasa" }
+  | { kind: "estIA"; desc: string }
+  | { kind: "imagem"; prompt: string }
   | { kind: "jarvis" };
 
 export type Interpretation = { action: Action; preview: string };
@@ -234,10 +236,15 @@ function alvoDe(n: string): Alvo | null {
 }
 const rotuloAlvo = (a: Alvo) => (a === "todos" ? "tudo" : `${a.forma ?? "objeto"}${a.cor ? " " + (Object.entries(CORES).find(([, h]) => h === a.cor)?.[0] ?? "") : ""}`.trim());
 
-function interpretarEstudio(n: string): Interpretation | null {
+function interpretarEstudio(n: string, orig: string): Interpretation | null {
   let m: RegExpExecArray | null;
   if (/\b(?:tarefa|lembrete|meta|compromisso|reuniao)\b/.test(n)) return null;
   if (/^(?:monta|monte|montar|faz|faca|fazer|cria|crie|criar)\s+(?:uma?\s+)?casa(?:inha)?\s*$/.test(n)) return { action: { kind: "estCasa" }, preview: "Montar uma casinha no estúdio 3D" };
+  // por IA: "modele uma mesa de jantar", "gere um modelo 3d de um robô"
+  if ((m = /^(?:modela|modele|modelar|(?:gera|gere|gerar|cria|crie|criar|faz|faca|fazer|monta|monte|montar)\s+(?:um\s+)?modelo\s+(?:3d\s+)?(?:de|do|da))\s+(?:um\s+|uma\s+)?(.{3,200})$/.exec(n))) {
+    const desc = orig.slice(n.length - m[1].length).trim();
+    return { action: { kind: "estIA", desc }, preview: `Pedir à IA um modelo 3D de “${desc.slice(0, 60)}”` };
+  }
   if ((m = /^(?:limpa|limpe|limpar|esvazia|esvazie|apaga|apague)\s+(?:o\s+|a\s+|tudo\s+d[oa]\s+)?(?:estudio|cena)(?:\s+3d)?\s*$/.exec(n))) return { action: { kind: "estRemover", alvo: "todos" }, preview: "Limpar a cena do estúdio" };
   // criar
   if ((m = /^(?:cria|crie|criar|adiciona|adicione|adicionar|coloca|coloque|colocar|faz|faca|fazer|desenha|desenhe|desenhar|poe|ponha|monta|monte|montar|gera|gere)\s+(.{2,80})$/.exec(n))) {
@@ -343,9 +350,15 @@ export function interpret(texto: string, now: Date = new Date()): Interpretation
     if (texto) return { action: { kind: "addGoal", area, texto: texto.slice(0, 90) }, preview: `Criar meta “${texto.slice(0, 90)}” (${area})` };
   }
 
+  /* ---- imagem por IA: "gere uma imagem de um farol ao amanhecer" (antes do estúdio: "gere …" também cria formas) ---- */
+  if ((m = /^(?:gera|gere|gerar|cria|crie|criar|faz|faca|fazer|desenha|desenhe|desenhar|pinta|pinte|pintar|ilustra|ilustre|ilustrar)\s+(?:uma?\s+)?(?:imagem|ilustracao|foto|pintura|arte)\s+(?:de|do|da|com)\s+(?:um\s+|uma\s+)?(.{3,400})$/.exec(n))) {
+    const prompt = orig.slice(n.length - m[1].length).trim();
+    return { action: { kind: "imagem", prompt }, preview: `Gerar uma imagem de “${prompt.slice(0, 60)}”` };
+  }
+
   /* ---- estúdio 3D (antes das tarefas: "crie um cubo" não é uma tarefa) ---- */
   {
-    const e = interpretarEstudio(n);
+    const e = interpretarEstudio(n, orig);
     if (e) return e;
   }
 

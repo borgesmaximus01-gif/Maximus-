@@ -35,6 +35,8 @@ export const ChatMsgSchema = z
     content: z.string().max(4000),
     intro: z.boolean().optional(),
     tag: z.enum(["llm", "local", "alerta"]).optional(),
+    /** Raciocínio mostrado em "Como o MAXIMUS pensou" (só respostas do modelo, e só o que o servidor enviou). */
+    pensamento: z.string().max(4000).optional(),
   })
   .strict();
 export type ChatMsg = z.infer<typeof ChatMsgSchema>;

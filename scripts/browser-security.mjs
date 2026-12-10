@@ -124,6 +124,7 @@ console.log("\nlocalStorage adulterado");
     "protótipo": [`{"__proto__":{"admin":true},"profile":{},"xp":1}`, `{"constructor":{"prototype":{"x":1}}}`],
     "campo enorme": [JSON.stringify({ profile: { nome: "a".repeat(5_000_000) } })],
     "cena 3D adulterada": [JSON.stringify({ profile: {}, history: {}, custom: {}, goals: [], tarefas: [], aulas: {}, estudio: [{ id: "o-aaaa", forma: "<img src=x onerror=window.__xss=1>", cor: "url(javascript:1)", pos: [1e9, 0, 0], esc: -5 }], agente: "max", favoritos: [], roda: {}, xp: 0, voice: false })],
+    "raciocínio adulterado": [JSON.stringify({ profile: {}, history: {}, custom: {}, goals: [], tarefas: [], aulas: {}, agente: "max", favoritos: [], roda: {}, xp: 0, voice: false }), JSON.stringify({ jarvis: [{ role: "assistant", content: "ok", pensamento: PAYLOADS[1] + PAYLOADS[0] }, { role: "assistant", content: "x", pensamento: "a".repeat(9000) }] })],
     "agente inválido": [JSON.stringify({ profile: {}, history: {}, custom: {}, goals: [], tarefas: [], aulas: {}, agente: "<img src=x>", favoritos: [], roda: {}, xp: 0, voice: false })],
   };
   for (const [nome, [estado, chats]] of Object.entries(casos)) {
@@ -170,6 +171,73 @@ console.log("\nMeus documentos (arquivo hostil)");
   const texto = (await page.locator(".trecho").allInnerTexts()).join(" ");
   ok("controle: o HTML hostil aparece como texto", texto.includes("<script>"), texto.slice(0, 100));
   ok("nada executou e nenhum elemento perigoso entrou no DOM", !v.exec && v.js === 0 && v.img === 0 && v.iframes === 0 && v.handlers === 0 && v.inline === 0, JSON.stringify(v));
+  ok("sem requisição externa nem erro de console", externos.length === 0 && problemas.length === 0, [...externos, ...problemas].join(" | "));
+  await ctx.close();
+}
+
+console.log("\nConversa em fluxo com conteúdo hostil");
+{
+  const { ctx, page, problemas, externos } = await fresh();
+  const linhas = [
+    { t: "e", n: "rascunho" },
+    { t: "r", s: PAYLOADS[0] },
+    { t: "d", s: PAYLOADS[2] },
+    { t: "e", n: "revisao" },
+    { t: "a", s: PAYLOADS[1] + " " + PAYLOADS[10] },
+    { t: "fim", text: PAYLOADS[1] + " " + PAYLOADS[10] + " " + PAYLOADS[12], source: "llm" },
+  ];
+  await page.route("**/api/chat/stream", (r) => r.fulfill({ status: 200, contentType: "application/x-ndjson", body: linhas.map((l) => JSON.stringify(l)).join("\n") + "\n" }));
+  await page.goto(base);
+  await page.waitForTimeout(2500);
+  await page.getByLabel("Comando ou mensagem").fill("como dormir melhor");
+  await page.getByLabel("Comando ou mensagem").press("Enter");
+  await page.waitForSelector(".log .pensar", { timeout: 10000 }).catch(() => {});
+  await page.locator(".log .pensar summary").last().click().catch(() => {});
+  const v = await vereditoXss(page);
+  const log = await page.locator(".log").innerText();
+  ok("controle: o texto hostil do fluxo aparece como texto literal (resposta e painel de raciocínio)", log.includes("<script>") && log.includes("<img src=x onerror"), log.slice(0, 160));
+  ok("fluxo com payloads de XSS: nada executou e nenhum elemento perigoso entrou", !v.exec && v.js === 0 && v.img === 0 && v.iframes === 0 && v.handlers === 0 && v.inline === 0, JSON.stringify(v));
+  ok("sem requisição externa nem erro de console", externos.length === 0 && problemas.length === 0, [...externos, ...problemas].join(" | "));
+  await ctx.close();
+}
+
+console.log("\nImagem por IA com resposta hostil");
+{
+  const { ctx, page, problemas, externos } = await fresh();
+  const PNG1 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="window.__xss=1"><script>window.__xss=1</script></svg>').toString("base64");
+  let resposta = { mime: "image/svg+xml", b64: svg };
+  await page.route("**/api/imagem", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(resposta) }));
+  await page.goto(base);
+  await page.waitForTimeout(2500);
+  const pedir = async () => {
+    await page.getByLabel("Comando ou mensagem").fill("gere uma imagem de um farol <img src=x onerror=window.__xss=1>");
+    await page.getByLabel("Comando ou mensagem").press("Enter");
+  };
+  await pedir();
+  await page.waitForSelector(".img-cartao", { timeout: 10000 }).catch(() => {});
+  await page.waitForSelector(".img-erro", { timeout: 10000 }).catch(() => {});
+  const erro1 = await page.locator(".img-erro").innerText().catch(() => "");
+  ok("mime de SVG vindo do servidor é recusado e nenhum <img> aparece", /não era uma imagem/.test(erro1) && (await page.locator(".img-cartao img").count()) === 0, erro1);
+  const textoPrompt = await page.locator(".img-prompt").innerText().catch(() => "");
+  ok("controle: o prompt hostil aparece como texto, sem virar elemento", textoPrompt.includes("<img src=x"), textoPrompt);
+  await page.getByRole("button", { name: "Fechar" }).click();
+  resposta = { mime: "image/png", b64: svg + "<>" };
+  await pedir();
+  await page.waitForSelector(".img-erro", { timeout: 10000 }).catch(() => {});
+  ok("base64 com caracteres fora do alfabeto é recusado", (await page.locator(".img-cartao img").count()) === 0 && (await page.locator(".img-erro").count()) === 1);
+  await page.getByRole("button", { name: "Fechar" }).click();
+  resposta = { mime: "image/png", b64: PNG1 };
+  await pedir();
+  await page.waitForSelector(".img-cartao img", { timeout: 10000 }).catch(() => {});
+  const src = await page.locator(".img-cartao img").getAttribute("src").catch(() => "");
+  ok("imagem válida vira um blob: local (nunca uma URL externa nem data:)", /^blob:/.test(src ?? ""), String(src));
+  const foco = await page.evaluate(() => !!document.activeElement?.closest(".img-cartao"));
+  ok("o foco entra na janela da imagem", foco);
+  await page.keyboard.press("Escape");
+  ok("Esc fecha a janela", (await page.locator(".img-cartao").count()) === 0);
+  const v = await vereditoXss(page);
+  ok("nada executou nem foi persistido no navegador", !v.exec && v.js === 0 && v.handlers === 0 && v.inline === 0 && !(await page.evaluate(() => JSON.stringify(localStorage).includes("iVBOR"))), JSON.stringify(v));
   ok("sem requisição externa nem erro de console", externos.length === 0 && problemas.length === 0, [...externos, ...problemas].join(" | "));
   await ctx.close();
 }

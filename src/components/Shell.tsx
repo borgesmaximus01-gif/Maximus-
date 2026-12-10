@@ -39,8 +39,9 @@ import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
 import { ATLAS_MAP } from "@/lib/atlas";
-import { casa, criar, mudar, remover } from "@/lib/studio";
+import { CenaSchema, MAX_OBJS, casa, criar, mudar, remover } from "@/lib/studio";
 import Estudio from "./Estudio";
+import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import Aula from "./Aula";
 import Hoje from "./Hoje";
 import Icon from "./icons";
@@ -51,6 +52,7 @@ import { Ring } from "./charts";
 import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
 import { Emblema } from "./Emblema";
+import { conversarEmFluxo } from "@/lib/chatclient";
 import { estilo } from "@/lib/estilo";
 
 const Stage = dynamic(() => import("./Stage"), {
@@ -102,6 +104,7 @@ export default function Shell() {
   );
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [fluxo, setFluxo] = useState(false);
   const [link, setLink] = useState<"aguardando" | "llm" | "local">("aguardando");
   const [clock, setClock] = useState("");
   const [toast, setToast] = useState<{ msg: string; undo?: State } | null>(null);
@@ -110,6 +113,7 @@ export default function Shell() {
   const [cursoCmd, setCursoCmd] = useState<string | undefined>();
   const [atlas, setAtlas] = useState<string | null>(null);
   const [peca, setPeca] = useState<string | null>(null);
+  const [img, setImg] = useState<EstadoImagem | null>(null);
   const [autoSearch, setAutoSearch] = useState({ q: "", n: 0 });
   const [autoLib, setAutoLib] = useState({ q: "", n: 0 });
   const [voz, setVoz] = useState(false);
@@ -200,17 +204,39 @@ export default function Shell() {
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
       };
       let reply: Msg;
-      try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-          credentials: "same-origin",
+      // A resposta chega em fluxo: o rascunho (e o raciocínio, se o provedor enviar) vão para "Como o MAXIMUS pensou"
+      // e a versão final aparece aos poucos. O item da conversa é criado no primeiro evento e substituído no fim.
+      const idx = chats[mode].length + 1;
+      let criado = false;
+      let raz = "";
+      let rasc = "";
+      let resp = "";
+      const pensou = () =>
+        [raz && `**Raciocínio do modelo**\n${raz}`, rasc && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
+      const mostra = () => {
+        const m: Msg = { role: "assistant", content: resp.slice(0, 4000), tag: "llm", ...(pensou() ? { pensamento: pensou() } : {}) };
+        setChats((c) => {
+          const arr = [...c[mode]];
+          if (criado) arr[idx] = m;
+          else {
+            arr.push(m);
+            criado = true;
+          }
+          return { ...c, [mode]: arr };
         });
-        const data = (await res.json()) as { text?: string; source?: "llm" | "local"; flag?: string; profilePatch?: Partial<Profile>; error?: string };
-        if (!res.ok || !data.text) throw new Error(data.error ?? "erro");
-        reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source };
-        if (data.source) setLink(data.source);
+        setFluxo(true);
+      };
+      try {
+        const data = await conversarEmFluxo(
+          payload,
+          {
+            raciocinio: (t) => ((raz += t), mostra()),
+            rascunho: (t) => ((rasc += t), mostra()),
+            resposta: (t) => ((resp += t), mostra()),
+          },
+        );
+        reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source, ...(data.source === "llm" && pensou() ? { pensamento: pensou() } : {}) };
+        setLink(data.source);
         if (data.profilePatch) setState((s) => ({ ...s, profile: mergeProfile(s.profile, data.profilePatch!) }));
       } catch {
         // Sem servidor? O cérebro local roda no próprio navegador.
@@ -219,7 +245,13 @@ export default function Shell() {
         setLink("local");
         if (out.profilePatch) setState((s) => ({ ...s, profile: mergeProfile(s.profile, out.profilePatch!) }));
       }
-      setChats((c) => ({ ...c, [mode]: [...c[mode], reply] }));
+      setChats((c) => {
+        const arr = [...c[mode]];
+        if (criado) arr[idx] = reply;
+        else arr.push(reply);
+        return { ...c, [mode]: arr };
+      });
+      setFluxo(false);
       setBusy(false);
       if (state.voice && !calado) speech.speak(reply.content);
       return reply.content;
@@ -334,6 +366,13 @@ export default function Shell() {
         setTab("estudio");
         return ok(`Estúdio 3D: ${r.n} ${r.n === 1 ? "objeto apagado" : "objetos apagados"}.`);
       }
+      case "estIA":
+        setTab("estudio");
+        void gerarEstudio(a.desc, false).then((m) => setToast({ msg: m }));
+        return ok("Pedindo o modelo à IA…", false);
+      case "imagem":
+        void gerarImagem(a.prompt);
+        return ok("Gerando a imagem…", false);
       case "estCasa":
         setState((s) => ({ ...s, estudio: casa() }));
         setTab("estudio");
@@ -362,6 +401,52 @@ export default function Shell() {
     void send(text);
   };
   submitRef.current = submit;
+
+  /** Estúdio 3D por IA: manda a descrição ao servidor e troca (ou acrescenta à) a cena. Devolve a mensagem para o usuário. */
+  const gerarEstudio = async (desc: string, manter: boolean): Promise<string> => {
+    try {
+      const res = await fetch("/api/estudio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descricao: desc.trim().slice(0, 200) }), credentials: "same-origin" });
+      const j = (await res.json().catch(() => ({}))) as { objetos?: unknown; error?: string };
+      if (!res.ok) return j.error ?? "Não consegui gerar o modelo agora.";
+      const novos = CenaSchema.safeParse(j.objetos);
+      if (!novos.success || !novos.data.length) return "A IA devolveu uma cena que não consegui montar.";
+      setState((s) => ({ ...s, estudio: (manter ? [...s.estudio, ...novos.data] : novos.data).slice(0, MAX_OBJS) }));
+      return `Modelo gerado: ${novos.data.length} ${novos.data.length === 1 ? "objeto" : "objetos"}.`;
+    } catch {
+      return "Sem conexão com o servidor.";
+    }
+  };
+
+  /** Imagem por IA: nada é guardado no navegador; a imagem vira um blob que é liberado ao fechar a janela. */
+  const fecharImagem = () =>
+    setImg((x) => {
+      if (x?.src) URL.revokeObjectURL(x.src);
+      return null;
+    });
+  const gerarImagem = async (prompt: string) => {
+    setImg((x) => {
+      if (x?.src) URL.revokeObjectURL(x.src);
+      return { prompt, estado: "gerando" };
+    });
+    const falhou = (msg: string) => setImg((x) => (x && x.prompt === prompt ? { prompt, estado: "erro", msg } : x));
+    try {
+      const res = await fetch("/api/imagem", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt: prompt.trim().slice(0, 400) }), credentials: "same-origin" });
+      const j = (await res.json().catch(() => ({}))) as { mime?: string; b64?: string; error?: string };
+      if (!res.ok) return falhou(j.error ?? "Não consegui gerar a imagem agora.");
+      if (!j.b64 || !["image/png", "image/jpeg", "image/webp"].includes(j.mime ?? "") || !/^[A-Za-z0-9+/]+={0,2}$/.test(j.b64)) return falhou("A resposta do servidor não era uma imagem.");
+      const bin = atob(j.b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const src = URL.createObjectURL(new Blob([bytes], { type: j.mime }));
+      setImg((x) => {
+        if (x && x.prompt === prompt) return { prompt, estado: "ok", src };
+        URL.revokeObjectURL(src);
+        return x;
+      });
+    } catch {
+      falhou("Sem conexão com o servidor.");
+    }
+  };
 
   /** Usado pelo modo voz: executa comandos e conversa, e devolve o que deve ser falado. */
   const enviarVoz = async (texto: string): Promise<string | null> => {
@@ -482,10 +567,19 @@ export default function Shell() {
               <div className="log" ref={logRef} aria-live="polite" aria-relevant="additions">
                 {chats[mode].map((x, i) => (
                   <article key={i} className={`msg ${x.role} ${x.tag === "alerta" ? "alerta" : ""}`}>
-                    <Markdown text={x.content} />
+                    {x.pensamento && (
+                      <details className="pensar">
+                        <summary>{busy && fluxo && i === chats[mode].length - 1 ? "O MAXIMUS está pensando…" : "Como o MAXIMUS pensou"}</summary>
+                        <div>
+                          <Markdown text={x.pensamento} />
+                          <p className="note">Rascunho e anotações do modelo antes da resposta final. Podem conter erros que a revisão corrigiu.</p>
+                        </div>
+                      </details>
+                    )}
+                    {x.content && <Markdown text={x.content} />}
                   </article>
                 ))}
-                {busy && (
+                {busy && !fluxo && (
                   <article className="msg assistant typing" aria-label="MAXIMUS está pensando">
                     <i /> <i /> <i />
                   </article>
@@ -527,7 +621,7 @@ export default function Shell() {
 
           {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} speak={state.voice ? speech.speak : undefined} />}
 
-          {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} />}
+          {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} onGerar={gerarEstudio} />}
 
           {tab === "lab" && <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} atlas={atlas} onAtlas={setAtlasStable} hover={peca} />}
 
@@ -675,6 +769,7 @@ export default function Shell() {
           </div>
         </form>
       </aside>
+      {img && <ImagemIA img={img} onClose={fecharImagem} onRetry={() => void gerarImagem(img.prompt)} />}
       {voz && <JarvisVoz onClose={() => setVoz(false)} enviar={enviarVoz} cor={info.cor} reduced={Boolean(reduced)} />}
     </div>
   );
