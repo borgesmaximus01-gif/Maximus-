@@ -5,6 +5,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MODES, MODE_MAP } from "@/lib/modes";
 import { think } from "@/lib/brain";
 import * as calc from "@/lib/calc";
+import { AGENTS } from "@/lib/agents";
+import { addTask, removeTask, toggleTask } from "@/lib/agenda";
+import { buscarCurso } from "@/lib/aula";
+import { interpret, norm, type Action, type TabId } from "@/lib/commands";
 import {
   GOAL_AREAS,
   addCustom,
@@ -34,6 +38,8 @@ import {
 import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
+import Aula from "./Aula";
+import Hoje from "./Hoje";
 import Icon from "./icons";
 import Lab from "./Lab";
 import Library, { LIB_DEFAULT, type LibFilter } from "./Library";
@@ -48,7 +54,17 @@ const Stage = dynamic(() => import("./Stage"), {
 });
 
 type Msg = ChatMsg;
-type Tab = "chat" | "missoes" | "lab" | "pesquisa" | "biblioteca" | "perfil";
+type Tab = TabId;
+const TABS: [Tab, string][] = [
+  ["chat", "Conversa"],
+  ["hoje", "Hoje"],
+  ["aula", "Aula"],
+  ["lab", "Lab"],
+  ["pesquisa", "Pesquisa"],
+  ["biblioteca", "Biblioteca"],
+  ["perfil", "Perfil"],
+];
+const ACCENT = "#4fd8ff";
 
 const INTRO: Record<ModeId, string> = {
   jarvis: "Sistemas online. Sou o MAXIMUS. Cuido do seu corpo, da sua mente, do seu dinheiro e da sua rotina como um só sistema. Por onde começamos?",
@@ -64,6 +80,8 @@ const INTRO: Record<ModeId, string> = {
 };
 
 const intro = (m: ModeId): Msg[] => [{ role: "assistant", content: INTRO[m], intro: true }];
+const hhmm = (d = new Date()) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+const AREAS_AGENTE = [...new Set(Object.values(AGENTS).map((a) => a.area))];
 
 export default function Shell() {
   const [mode, setMode] = useState<ModeId>("jarvis");
@@ -78,9 +96,15 @@ export default function Shell() {
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState<"aguardando" | "llm" | "local">("aguardando");
   const [clock, setClock] = useState("");
+  const [toast, setToast] = useState<{ msg: string; undo?: State } | null>(null);
+  const [timer, setTimer] = useState<{ fim: number } | null>(null);
+  const [resta, setResta] = useState(0);
+  const [cursoCmd, setCursoCmd] = useState<string | undefined>();
+  const [autoSearch, setAutoSearch] = useState({ q: "", n: 0 });
+  const [autoLib, setAutoLib] = useState({ q: "", n: 0 });
   const logRef = useRef<HTMLDivElement>(null);
   const m = MODE_MAP[mode];
-  const scene: SceneId = tab === "lab" || tab === "pesquisa" || tab === "biblioteca" ? tab : mode;
+  const scene: SceneId = isTool(tab) ? tab : mode;
   const info = isTool(scene) ? { ...TOOLS[scene], id: scene } : { nome: m.nome, funcao: m.funcao, status: m.status, cor: m.cor, id: mode };
 
   /* carrega estado salvo (apenas no navegador) */
@@ -107,12 +131,34 @@ export default function Shell() {
     return () => clearInterval(id);
   }, []);
 
+  /* cronômetro de foco */
+  useEffect(() => {
+    if (!timer) return;
+    const id = setInterval(() => {
+      const r = Math.max(0, Math.round((timer.fim - Date.now()) / 1000));
+      setResta(r);
+      if (r === 0) {
+        setTimer(null);
+        setToast({ msg: "Foco encerrado. Levante, beba água e respire um minuto." });
+      }
+    }, 500);
+    return () => clearInterval(id);
+  }, [timer]);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 9000);
+    return () => clearTimeout(id);
+  }, [toast]);
+
   const day = hoje();
   const missions = useMemo(() => missionsOf(state, day), [state, day]);
   const done = state.history[day] ?? [];
   const streak = streakOf(state);
   const lvl = levelOf(state.xp);
-  const progress = missions.length ? done.length / missions.length : 0;
+  const tarefasHoje = state.tarefas.filter((t) => t.data === day);
+  const total = missions.length + tarefasHoje.length;
+  const feitos = done.length + tarefasHoje.filter((t) => t.feito).length;
+  const progress = total ? feitos / total : 0;
 
   const send = useCallback(
     async (text: string, forceMode?: ModeId) => {
@@ -126,11 +172,21 @@ export default function Shell() {
       setBusy(true);
       setTab("chat");
 
+      const now = new Date();
+      const agenda = state.tarefas
+        .filter((t) => !t.feito && t.data >= day)
+        .sort((a, b) => (a.data + (a.hora ?? "99:99")).localeCompare(b.data + (b.hora ?? "99:99")))
+        .slice(0, 8)
+        .map((t) => ({ texto: t.texto, data: t.data, ...(t.hora ? { hora: t.hora } : {}) }));
+      const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
       const payload = {
         mode,
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
         profile: state.profile,
         goals: state.goals.filter((g) => !g.feito).slice(0, 8).map((g) => ({ area: g.area, texto: g.texto })),
+        agente: state.agente,
+        agenda,
+        ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
       };
       let reply: Msg;
       try {
@@ -157,17 +213,113 @@ export default function Shell() {
       if (state.voice) speech.speak(reply.content);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, chats, modeNow, state.profile, state.goals, state.voice],
+    [busy, chats, modeNow, state.profile, state.goals, state.voice, state.tarefas, state.agente, day],
   );
 
-  const speech = useSpeech((t) => void send(t));
+  const submitRef = useRef<(t: string) => void>(() => {});
+  const speech = useSpeech((t) => submitRef.current(t));
 
-  /** Leva o usuário ao chat do modo certo e já envia a pergunta (usado por Laboratório, Biblioteca e Pesquisa). */
+  /** Leva o usuário ao chat do modo certo e já envia a pergunta (usado por Laboratório, Biblioteca, Pesquisa e Aula). */
   const ask = (target: ModeId, text: string) => {
     setMode(target);
     setTab("chat");
     void send(text, target);
   };
+
+  /* ---------------------------------------------------------------- linha de comando */
+  const preview = useMemo(() => (input.trim() ? interpret(input) : null), [input]);
+
+  /** Executa uma ação. Devolve a mensagem de confirmação, ou null se não deu para executar (aí vai para a conversa). */
+  const run = (a: Action): string | null => {
+    const achar = (q: string, incluirFeitas: boolean) => {
+      const nq = norm(q);
+      const ws = nq.split(/\s+/).filter((w) => w.length > 2);
+      return state.tarefas.find((t) => (incluirFeitas || !t.feito) && (norm(t.texto).includes(nq) || (ws.length > 0 && ws.every((w) => norm(t.texto).includes(w)))));
+    };
+    const snapshot = state;
+    const ok = (msg: string, undo = true) => {
+      setToast({ msg, undo: undo ? snapshot : undefined });
+      return msg;
+    };
+    switch (a.kind) {
+      case "addTask":
+        setState((s) => addTask(s, a));
+        return ok(`Tarefa adicionada: ${a.texto}${a.hora ? ` às ${a.hora}` : ""}.`);
+      case "addGoal":
+        setState((s) => addGoal(s, a.area, a.texto));
+        return ok(`Meta criada: ${a.texto}.`);
+      case "doneTask": {
+        const t = achar(a.q, false);
+        if (t) {
+          setState((s) => toggleTask(s, t.id));
+          return ok(`Concluída: ${t.texto}. +15 XP.`);
+        }
+        const mi = missions.find((x) => !done.includes(x.id) && norm(x.texto).includes(norm(a.q)));
+        if (mi) {
+          setState((s) => toggleMission(s, day, mi.id));
+          return ok(`Missão concluída: ${mi.texto}. +10 XP.`);
+        }
+        return null;
+      }
+      case "removeTask": {
+        const t = achar(a.q, true);
+        if (!t) return null;
+        setState((s) => removeTask(s, t.id));
+        return ok(`Removida: ${t.texto}.`);
+      }
+      case "openTab":
+        setTab(a.tab);
+        return ok("", false);
+      case "setMode":
+        setMode(a.mode);
+        setTab("chat");
+        return ok(`Modo ${MODE_MAP[a.mode].nome}.`, false);
+      case "timer":
+        setTimer({ fim: Date.now() + a.min * 60_000 });
+        setResta(a.min * 60);
+        return ok(`Foco de ${a.min} min iniciado.`, false);
+      case "stopTimer":
+        setTimer(null);
+        return ok("Foco cancelado.", false);
+      case "agenda":
+        setTab("hoje");
+        return ok("", false);
+      case "search":
+        setAutoSearch((x) => ({ q: a.q, n: x.n + 1 }));
+        setTab("pesquisa");
+        return ok("", false);
+      case "library":
+        setAutoLib((x) => ({ q: a.q, n: x.n + 1 }));
+        setTab("biblioteca");
+        return ok("", false);
+      case "aula": {
+        const c = buscarCurso(a.q);
+        if (!c) return null;
+        setCursoCmd(c.id);
+        setTab("aula");
+        return ok(`Aula: ${c.titulo}.`, false);
+      }
+      case "agente":
+        if (!(a.id in AGENTS)) return null;
+        setState((s) => ({ ...s, agente: a.id }));
+        return ok(`Especialista: ${AGENTS[a.id].name}.`);
+    }
+  };
+
+  const submit = (raw: string) => {
+    const text = raw.trim();
+    if (!text) return;
+    const it = interpret(text);
+    if (it) {
+      const msg = run(it.action);
+      if (msg !== null) {
+        setInput("");
+        return;
+      }
+    }
+    void send(text);
+  };
+  submitRef.current = submit;
 
   useEffect(() => {
     const el = logRef.current;
@@ -175,9 +327,10 @@ export default function Shell() {
   }, [chats, mode, tab, busy]);
 
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const mmss = `${String(Math.floor(resta / 60)).padStart(2, "0")}:${String(resta % 60).padStart(2, "0")}`;
 
   return (
-    <div className="app" style={{ ["--accent" as string]: info.cor }} data-mode={mode} data-scene={scene}>
+    <div className="app" style={{ ["--accent" as string]: ACCENT, ["--mode" as string]: info.cor }} data-mode={mode} data-scene={scene}>
       <div className="boot" aria-hidden="true">
         <span>MAXIMUS</span>
       </div>
@@ -201,6 +354,11 @@ export default function Shell() {
           </div>
         </div>
         <div className="sys" role="status">
+          {timer && (
+            <span className="focus" aria-label={`Foco: faltam ${mmss}`}>
+              foco <b>{mmss}</b>
+            </span>
+          )}
           <span className={`dot ${link}`} />
           <span>{link === "llm" ? "IA conectada" : link === "local" ? "Núcleo local" : "Pronto"}</span>
           <span className="clock">{clock}</span>
@@ -248,10 +406,10 @@ export default function Shell() {
           <div>
             <dt>Hoje</dt>
             <dd className="today">
-              <Ring value={progress} label={`${done.length} de ${missions.length} missões concluídas hoje`}>
-                {done.length}/{missions.length}
+              <Ring value={progress} label={`${feitos} de ${total} itens concluídos hoje`}>
+                {feitos}/{total}
               </Ring>
-              missões
+              itens
             </dd>
           </div>
         </dl>
@@ -259,79 +417,190 @@ export default function Shell() {
 
       <aside className="console">
         <div className="tabs" role="tablist" aria-label="Painel">
-          {(
-            [
-              ["chat", "Conversa"],
-              ["missoes", "Missões"],
-              ["lab", "Lab"],
-              ["pesquisa", "Pesquisa"],
-              ["biblioteca", "Biblioteca"],
-              ["perfil", "Perfil"],
-            ] as [Tab, string][]
-          ).map(([id, label]) => (
+          {TABS.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
               {label}
             </button>
           ))}
         </div>
 
-        {tab === "chat" && (
-          <div className="chat" role="tabpanel">
-            <div className="log" ref={logRef} aria-live="polite" aria-relevant="additions">
-              {chats[mode].map((x, i) => (
-                <article key={i} className={`msg ${x.role} ${x.tag === "alerta" ? "alerta" : ""}`}>
-                  <Markdown text={x.content} />
-                </article>
-              ))}
-              {busy && (
-                <article className="msg assistant typing" aria-label="MAXIMUS está pensando">
-                  <i /> <i /> <i />
-                </article>
-              )}
-              {chats[mode].length === 1 && !busy && (
-                <div className="starters">
-                  {m.atalhos.map((a) => (
-                    <button key={a} onClick={() => void send(a)}>
-                      {a}
-                    </button>
-                  ))}
-                </div>
-              )}
+        <div className="body">
+          {tab === "chat" && (
+            <div className="chat" role="tabpanel">
+              <div className="log" ref={logRef} aria-live="polite" aria-relevant="additions">
+                {chats[mode].map((x, i) => (
+                  <article key={i} className={`msg ${x.role} ${x.tag === "alerta" ? "alerta" : ""}`}>
+                    <Markdown text={x.content} />
+                  </article>
+                ))}
+                {busy && (
+                  <article className="msg assistant typing" aria-label="MAXIMUS está pensando">
+                    <i /> <i /> <i />
+                  </article>
+                )}
+                {chats[mode].length === 1 && !busy && (
+                  <div className="starters">
+                    {m.atalhos.map((a) => (
+                      <button key={a} onClick={() => void send(a)}>
+                        {a}
+                      </button>
+                    ))}
+                    <p className="note">Dica: escreva comandos direto na barra abaixo. Ex.: “agende dentista amanhã às 14h”, “foco 25 minutos”, “abra a biblioteca”.</p>
+                  </div>
+                )}
+              </div>
             </div>
+          )}
 
-            <form
-              className="composer"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void send(input);
+          {tab === "hoje" && (
+            <Hoje
+              state={state}
+              onChange={(fn) => setState(fn)}
+              hojeIso={day}
+              agoraMin={new Date().getHours() * 60 + new Date().getMinutes()}
+              extra={
+                <MissionsPanel
+                  missions={missions}
+                  done={done}
+                  onToggle={(id) => setState((s) => toggleMission(s, day, id))}
+                  onAdd={(t) => setState((s) => addCustom(s, day, t))}
+                  goals={state.goals}
+                  onGoalAdd={(a, t) => setState((s) => addGoal(s, a, t))}
+                  onGoalToggle={(id) => setState((s) => toggleGoal(s, id))}
+                  onGoalRemove={(id) => setState((s) => removeGoal(s, id))}
+                />
+              }
+            />
+          )}
+
+          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} speak={state.voice ? speech.speak : undefined} />}
+
+          {tab === "lab" && <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} />}
+
+          {tab === "pesquisa" && (
+            <Research
+              mode={mode}
+              chats={chats}
+              goals={state.goals}
+              onAsk={ask}
+              auto={autoSearch}
+              onOpenChat={(id) => {
+                setMode(id);
+                setTab("chat");
               }}
-            >
-              <textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    void send(input);
-                  }
+              onOpenBook={(id) => {
+                setOpenBook(id);
+                setLibFilter({ ...LIB_DEFAULT, q: "" });
+                setTab("biblioteca");
+              }}
+            />
+          )}
+
+          {tab === "biblioteca" && (
+            <Library filter={libFilter} onFilter={setLibFilter} favoritos={state.favoritos} onFav={(id) => setState((s) => toggleFavorito(s, id))} onAsk={ask} openId={openBook} auto={autoLib} />
+          )}
+
+          {tab === "perfil" && (
+            <ProfilePanel
+              profile={state.profile}
+              onChange={(p) => setState((s) => ({ ...s, profile: p }))}
+              note={note}
+              onExport={() => {
+                const url = URL.createObjectURL(new Blob([exportBackup(state, chats)], { type: "application/json" }));
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `maximus-backup-${hoje()}.json`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                setNote("Backup baixado. Guarde o arquivo em local seguro: ele contém suas conversas.");
+              }}
+              onImport={async (file) => {
+                if (file.size > 2_000_000) return setNote("Arquivo grande demais para ser um backup do MAXIMUS.");
+                const parsed = parseBackup(await file.text());
+                if (!parsed) return setNote("Arquivo inválido: não é um backup do MAXIMUS ou está corrompido. Nada foi alterado.");
+                setState(parsed.state);
+                setChats(Object.fromEntries(MODES.map((x) => [x.id, [...intro(x.id), ...(parsed.chats[x.id] ?? [])]])) as Record<ModeId, Msg[]>);
+                setNote("Backup restaurado.");
+              }}
+              onWipe={() => {
+                wipe();
+                setState(emptyState());
+                setChats(Object.fromEntries(MODES.map((x) => [x.id, intro(x.id)])) as Record<ModeId, Msg[]>);
+              }}
+            />
+          )}
+        </div>
+
+        {toast && toast.msg && (
+          <div className="toast" role="status">
+            <span>{toast.msg}</span>
+            {toast.undo && (
+              <button
+                onClick={() => {
+                  setState(toast.undo!);
+                  setToast(null);
                 }}
-                maxLength={LIMITS.messageChars}
-                rows={1}
-                placeholder={`Fale com o MAXIMUS sobre ${m.nome.toLowerCase()}`}
-                aria-label="Mensagem"
-              />
-              {speech.supported && (
-                <button type="button" className={`icon ${speech.listening ? "rec" : ""}`} onClick={speech.toggle} aria-pressed={speech.listening} aria-label={speech.listening ? "Parar de ouvir" : "Falar por voz"}>
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-                    <rect x="9" y="3" width="6" height="11" rx="3" />
-                    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
-                  </svg>
-                </button>
-              )}
-              <button type="submit" className="send" disabled={busy || !input.trim()}>
-                Enviar
+              >
+                Desfazer
               </button>
-            </form>
+            )}
+          </div>
+        )}
+
+        <form
+          className="cmd"
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit(input);
+          }}
+        >
+          <p className={`cmd-read ${preview ? "on" : ""}`} aria-live="polite">
+            {input.trim() ? (preview ? <>Entendi: <b>{preview.preview}</b></> : <>Vai para o MAXIMUS · {m.nome}</>) : <>Escreva o que quer fazer, em português.</>}
+          </p>
+          <div className="cmd-row">
+            <textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  submit(input);
+                }
+              }}
+              maxLength={LIMITS.messageChars}
+              rows={1}
+              placeholder="Ex.: agende treino sexta 18h"
+              aria-label="Comando ou mensagem"
+            />
+            {speech.supported && (
+              <button type="button" className={`icon ${speech.listening ? "rec" : ""}`} onClick={speech.toggle} aria-pressed={speech.listening} aria-label={speech.listening ? "Parar de ouvir" : "Falar por voz"}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="11" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                </svg>
+              </button>
+            )}
+            <button type="submit" className="send" disabled={busy || !input.trim()}>
+              {preview ? "Executar" : "Enviar"}
+            </button>
+          </div>
+          <div className="cmd-opts">
+            <label>
+              <span>Especialista</span>
+              <select value={state.agente} onChange={(e) => setState((s) => ({ ...s, agente: e.target.value }))} aria-label="Especialista">
+                {AREAS_AGENTE.map((area) => (
+                  <optgroup key={area} label={area}>
+                    {Object.entries(AGENTS)
+                      .filter(([, a]) => a.area === area)
+                      .map(([id, a]) => (
+                        <option key={id} value={id}>
+                          {a.name}
+                        </option>
+                      ))}
+                  </optgroup>
+                ))}
+              </select>
+            </label>
             <label className="voice">
               <input
                 type="checkbox"
@@ -341,79 +610,10 @@ export default function Shell() {
                   if (!e.target.checked) speech.stopSpeaking();
                 }}
               />
-              Ler as respostas em voz alta
+              Ler em voz alta
             </label>
           </div>
-        )}
-
-        {tab === "missoes" && (
-          <MissionsPanel
-            missions={missions}
-            done={done}
-            onToggle={(id) => setState((s) => toggleMission(s, day, id))}
-            onAdd={(t) => setState((s) => addCustom(s, day, t))}
-            goals={state.goals}
-            onGoalAdd={(a, t) => setState((s) => addGoal(s, a, t))}
-            onGoalToggle={(id) => setState((s) => toggleGoal(s, id))}
-            onGoalRemove={(id) => setState((s) => removeGoal(s, id))}
-          />
-        )}
-
-        {tab === "lab" && (
-          <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} />
-        )}
-
-        {tab === "pesquisa" && (
-          <Research
-            mode={mode}
-            chats={chats}
-            goals={state.goals}
-            onAsk={ask}
-            onOpenChat={(id) => {
-              setMode(id);
-              setTab("chat");
-            }}
-            onOpenBook={(id) => {
-              setOpenBook(id);
-              setLibFilter({ ...LIB_DEFAULT, q: "" });
-              setTab("biblioteca");
-            }}
-          />
-        )}
-
-        {tab === "biblioteca" && (
-          <Library filter={libFilter} onFilter={setLibFilter} favoritos={state.favoritos} onFav={(id) => setState((s) => toggleFavorito(s, id))} onAsk={ask} openId={openBook} />
-        )}
-
-        {tab === "perfil" && (
-          <ProfilePanel
-            profile={state.profile}
-            onChange={(p) => setState((s) => ({ ...s, profile: p }))}
-            note={note}
-            onExport={() => {
-              const url = URL.createObjectURL(new Blob([exportBackup(state, chats)], { type: "application/json" }));
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `maximus-backup-${hoje()}.json`;
-              a.click();
-              setTimeout(() => URL.revokeObjectURL(url), 1000);
-              setNote("Backup baixado. Guarde o arquivo em local seguro: ele contém suas conversas.");
-            }}
-            onImport={async (file) => {
-              if (file.size > 2_000_000) return setNote("Arquivo grande demais para ser um backup do MAXIMUS.");
-              const parsed = parseBackup(await file.text());
-              if (!parsed) return setNote("Arquivo inválido: não é um backup do MAXIMUS ou está corrompido. Nada foi alterado.");
-              setState(parsed.state);
-              setChats(Object.fromEntries(MODES.map((x) => [x.id, [...intro(x.id), ...(parsed.chats[x.id] ?? [])]])) as Record<ModeId, Msg[]>);
-              setNote("Backup restaurado.");
-            }}
-            onWipe={() => {
-              wipe();
-              setState(emptyState());
-              setChats(Object.fromEntries(MODES.map((x) => [x.id, intro(x.id)])) as Record<ModeId, Msg[]>);
-            }}
-          />
-        )}
+        </form>
       </aside>
     </div>
   );
@@ -443,7 +643,8 @@ function MissionsPanel({
   const [g, setG] = useState("");
   const [area, setArea] = useState<string>(GOAL_AREAS[0]);
   return (
-    <div className="panel" role="tabpanel">
+    <div className="sub">
+      <h3 className="sec">Missões do dia</h3>
       <p className="lead">Cada missão concluída vale 10 XP. Falhar um dia não zera nada: volte no seguinte.</p>
       <ul className="missions">
         {missions.map((x) => (

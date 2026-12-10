@@ -1,0 +1,162 @@
+#!/usr/bin/env node
+/**
+ * Testes de segurança no navegador (Playwright): payloads de XSS por todos os campos, localStorage adulterado,
+ * erros de CSP/console e rolagem horizontal no celular. Uso: npm start  +  node scripts/browser-security.mjs http://localhost:3000
+ * Requer o pacote "playwright" instalado (global ou local).
+ */
+import { createRequire } from "node:module";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+
+const base = process.argv[2] ?? "http://localhost:3000";
+const PAYLOADS = [
+  `<img src=x onerror="window.__xss=1">`,
+  `<script>window.__xss=1</script>`,
+  `"><svg onload="window.__xss=1">`,
+  `<iframe srcdoc="<script>parent.__xss=1</script>"></iframe>`,
+  `<details open ontoggle="window.__xss=1">x</details>`,
+  `[clique](javascript:window.__xss=1)`,
+  `<a href="javascript:window.__xss=1">x</a>`,
+  `![p](https://evil.test/pixel.png)`,
+  `{{constructor.constructor('window.__xss=1')()}}`,
+  `<style>@import url(//evil.test/x.css)</style><meta http-equiv="refresh" content="0;url=//evil.test">`,
+];
+
+let pass = 0;
+const falhas = [];
+const ok = (nome, cond, extra = "") => {
+  if (cond) {
+    pass++;
+    console.log(`  ok   ${nome}`);
+  } else {
+    falhas.push(nome);
+    console.log(`  FAIL ${nome} ${extra}`);
+  }
+};
+
+const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] });
+
+async function fresh(viewport = { width: 1280, height: 860 }) {
+  const ctx = await browser.newContext({ viewport });
+  const page = await ctx.newPage();
+  const problemas = [];
+  const externos = [];
+  page.on("console", (m) => {
+    if (m.type() === "error" && !/Failed to load resource/.test(m.text())) problemas.push(m.text());
+  });
+  page.on("pageerror", (e) => problemas.push("PAGEERROR " + e.message));
+  page.on("request", (r) => {
+    const u = new URL(r.url());
+    if (!["localhost", "127.0.0.1"].includes(u.hostname) && u.protocol.startsWith("http")) externos.push(r.url());
+  });
+  return { ctx, page, problemas, externos };
+}
+
+/** Procura sinais de XSS bem-sucedido no DOM. */
+const vereditoXss = (page) =>
+  page.evaluate(() => ({
+    exec: window.__xss === 1 || parent.__xss === 1,
+    js: [...document.querySelectorAll("a[href]")].filter((a) => /^\s*javascript:/i.test(a.getAttribute("href"))).length,
+    img: [...document.querySelectorAll("img")].filter((i) => /evil\.test/.test(i.src)).length,
+    inline: document.querySelectorAll("script:not([src]):not([nonce])").length,
+    iframes: document.querySelectorAll("iframe").length,
+    handlers: [...document.querySelectorAll("*")].filter((e) => [...e.attributes].some((a) => /^on/i.test(a.name))).length,
+  }));
+
+console.log("\nXSS por todos os campos de entrada");
+{
+  const { ctx, page, problemas, externos } = await fresh();
+  await page.goto(base);
+  await page.waitForTimeout(2500);
+  const cmd = page.getByLabel("Comando ou mensagem");
+  for (const [i, p] of PAYLOADS.entries()) {
+    await cmd.fill(p); // conversa
+    await cmd.press("Enter");
+    await page.waitForTimeout(450);
+    await cmd.fill(`adicione tarefa ${p} amanhã`); // agenda
+    await cmd.press("Enter");
+    await cmd.fill(`adicione meta ${p}`); // metas
+    await cmd.press("Enter");
+  }
+  await page.waitForTimeout(1500);
+  for (const tab of ["Conversa", "Hoje", "Aula", "Lab", "Pesquisa", "Biblioteca", "Perfil"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await page.waitForTimeout(250);
+  }
+  await page.getByRole("tab", { name: "Perfil" }).click();
+  await page.getByLabel("Como devo te chamar?").fill(PAYLOADS[0]);
+  await page.getByRole("tab", { name: "Pesquisa" }).click();
+  await page.getByLabel("Buscar em biblioteca, conversas e metas").fill(PAYLOADS[1]);
+  await page.getByRole("tab", { name: "Biblioteca" }).click();
+  await page.getByRole("button", { name: "Clássicos e Internet Archive" }).click();
+  await page.getByLabel("Buscar no Internet Archive").fill(PAYLOADS[2]);
+  await page.getByRole("button", { name: "Procurar", exact: true }).click();
+  await page.waitForTimeout(3000);
+  // controle positivo: o texto hostil chegou ao app e aparece como TEXTO, não como marcação
+  await page.getByRole("tab", { name: "Hoje" }).click();
+  const dia = page.locator(".week button").nth(1);
+  await dia.click();
+  const textoNoDom = await page.locator(".tasks, .goals").allInnerTexts();
+  ok("controle: payloads entraram no app e aparecem como texto literal", textoNoDom.join(" ").includes("window.__xss=1"), textoNoDom.join(" ").slice(0, 120));
+  const v = await vereditoXss(page);
+  ok(`${PAYLOADS.length} payloads em conversa, tarefa, meta, nome, pesquisa e busca: nada executou`, !v.exec);
+  ok("nenhum link javascript: no DOM", v.js === 0);
+  ok("nenhuma imagem externa carregada pelo markdown", v.img === 0 && externos.filter((u) => /evil\.test/.test(u)).length === 0, externos.join(","));
+  ok("nenhum script inline sem nonce, iframe ou atributo on*", v.inline === 0 && v.iframes === 0 && v.handlers === 0, JSON.stringify(v));
+  ok("nenhuma requisição para outro domínio", externos.length === 0, externos.join(","));
+  ok("sem erros de console/CSP", problemas.length === 0, problemas.join(" | "));
+  await ctx.close();
+}
+
+console.log("\nlocalStorage adulterado");
+{
+  const casos = {
+    "JSON quebrado": ["{nao-e-json", "{{{"],
+    "tipos errados": [JSON.stringify({ profile: "x", xp: "muito", tarefas: "nao" }), JSON.stringify({ chats: 5 })],
+    "payloads nos dados": [
+      JSON.stringify({ profile: { nome: PAYLOADS[0] }, history: {}, custom: {}, goals: [], tarefas: [{ id: "a", texto: PAYLOADS[1], data: "2026-12-10", prio: 2, feito: false }], aulas: {}, agente: "max", favoritos: [], roda: {}, xp: 0, voice: false }),
+      JSON.stringify({ moderno: { jarvis: [{ role: "assistant", content: PAYLOADS[2] }] } }),
+    ],
+    "protótipo": [`{"__proto__":{"admin":true},"profile":{},"xp":1}`, `{"constructor":{"prototype":{"x":1}}}`],
+    "campo enorme": [JSON.stringify({ profile: { nome: "a".repeat(5_000_000) } })],
+    "agente inválido": [JSON.stringify({ profile: {}, history: {}, custom: {}, goals: [], tarefas: [], aulas: {}, agente: "<img src=x>", favoritos: [], roda: {}, xp: 0, voice: false })],
+  };
+  for (const [nome, [estado, chats]] of Object.entries(casos)) {
+    const { ctx, page, problemas } = await fresh();
+    await page.addInitScript(([e, c]) => {
+      localStorage.setItem("maximus.v1", e);
+      if (c) localStorage.setItem("maximus.chats.v1", c);
+    }, [estado, chats ?? null]);
+    await page.goto(base);
+    await page.waitForTimeout(2200);
+    const v = await vereditoXss(page);
+    const vivo = await page.getByLabel("Comando ou mensagem").isVisible();
+    const polu = await page.evaluate(() => ({}).admin === undefined && ({}).x === undefined);
+    await page.getByRole("tab", { name: "Hoje" }).click();
+    await page.getByRole("tab", { name: "Conversa" }).click();
+    ok(`${nome}: o app abre, nada executa e o protótipo segue limpo`, vivo && !v.exec && v.js === 0 && v.handlers === 0 && polu, JSON.stringify(v));
+    ok(`${nome}: sem erros de console`, problemas.length === 0, problemas.join(" | "));
+    await ctx.close();
+  }
+}
+
+console.log("\nCelular (390x844)");
+{
+  const { ctx, page } = await fresh({ width: 390, height: 844 });
+  await page.goto(base);
+  await page.waitForTimeout(2500);
+  for (const tab of ["Conversa", "Hoje", "Aula", "Lab", "Pesquisa", "Biblioteca", "Perfil"]) {
+    await page.getByRole("tab", { name: tab }).click();
+    await page.waitForTimeout(250);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
+    ok(`sem rolagem horizontal em ${tab}`, !over);
+  }
+  await ctx.close();
+}
+
+await browser.close();
+console.log(`\n${pass} verificações no navegador, ${falhas.length} falhas.`);
+if (falhas.length) {
+  console.log("Falhas:\n - " + falhas.join("\n - "));
+  process.exit(1);
+}

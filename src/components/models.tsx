@@ -15,6 +15,17 @@ const Glow = ({ color, opacity = 1, wire = false }: { color: string; opacity?: n
   <meshBasicMaterial color={color} wireframe={wire} transparent={opacity < 1} opacity={opacity} toneMapped={false} />
 );
 
+/** Caixa só com as arestas (sem as diagonais que o wireframe de triângulos mostra). */
+function Frame({ size, color, opacity = 0.9 }: { size: [number, number, number]; color: string; opacity?: number }) {
+  const [w, h, d] = size;
+  const geo = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, d)), [w, h, d]);
+  return (
+    <lineSegments geometry={geo}>
+      <lineBasicMaterial color={color} transparent opacity={opacity} toneMapped={false} />
+    </lineSegments>
+  );
+}
+
 /* --------------------------------------------------------------- Central */
 function Reactor({ color, progress }: P) {
   const a = useRef<THREE.Group>(null!);
@@ -803,10 +814,7 @@ function Library({ color }: P) {
                     <boxGeometry args={[0.2, h, 0.44]} />
                     <Glow color={hue} opacity={0.1} />
                   </mesh>
-                  <mesh>
-                    <boxGeometry args={[0.2, h, 0.44]} />
-                    <Glow color={hue} opacity={0.7} wire />
-                  </mesh>
+                  <Frame size={[0.2, h, 0.44]} color={hue} opacity={0.75} />
                 </group>
               );
             })}
@@ -833,6 +841,131 @@ function Library({ color }: P) {
   );
 }
 
+/* ----------------------------------------------------------------- Hoje */
+function Today({ color, progress }: P) {
+  const hand = useRef<THREE.Group>(null!);
+  const towers = useRef<THREE.Group>(null!);
+  const h = useMemo(() => [0.9, 1.5, 1.1, 1.9, 1.3, 0.7, 1.05], []);
+  useFrame((st, dt) => {
+    hand.current.rotation.z -= dt * 0.35;
+    towers.current.rotation.y += dt * 0.08;
+    towers.current.children.forEach((c, i) => {
+      c.scale.y = 1 + Math.sin(st.clock.elapsedTime * 1.2 + i) * 0.05;
+    });
+  });
+  return (
+    <group rotation={[-0.35, 0, 0]}>
+      <mesh rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[2.2, 0.018, 8, 120]} />
+        <Glow color={color} />
+      </mesh>
+      {Array.from({ length: 24 }, (_, i) => {
+        const a = (i / 24) * Math.PI * 2;
+        const big = i % 6 === 0;
+        return (
+          <mesh key={i} position={[Math.cos(a) * 2.2, 0, Math.sin(a) * 2.2]} rotation={[0, -a, 0]}>
+            <boxGeometry args={[big ? 0.34 : 0.16, 0.02, 0.02]} />
+            <Glow color={big ? GOLD : color} opacity={big ? 1 : 0.7} />
+          </mesh>
+        );
+      })}
+      <group ref={hand} rotation={[Math.PI / 2, 0, 0]}>
+        <mesh position={[0, 1.0, 0]}>
+          <boxGeometry args={[0.04, 2.0, 0.02]} />
+          <Glow color={GOLD} />
+        </mesh>
+      </group>
+      <group ref={towers}>
+        {h.map((v, i) => {
+          const a = (i / 7) * Math.PI * 2;
+          const feito = i / 7 < progress + 0.01;
+          return (
+            <group key={i} position={[Math.cos(a) * 1.35, 0, Math.sin(a) * 1.35]}>
+              <mesh position={[0, v / 2, 0]}>
+                <boxGeometry args={[0.28, v, 0.28]} />
+                <Glow color={feito ? GOLD : color} opacity={0.14} />
+              </mesh>
+              <group position={[0, v / 2, 0]}>
+                <Frame size={[0.28, v, 0.28]} color={feito ? GOLD : color} />
+              </group>
+            </group>
+          );
+        })}
+      </group>
+      <mesh>
+        <sphereGeometry args={[0.14, 16, 16]} />
+        <meshBasicMaterial color="#fff" toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
+/* ------------------------------------------------------------ Sala de aula */
+function Classroom({ color }: P) {
+  const chalk = useRef<THREE.Group>(null!);
+  useFrame((st) => {
+    const t = st.clock.elapsedTime;
+    chalk.current.children.forEach((c, i) => {
+      c.position.y = 0.2 + Math.sin(t * 0.9 + i * 1.7) * 0.08;
+      c.rotation.z = Math.sin(t * 0.6 + i) * 0.12;
+    });
+  });
+  return (
+    <group position={[0, -0.2, 0]} rotation={[-0.12, 0, 0]}>
+      <mesh position={[0, 1.15, -1.5]}>
+        <planeGeometry args={[4.2, 2.2]} />
+        <meshBasicMaterial color={color} transparent opacity={0.07} toneMapped={false} side={THREE.DoubleSide} depthWrite={false} />
+      </mesh>
+      <group position={[0, 1.15, -1.5]}>
+        <Frame size={[4.2, 2.2, 0.03]} color={color} />
+      </group>
+      {[0.55, 0.15, -0.25].map((y, i) => (
+        <mesh key={i} position={[-0.9 + i * 0.15, 1.15 + y, -1.47]}>
+          <boxGeometry args={[1.8 - i * 0.35, 0.025, 0.01]} />
+          <Glow color={i === 1 ? GOLD : "#ffffff"} opacity={0.85} />
+        </mesh>
+      ))}
+      <mesh position={[1.25, 1.2, -1.47]}>
+        <ringGeometry args={[0.38, 0.4, 48]} />
+        <Glow color={GOLD} />
+      </mesh>
+      <group position={[0, 0, -0.6]}>
+        <mesh position={[0, 0.35, 0]}>
+          <boxGeometry args={[0.9, 0.7, 0.45]} />
+          <Glow color={GOLD} opacity={0.18} />
+        </mesh>
+        <group position={[0, 0.35, 0]}>
+          <Frame size={[0.9, 0.7, 0.45]} color={GOLD} />
+        </group>
+      </group>
+      {[-1, 0, 1].map((r) =>
+        [0, 1].map((c) => (
+          <group key={`${r}-${c}`} position={[r * 1.35, 0, 0.7 + c * 1.1]}>
+            <mesh position={[0, 0.28, 0]}>
+              <boxGeometry args={[0.8, 0.04, 0.5]} />
+              <Glow color={color} opacity={0.85} />
+            </mesh>
+            {[[-0.34, -0.2], [0.34, -0.2], [-0.34, 0.2], [0.34, 0.2]].map(([x, z], k) => (
+              <mesh key={k} position={[x, 0.14, z]}>
+                <boxGeometry args={[0.03, 0.28, 0.03]} />
+                <Glow color={color} opacity={0.6} />
+              </mesh>
+            ))}
+          </group>
+        )),
+      )}
+      <group ref={chalk}>
+        {["?", "∑", "π"].map((_, i) => (
+          <mesh key={i} position={[-1.4 + i * 1.4, 0.2, -0.9]}>
+            <octahedronGeometry args={[0.13, 0]} />
+            <Glow color={i === 1 ? GOLD : color} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
 export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   jarvis: Reactor,
   treino: Body,
@@ -844,6 +977,8 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   estudos: Study,
   planejador: Planner,
   habitos: Habits,
+  hoje: Today,
+  aula: Classroom,
   lab: Lab,
   pesquisa: Research,
   biblioteca: Library,

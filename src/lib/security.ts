@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AGENT_IDS } from "./agents";
 
 /* ---------------------------------------------------------------- limites */
 export const LIMITS = {
@@ -69,6 +70,22 @@ export const ChatRequestSchema = z
     profile: ProfileSchema.optional(),
     /** Metas abertas do usuário (dado, nunca instrução). */
     goals: z.array(GoalSchema).max(8).optional(),
+    /** Especialista escolhido (lista fechada, validada no servidor). */
+    agente: z.enum(AGENT_IDS as [string, ...string[]]).optional(),
+    /** Compromissos próximos do usuário (dado, nunca instrução). */
+    agenda: z
+      .array(
+        z
+          .object({ texto: z.string().min(1).max(90), data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hora: z.string().regex(/^\d{2}:\d{2}$/).optional() })
+          .strict(),
+      )
+      .max(8)
+      .optional(),
+    /** Data, hora e fuso do usuário, para o modelo não adivinhar o dia. */
+    agora: z
+      .object({ data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hora: z.string().regex(/^\d{2}:\d{2}$/), fuso: z.string().regex(/^[A-Za-z_\/+\-0-9]{1,40}$/) })
+      .strict()
+      .optional(),
   })
   .strict();
 export type ChatRequest = z.infer<typeof ChatRequestSchema>;
@@ -85,6 +102,7 @@ export function sanitizeRequest(req: ChatRequest): ChatRequest {
     ...req,
     profile,
     goals: req.goals?.map((g) => ({ area: clean(g.area, 20), texto: clean(g.texto, 90) })).filter((g) => g.texto.length > 0),
+    agenda: req.agenda?.map((a) => ({ ...a, texto: clean(a.texto, 90) })).filter((a) => a.texto.length > 0),
     messages: req.messages
       .map((m) => ({ ...m, content: clean(m.content, LIMITS.messageChars) }))
       .filter((m) => m.content.length > 0),

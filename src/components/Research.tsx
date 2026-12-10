@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MODES } from "@/lib/modes";
 import { researchPrompt, searchAll, type Hit } from "@/lib/research";
 import type { ChatMsg, StoredGoal } from "@/lib/store";
@@ -14,13 +14,18 @@ type Props = {
   onAsk: (mode: ModeId, text: string) => void;
   onOpenChat: (mode: ModeId) => void;
   onOpenBook: (id: string) => void;
+  /** busca pedida pela linha de comando */
+  auto?: { q: string; n: number };
 };
 
 const NOMES = Object.fromEntries(MODES.map((m) => [m.id, m.nome])) as Record<ModeId, string>;
 const IDEIAS = ["Creatina funciona para ganho de força?", "Jejum intermitente emagrece mais?", "Quanto tempo leva para formar um hábito?", "Vale estudar em blocos curtos?"];
 
-export default function Research({ mode, chats, goals, onAsk, onOpenChat, onOpenBook }: Props) {
-  const [q, setQ] = useState("");
+export default function Research({ mode, chats, goals, onAsk, onOpenChat, onOpenBook, auto }: Props) {
+  const [q, setQ] = useState(auto?.q ?? "");
+  useEffect(() => {
+    if (auto?.n) setQ(auto.q);
+  }, [auto?.n, auto?.q]);
   const [tema, setTema] = useState("");
   const hits = useMemo(() => (q.trim().length >= 2 ? searchAll(q, { chats, goals, nomes: NOMES }) : []), [q, chats, goals]);
 

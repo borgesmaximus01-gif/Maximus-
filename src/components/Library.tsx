@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import Classicos from "./Classicos";
 import { LIBRARY, TIPOS, searchLibrary, type Item, type Tipo } from "@/lib/library";
 import { MODES, MODE_MAP } from "@/lib/modes";
 import type { ModeId } from "@/lib/security";
@@ -16,9 +17,28 @@ type Props = {
   onAsk: (mode: ModeId, text: string) => void;
   /** item para abrir já expandido (vindo da Pesquisa) */
   openId?: string;
+  /** busca pedida pela linha de comando: abre os clássicos e procura no Internet Archive */
+  auto?: { q: string; n: number };
 };
 
-export default function Library({ filter, onFilter, favoritos, onFav, onAsk, openId }: Props) {
+export default function Library(props: Props) {
+  const [vista, setVista] = useState<"fundamentos" | "classicos">(props.auto?.q ? "classicos" : "fundamentos");
+  return (
+    <div className="library-wrap">
+      <div className="seg-btns" role="group" aria-label="Acervo">
+        <button className={vista === "fundamentos" ? "on" : ""} aria-pressed={vista === "fundamentos"} onClick={() => setVista("fundamentos")}>
+          Fundamentos
+        </button>
+        <button className={vista === "classicos" ? "on" : ""} aria-pressed={vista === "classicos"} onClick={() => setVista("classicos")}>
+          Clássicos e Internet Archive
+        </button>
+      </div>
+      {vista === "fundamentos" ? <Fundamentos {...props} /> : <div className="panel library" role="tabpanel"><Classicos onAsk={props.onAsk} auto={props.auto} /></div>}
+    </div>
+  );
+}
+
+function Fundamentos({ filter, onFilter, favoritos, onFav, onAsk, openId }: Props) {
   const items = useMemo(() => searchLibrary({ ...filter, favoritos }), [filter, favoritos]);
   const set = (patch: Partial<LibFilter>) => onFilter({ ...filter, ...patch });
   return (
