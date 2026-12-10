@@ -20,7 +20,7 @@ describe("extrairCena (resposta do modelo não é confiável)", () => {
     const c = extrairCena('{"objetos":[{"forma":"cubo","cor":"#fff","pos":[999,-999,1e9],"esc":50},{"forma":"toro","esc":-3}]}');
     expect(c[0].pos).toEqual([6, -6, 6]);
     expect(c[0].esc).toBe(4);
-    expect(c[0].cor).toBe("#4fd8ff"); // "#fff" não é #rrggbb: cai no padrão
+    expect(c[0].cor).toBe("#f2b544"); // "#fff" não é #rrggbb: cai no padrão
     expect(c[1].esc).toBe(0.2);
     expect(CenaSchema.safeParse(c).success).toBe(true);
   });

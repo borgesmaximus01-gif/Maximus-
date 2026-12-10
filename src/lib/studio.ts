@@ -40,7 +40,7 @@ export function criar(objs: Obj[], n: NovoObj): Obj[] {
   const esc = clamp(n.esc ?? 1, LIM.escMin, LIM.escMax);
   // apoia no chão: o centro fica na metade da altura (plano fica rente ao chão)
   const alt = n.pos ? pos[1] : n.forma === "plano" ? 0 : esc * 0.5;
-  return [...objs, { id: uid(), forma: n.forma, cor: n.cor ?? "#4fd8ff", pos: [arred(pos[0]), arred(alt), arred(pos[2])], esc: arred(esc) }];
+  return [...objs, { id: uid(), forma: n.forma, cor: n.cor ?? CORES.dourado, pos: [arred(pos[0]), arred(alt), arred(pos[2])], esc: arred(esc) }];
 }
 
 export type Alvo = { forma?: Forma; cor?: string } | "todos";

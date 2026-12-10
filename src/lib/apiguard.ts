@@ -51,3 +51,18 @@ export function criarPorteiro(porIp: number, global: number, maxBytes: number) {
 }
 
 export const soPost = (allow = "POST") => () => falha(405, "Método não permitido.", { Allow: allow });
+
+/** Portaria para rotas GET (consulta de estado, download): origem e limite de taxa, sem corpo. */
+export function criarPorteiroGet(porIp: number, global: number) {
+  const ip = new SlidingWindowLimiter(porIp, 60_000);
+  const todos = new SlidingWindowLimiter(global, 60_000, 4);
+  return function entrada(req: Request): Response | null {
+    if (!isSameOrigin(req.headers.get("origin"), req.headers.get("host"), req.headers.get("sec-fetch-site"))) return falha(403, "Origem não permitida.");
+    const g = todos.check("all");
+    const i = ip.check(clientIp(req.headers, TRUST_PROXY()));
+    if (!g.ok || !i.ok) return falha(429, "Muitas requisições. Aguarde um instante.", { "Retry-After": String(Math.max(g.retryAfterSec, i.retryAfterSec)) });
+    return null;
+  };
+}
+
+export const soGet = () => () => falha(405, "Método não permitido.", { Allow: "GET" });

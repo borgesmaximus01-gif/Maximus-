@@ -41,6 +41,7 @@ import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
 import { ATLAS_MAP } from "@/lib/atlas";
 import { CenaSchema, MAX_OBJS, casa, criar, mudar, remover } from "@/lib/studio";
 import Estudio from "./Estudio";
+import Midia from "./Midia";
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import Aula from "./Aula";
 import Hoje from "./Hoje";
@@ -69,12 +70,13 @@ const TABS: [Tab, string][] = [
   ["hoje", "Hoje"],
   ["aula", "Aula"],
   ["estudio", "Estúdio"],
+  ["midia", "Mídia"],
   ["lab", "Lab"],
   ["pesquisa", "Pesquisa"],
   ["biblioteca", "Biblioteca"],
   ["perfil", "Perfil"],
 ];
-const ACCENT = "#4fd8ff";
+const ACCENT = "#e6bb5a";
 
 const INTRO: Record<ModeId, string> = {
   jarvis: "Sistemas online. Sou o MAXIMUS. Cuido do seu corpo, da sua mente, do seu dinheiro e da sua rotina como um só sistema. Por onde começamos?",
@@ -114,6 +116,7 @@ export default function Shell() {
   const [atlas, setAtlas] = useState<string | null>(null);
   const [peca, setPeca] = useState<string | null>(null);
   const [img, setImg] = useState<EstadoImagem | null>(null);
+  const [pedidoVideo, setPedidoVideo] = useState<{ texto: string; n: number } | undefined>();
   const [autoSearch, setAutoSearch] = useState({ q: "", n: 0 });
   const [autoLib, setAutoLib] = useState({ q: "", n: 0 });
   const [voz, setVoz] = useState(false);
@@ -370,6 +373,10 @@ export default function Shell() {
         setTab("estudio");
         void gerarEstudio(a.desc, false).then((m) => setToast({ msg: m }));
         return ok("Pedindo o modelo à IA…", false);
+      case "video":
+        setPedidoVideo((x) => ({ texto: a.prompt, n: (x?.n ?? 0) + 1 }));
+        setTab("midia");
+        return ok("Pedindo o vídeo à IA…", false);
       case "imagem":
         void gerarImagem(a.prompt);
         return ok("Gerando a imagem…", false);
@@ -644,6 +651,8 @@ export default function Shell() {
             />
           )}
 
+          {tab === "midia" && <Midia pedidoVideo={pedidoVideo} />}
+
           {tab === "biblioteca" && (
             <Library filter={libFilter} onFilter={setLibFilter} favoritos={state.favoritos} onFav={(id) => setState((s) => toggleFavorito(s, id))} onAsk={ask} openId={openBook} auto={autoLib} />
           )}
@@ -734,8 +743,10 @@ export default function Shell() {
                 </svg>
               </button>
             )}
-            <button type="submit" className="send" disabled={busy || !input.trim()}>
-              {preview ? "Executar" : "Enviar"}
+            <button type="submit" className={`send seta ${preview ? "cmdmode" : ""}`} disabled={busy || !input.trim()} aria-label={preview ? "Executar" : "Enviar"} title={preview ? "Executar comando" : "Enviar mensagem"}>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
+              </svg>
             </button>
           </div>
           <div className="cmd-opts">

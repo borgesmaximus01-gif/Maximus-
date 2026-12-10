@@ -142,7 +142,7 @@ function Platao({ onHover }: { onHover: Hover }) {
         <mesh key={label} geometry={geos[i]} position={[(i - 2) * 2.6, 0, 0]} {...peca(onHover, label)}>
           <meshStandardMaterial color="#15293a" metalness={0.3} roughness={0.5} transparent opacity={0.85} />
           <lineSegments geometry={new THREE.EdgesGeometry(geos[i])}>
-            <lineBasicMaterial color="#9be8ff" />
+            <lineBasicMaterial color="#f3dfa6" />
           </lineSegments>
         </mesh>
       ))}
@@ -158,7 +158,7 @@ function Superficie({ onHover }: { onHover: Hover }) {
     const p = g.attributes.position;
     const cores: number[] = [];
     const lo = new THREE.Color("#0c2b40");
-    const hi = new THREE.Color("#f2b544");
+    const hi = new THREE.Color("#e6bb5a");
     for (let i = 0; i < p.count; i++) {
       const z = Math.sin(p.getX(i)) * Math.cos(p.getY(i));
       p.setZ(i, z * 1.5);
@@ -175,7 +175,7 @@ function Superficie({ onHover }: { onHover: Hover }) {
         <meshStandardMaterial vertexColors side={THREE.DoubleSide} roughness={0.6} />
       </mesh>
       <lineSegments geometry={useMemo(() => new THREE.WireframeGeometry(geo), [geo])}>
-        <lineBasicMaterial color="#4fd8ff" transparent opacity={0.14} />
+        <lineBasicMaterial color="#e6bb5a" transparent opacity={0.14} />
       </lineSegments>
     </group>
   );

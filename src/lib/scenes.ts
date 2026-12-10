@@ -1,7 +1,7 @@
 import type { ModeId } from "./security";
 
 /** Cenas extras (ferramentas) além dos 10 modos. Cada uma tem seu próprio modelo 3D e cor. */
-export const TOOL_IDS = ["hoje", "aula", "estudio", "lab", "pesquisa", "biblioteca"] as const;
+export const TOOL_IDS = ["hoje", "aula", "estudio", "midia", "lab", "pesquisa", "biblioteca"] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type SceneId = ModeId | ToolId;
 
@@ -10,37 +10,43 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     nome: "Hoje",
     funcao: "Agenda, tarefas, missões e metas num só lugar. Escreva em português e o MAXIMUS organiza.",
     status: "Cronograma sincronizado",
-    cor: "#f2b544",
+    cor: "#e6bb5a",
   },
   aula: {
     nome: "Sala de aula",
     funcao: "Aulas ao vivo, passo a passo: o professor explica, o quadro mostra e você responde.",
     status: "Aula pronta para começar",
-    cor: "#6ea8ff",
+    cor: "#4a74ff",
   },
   estudio: {
     nome: "Estúdio 3D",
     funcao: "Monte uma cena escrevendo: crie, pinte, mova e apague formas. Depois baixe em OBJ ou GLB.",
     status: "Mesa de modelagem pronta",
-    cor: "#ff8a5c",
+    cor: "#c9954a",
+  },
+  midia: {
+    nome: "Mídia",
+    funcao: "Edite vídeo e áudio no navegador e gere vídeos por IA. Corte, cor, velocidade, título e exportação.",
+    status: "Ilha de edição pronta",
+    cor: "#5b7dff",
   },
   lab: {
     nome: "Laboratório",
     funcao: "Instrumentos para medir, simular e decidir: energia, força, sono, dinheiro, revisão e respiração.",
     status: "Instrumentos calibrados",
-    cor: "#b48cff",
+    cor: "#b7bfd6",
   },
   pesquisa: {
     nome: "Pesquisa",
     funcao: "Busque no que você já tem e peça dossiês estruturados, com nível de evidência e limites.",
     status: "Rede de fontes mapeada",
-    cor: "#4fe3c1",
+    cor: "#e9e4d6",
   },
   biblioteca: {
     nome: "Biblioteca",
     funcao: "Livros, diretrizes e estudos que sustentam os conselhos, com resumo e como aplicar.",
     status: "Acervo indexado",
-    cor: "#ffd166",
+    cor: "#f0cf72",
   },
 };
 

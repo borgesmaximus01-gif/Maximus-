@@ -3,17 +3,23 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { SceneId } from "@/lib/scenes";
 
 type P = { color: string; streak: number; progress: number };
 
-const GOLD = "#f2b544";
+const GOLD = "#e6bb5a";
 const CORAL = "#ff6b4a";
 
-/** Material "holográfico": cor sólida, não afetado por tone mapping para o bloom pegar. */
-const Glow = ({ color, opacity = 1, wire = false }: { color: string; opacity?: number; wire?: boolean }) => (
-  <meshBasicMaterial color={color} wireframe={wire} transparent={opacity < 1} opacity={opacity} toneMapped={false} />
-);
+/** Peças sólidas: metal polido com verniz e um brilho próprio na cor do modo (reflete o ambiente do palco). Linhas e translúcidos ficam como holograma. */
+const Glow = ({ color, opacity = 1, wire = false }: { color: string; opacity?: number; wire?: boolean }) =>
+  wire ? (
+    <meshBasicMaterial color={color} wireframe transparent={opacity < 1} opacity={opacity} toneMapped={false} />
+  ) : opacity < 1 ? (
+    <meshPhysicalMaterial color={color} transparent opacity={opacity} metalness={0.25} roughness={0.12} clearcoat={1} clearcoatRoughness={0.08} emissive={color} emissiveIntensity={0.1} envMapIntensity={2} depthWrite={opacity > 0.6} />
+  ) : (
+    <meshPhysicalMaterial color={color} metalness={0.9} roughness={0.28} clearcoat={1} clearcoatRoughness={0.14} emissive={color} emissiveIntensity={0.14} envMapIntensity={2.2} />
+  );
 
 /** Caixa só com as arestas (sem as diagonais que o wireframe de triângulos mostra). */
 function Frame({ size, color, opacity = 0.9 }: { size: [number, number, number]; color: string; opacity?: number }) {
@@ -53,7 +59,7 @@ function Reactor({ color, progress }: P) {
       </mesh>
       <group ref={a}>
         <mesh>
-          <torusGeometry args={[1.05, 0.035, 12, 128]} />
+          <torusGeometry args={[1.05, 0.035, 14, 128]} />
           <Glow color={color} />
         </mesh>
         {coils.map((r, i) => (
@@ -65,17 +71,17 @@ function Reactor({ color, progress }: P) {
       </group>
       <group ref={b}>
         <mesh>
-          <torusGeometry args={[1.8, 0.015, 8, 12 * 8]} />
+          <torusGeometry args={[1.8, 0.015, 14, 12 * 8]} />
           <Glow color={GOLD} opacity={0.9} />
         </mesh>
         <mesh>
-          <torusGeometry args={[1.8, 0.05, 8, 24]} />
+          <torusGeometry args={[1.8, 0.05, 14, 24]} />
           <Glow color={color} opacity={0.25} wire />
         </mesh>
       </group>
       <group ref={c}>
         <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[2.25, 0.01, 8, 160, Math.PI * 1.4]} />
+          <torusGeometry args={[2.25, 0.01, 14, 160, Math.PI * 1.4]} />
           <Glow color={color} opacity={0.6} />
         </mesh>
       </group>
@@ -120,35 +126,39 @@ function Body({ color }: P) {
   return (
     <group position={[0, 0.1, 0]} scale={0.9}>
       <mesh position={[0, 1.55, 0]}>
-        <sphereGeometry args={[0.24, 24, 24]} />
-        <Glow color={color} wire />
+        <sphereGeometry args={[0.24, 48, 48]} />
+        <Glow color={color} />
+      </mesh>
+      <mesh position={[0, 1.55, 0]}>
+        <sphereGeometry args={[0.245, 20, 20]} />
+        <Glow color={color} opacity={0.22} wire />
       </mesh>
       <mesh position={[0, 1.25, 0]}>
-        <cylinderGeometry args={[0.08, 0.1, 0.16, 12]} />
-        <Glow color={color} opacity={0.5} wire />
+        <cylinderGeometry args={[0.08, 0.1, 0.16, 32]} />
+        <Glow color={color} />
       </mesh>
       {BODY.map((b, i) => (
         <group key={i} position={b.p} rotation={b.r} scale={b.sc ?? [1, 1, 1]}>
           <mesh>
-            <capsuleGeometry args={[b.s[0], b.s[1], 6, 16]} />
-            <Glow color={color} opacity={0.14} />
+            <capsuleGeometry args={[b.s[0], b.s[1], 16, 40]} />
+            <Glow color={color} />
           </mesh>
           <mesh>
-            <capsuleGeometry args={[b.s[0] * 1.01, b.s[1], 6, 12]} />
-            <Glow color={color} opacity={0.55} wire />
+            <capsuleGeometry args={[b.s[0] * 1.012, b.s[1], 8, 20]} />
+            <Glow color={color} opacity={0.2} wire />
           </mesh>
         </group>
       ))}
       <group ref={nodes}>
         {NODES.map((p, i) => (
           <mesh key={i} position={p}>
-            <sphereGeometry args={[0.07, 12, 12]} />
+            <sphereGeometry args={[0.07, 28, 28]} />
             <Glow color={i % 3 === 0 ? CORAL : GOLD} />
           </mesh>
         ))}
       </group>
       <mesh ref={scan} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.95, 0.008, 6, 96]} />
+        <torusGeometry args={[0.95, 0.008, 14, 96]} />
         <Glow color={color} />
       </mesh>
     </group>
@@ -178,7 +188,7 @@ function Nutrition({ color }: P) {
               <Glow color={a.c} opacity={0.8} />
             </mesh>
             <mesh rotation={[0, 0, 0]}>
-              <torusGeometry args={[a.r, 0.012, 6, 128]} />
+              <torusGeometry args={[a.r, 0.012, 14, 128]} />
               <Glow color={a.c} opacity={0.5} />
             </mesh>
           </group>
@@ -191,7 +201,7 @@ function Nutrition({ color }: P) {
       <group ref={orbit} rotation={[Math.PI / 2, 0, 0]}>
         {[0, 1, 2, 3, 4].map((i) => (
           <mesh key={i} position={[Math.cos((i / 5) * Math.PI * 2) * 0.35, Math.sin((i / 5) * Math.PI * 2) * 0.35, 0]}>
-            <sphereGeometry args={[0.09, 16, 16]} />
+            <sphereGeometry args={[0.09, 28, 28]} />
             <Glow color={["#fff", GOLD, CORAL, color, "#ffffff"][i]} />
           </mesh>
         ))}
@@ -205,7 +215,10 @@ function Sleep({ color }: P) {
   const moon = useRef<THREE.Mesh>(null!);
   const stars = useRef<THREE.Group>(null!);
   const geo = useMemo(() => {
-    const g = new THREE.IcosahedronGeometry(1.15, 5);
+    let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1.15, 6);
+    g.deleteAttribute("normal");
+    g.deleteAttribute("uv");
+    g = mergeVertices(g); // vértices compartilhados: as normais ficam suaves (sem facetas)
     const pos = g.attributes.position as THREE.BufferAttribute;
     const v = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
@@ -230,13 +243,13 @@ function Sleep({ color }: P) {
     <group rotation={[0.35, 0, -0.25]}>
       <directionalLight position={[4, 2, 3]} intensity={2.4} color="#dfe4ff" />
       <mesh ref={moon} geometry={geo}>
-        <meshStandardMaterial color="#aeb6ee" emissive={color} emissiveIntensity={0.06} roughness={1} flatShading />
+        <meshPhysicalMaterial color="#7f86a6" emissive={color} emissiveIntensity={0.03} roughness={0.85} metalness={0.05} clearcoat={0.1} clearcoatRoughness={0.7} sheen={0.35} sheenColor="#5b7dff" envMapIntensity={0.55} />
       </mesh>
       <mesh scale={1.02} geometry={geo}>
         <Glow color={color} opacity={0.12} wire />
       </mesh>
       <mesh rotation={[Math.PI / 2.4, 0, 0]}>
-        <torusGeometry args={[2.0, 0.008, 6, 160]} />
+        <torusGeometry args={[2.0, 0.008, 14, 160]} />
         <Glow color={color} opacity={0.7} />
       </mesh>
       <group ref={stars}>
@@ -293,14 +306,14 @@ function Mind({ color }: P) {
       </lineSegments>
       {points.map((p, i) => (
         <mesh key={i} position={p}>
-          <sphereGeometry args={[0.035 + (i % 5 === 0 ? 0.025 : 0), 8, 8]} />
+          <sphereGeometry args={[0.035 + (i % 5 === 0 ? 0.025 : 0), 28, 28]} />
           <Glow color={i % 9 === 0 ? GOLD : color} />
         </mesh>
       ))}
       <group ref={pulses}>
         {picks.map((_, i) => (
           <mesh key={i}>
-            <sphereGeometry args={[0.07, 10, 10]} />
+            <sphereGeometry args={[0.07, 28, 28]} />
             <meshBasicMaterial color="#ffffff" toneMapped={false} />
           </mesh>
         ))}
@@ -331,14 +344,14 @@ function Finance({ color }: P) {
             {/* pilha de moedas: segmentos de altura viram as bordas das moedas */}
             <mesh>
               <cylinderGeometry args={[0.24, 0.24, h, 28, Math.round(h / 0.11), false]} />
-              <Glow color={i === 5 ? GOLD : color} opacity={0.5} wire />
+              <Glow color={i === 5 ? GOLD : color} opacity={0.2} wire />
             </mesh>
             <mesh>
-              <cylinderGeometry args={[0.2, 0.2, h - 0.02, 20]} />
-              <Glow color={i === 5 ? GOLD : color} opacity={0.12} />
+              <cylinderGeometry args={[0.235, 0.235, h - 0.01, 64]} />
+              <Glow color={i === 5 ? GOLD : color} />
             </mesh>
             <mesh position={[0, h / 2 + 0.005, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <torusGeometry args={[0.235, 0.012, 6, 32]} />
+              <torusGeometry args={[0.235, 0.012, 14, 32]} />
               <Glow color={i === 5 ? GOLD : "#ffffff"} />
             </mesh>
           </group>
@@ -562,11 +575,11 @@ function Habits({ color, streak }: P) {
         <Glow color={GOLD} wire />
       </mesh>
       <mesh position={[0, 0.2, 0]}>
-        <sphereGeometry args={[0.2, 20, 20]} />
+        <sphereGeometry args={[0.2, 28, 28]} />
         <meshBasicMaterial color="#fff" toneMapped={false} />
       </mesh>
       <mesh position={[0, -0.92, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[1.5, 0.01, 6, 120]} />
+        <torusGeometry args={[1.5, 0.01, 14, 120]} />
         <Glow color={color} opacity={0.7} />
       </mesh>
     </group>
@@ -619,7 +632,7 @@ function Lab({ color }: P) {
         <Glow color="#ffffff" opacity={0.9} />
       </mesh>
       <mesh position={[0, 1.38, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[0.32, 0.03, 8, 32]} />
+        <torusGeometry args={[0.32, 0.03, 14, 32]} />
         <Glow color={GOLD} />
       </mesh>
       <group ref={bubbles}>
@@ -634,13 +647,13 @@ function Lab({ color }: P) {
       {/* átomo */}
       <group ref={atom} position={[2.1, 0.7, 0]} scale={0.9}>
         <mesh>
-          <sphereGeometry args={[0.15, 18, 18]} />
+          <sphereGeometry args={[0.15, 28, 28]} />
           <meshBasicMaterial color="#fff" toneMapped={false} />
         </mesh>
         {[0, Math.PI / 3, (2 * Math.PI) / 3].map((r, i) => (
           <group key={i} rotation={[0, 0, r]}>
             <mesh scale={[1, 0.48, 1]}>
-              <torusGeometry args={[0.62, 0.008, 6, 80]} />
+              <torusGeometry args={[0.62, 0.008, 14, 80]} />
               <Glow color={i === 1 ? GOLD : color} opacity={0.8} />
             </mesh>
           </group>
@@ -648,7 +661,7 @@ function Lab({ color }: P) {
         <group ref={electrons}>
           {[0, 1, 2].map((i) => (
             <mesh key={i}>
-              <sphereGeometry args={[0.06, 12, 12]} />
+              <sphereGeometry args={[0.06, 28, 28]} />
               <Glow color={GOLD} />
             </mesh>
           ))}
@@ -662,18 +675,18 @@ function Lab({ color }: P) {
           return (
             <group key={i}>
               <mesh position={[Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0]}>
-                <sphereGeometry args={[0.1, 14, 14]} />
+                <sphereGeometry args={[0.1, 28, 28]} />
                 <Glow color={i % 2 ? color : GOLD} />
               </mesh>
               <mesh position={[Math.cos(a) * 0.82, Math.sin(a) * 0.82, 0]}>
-                <sphereGeometry args={[0.055, 10, 10]} />
+                <sphereGeometry args={[0.055, 28, 28]} />
                 <Glow color="#ffffff" opacity={0.9} />
               </mesh>
             </group>
           );
         })}
         <mesh>
-          <torusGeometry args={[0.5, 0.012, 6, 6]} />
+          <torusGeometry args={[0.5, 0.012, 14, 6]} />
           <Glow color={color} opacity={0.9} />
         </mesh>
       </group>
@@ -736,14 +749,14 @@ function Research({ color }: P) {
         </lineSegments>
         {nodes.map((n, i) => (
           <mesh key={i} position={n}>
-            <sphereGeometry args={[i % 5 === 0 ? 0.095 : 0.055, 12, 12]} />
+            <sphereGeometry args={[i % 5 === 0 ? 0.095 : 0.055, 28, 28]} />
             <Glow color={i % 5 === 0 ? GOLD : color} />
           </mesh>
         ))}
         <group ref={pulses}>
           {lanes.map((_, i) => (
             <mesh key={i}>
-              <sphereGeometry args={[0.06, 10, 10]} />
+              <sphereGeometry args={[0.06, 28, 28]} />
               <Glow color="#ffffff" />
             </mesh>
           ))}
@@ -753,7 +766,7 @@ function Research({ color }: P) {
           <Glow color={color} wire opacity={0.9} />
         </mesh>
         <mesh>
-          <sphereGeometry args={[0.2, 20, 20]} />
+          <sphereGeometry args={[0.2, 28, 28]} />
           <meshBasicMaterial color="#fff" toneMapped={false} />
         </mesh>
       </group>
@@ -761,7 +774,7 @@ function Research({ color }: P) {
       <group ref={lens}>
         <group position={[2.35, 0, 0]} rotation={[0, Math.PI / 2, 0.5]}>
           <mesh>
-            <torusGeometry args={[0.5, 0.045, 10, 48]} />
+            <torusGeometry args={[0.5, 0.045, 14, 48]} />
             <Glow color={GOLD} />
           </mesh>
           <mesh>
@@ -822,7 +835,7 @@ function Library({ color }: P) {
         ))}
       </group>
       <mesh position={[0, 0.1, 0]}>
-        <sphereGeometry args={[0.16, 18, 18]} />
+        <sphereGeometry args={[0.16, 28, 28]} />
         <meshBasicMaterial color="#fff" toneMapped={false} />
       </mesh>
       <mesh position={[0, 0.1, 0]}>
@@ -856,7 +869,7 @@ function Today({ color, progress }: P) {
   return (
     <group rotation={[-0.35, 0, 0]}>
       <mesh rotation={[Math.PI / 2, 0, 0]}>
-        <torusGeometry args={[2.2, 0.018, 8, 120]} />
+        <torusGeometry args={[2.2, 0.018, 14, 120]} />
         <Glow color={color} />
       </mesh>
       {Array.from({ length: 24 }, (_, i) => {
@@ -893,7 +906,7 @@ function Today({ color, progress }: P) {
         })}
       </group>
       <mesh>
-        <sphereGeometry args={[0.14, 16, 16]} />
+        <sphereGeometry args={[0.14, 28, 28]} />
         <meshBasicMaterial color="#fff" toneMapped={false} />
       </mesh>
     </group>
@@ -966,6 +979,59 @@ function Classroom({ color }: P) {
   );
 }
 
+/* --------------------------------------------------------------- Mídia */
+const BARRAS = Array.from({ length: 18 }, (_, i) => i);
+function Media({ color }: P) {
+  const reel = useRef<THREE.Group>(null!);
+  const barras = useRef<THREE.Group>(null!);
+  useFrame((s, dt) => {
+    reel.current.rotation.z -= dt * 0.35;
+    const t = s.clock.elapsedTime;
+    barras.current.children.forEach((b, i) => {
+      const h = 0.25 + (Math.sin(t * 2.4 + i * 0.7) * 0.5 + 0.5) * (0.5 + Math.sin(i * 1.3) * 0.25) * 1.1;
+      b.scale.y = h;
+      b.position.y = h / 2;
+    });
+  });
+  const furos = useMemo(() => Array.from({ length: 6 }, (_, i) => (i / 6) * Math.PI * 2), []);
+  return (
+    <group position={[0, 0.15, 0]}>
+      <group ref={reel} position={[0, 0.55, 0]}>
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[1.15, 1.15, 0.16, 96]} />
+          <Glow color={color} />
+        </mesh>
+        <mesh rotation={[0, 0, 0]} position={[0, 0, 0.09]}>
+          <torusGeometry args={[1.15, 0.035, 24, 128]} />
+          <Glow color={GOLD} />
+        </mesh>
+        {furos.map((r, i) => (
+          <mesh key={i} position={[Math.cos(r) * 0.62, Math.sin(r) * 0.62, 0]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.2, 0.2, 0.2, 48]} />
+            <meshBasicMaterial color="#050506" />
+          </mesh>
+        ))}
+        <mesh rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.17, 0.17, 0.26, 48]} />
+          <Glow color={GOLD} />
+        </mesh>
+      </group>
+      <mesh position={[1.9, 0.55, 0]} rotation={[0, 0, -Math.PI / 2]}>
+        <coneGeometry args={[0.32, 0.5, 3]} />
+        <Glow color="#ffffff" opacity={0.92} />
+      </mesh>
+      <group ref={barras} position={[-1.35, -1.75, 0.2]}>
+        {BARRAS.map((i) => (
+          <mesh key={i} position={[i * 0.16, 0.3, 0]}>
+            <boxGeometry args={[0.1, 1, 0.1]} />
+            <Glow color={i % 3 === 0 ? GOLD : "#4a74ff"} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
 export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   jarvis: Reactor,
   treino: Body,
@@ -980,6 +1046,7 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   hoje: Today,
   aula: Classroom,
   estudio: () => <group />,
+  midia: Media,
   lab: Lab,
   pesquisa: Research,
   biblioteca: Library,

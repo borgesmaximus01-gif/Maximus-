@@ -27,7 +27,7 @@ export default function EstudioScene({ objs }: { objs: Obj[] }) {
       {objs.map((o) => (
         <mesh key={o.id} position={o.pos} scale={o.forma === "plano" ? [o.esc * 2, 1, o.esc * 2] : o.forma === "toro" ? [o.esc * 1.2, o.esc * 1.2, o.esc * 1.2] : [o.esc, o.esc, o.esc]} rotation={o.forma === "toro" ? [Math.PI / 2, 0, 0] : [0, 0, 0]}>
           <Geo forma={o.forma} />
-          <meshStandardMaterial color={o.cor} roughness={0.45} metalness={0.15} />
+          <meshPhysicalMaterial color={o.cor} roughness={0.32} metalness={0.2} clearcoat={0.6} clearcoatRoughness={0.25} envMapIntensity={1.2} />
         </mesh>
       ))}
     </group>

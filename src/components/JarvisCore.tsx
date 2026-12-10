@@ -9,7 +9,7 @@ export type EstadoVoz = "ouvindo" | "pensando" | "falando" | "parado";
 
 const VEL: Record<EstadoVoz, number> = { parado: 0.25, ouvindo: 0.6, pensando: 2.4, falando: 0.9 };
 const BARRAS = 72;
-const OURO = "#f2b544";
+const OURO = "#e6bb5a";
 
 type P = { estado: EstadoVoz; nivel: MutableRefObject<number>; cor: string; reduced: boolean };
 
@@ -118,7 +118,7 @@ function Nucleo({ estado, nivel, cor, reduced }: P) {
 export default function JarvisCore(p: P) {
   return (
     <Canvas camera={{ position: [0, 1.6, 9.5], fov: 50 }} dpr={[1, 1.5]} gl={{ antialias: true, alpha: true, powerPreference: "low-power" }} aria-hidden="true">
-      <fogExp2 attach="fog" args={["#04101c", 0.045]} />
+      <fogExp2 attach="fog" args={["#050506", 0.045]} />
       <Nucleo {...p} />
       <OrbitControls enablePan={false} enableZoom={false} autoRotate={!p.reduced && p.estado === "parado"} autoRotateSpeed={0.6} minPolarAngle={0.9} maxPolarAngle={1.9} />
     </Canvas>

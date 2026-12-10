@@ -25,10 +25,10 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 function corDe(v: unknown): string {
-  if (typeof v !== "string") return CORES.ciano;
+  if (typeof v !== "string") return CORES.dourado;
   const t = v.trim().toLowerCase();
   if (/^#[0-9a-f]{6}$/.test(t)) return t;
-  return CORES[t] ?? CORES.ciano;
+  return CORES[t] ?? CORES.dourado;
 }
 
 /** Procura o primeiro objeto/array JSON no texto (o modelo pode ter envolvido em ``` ou escrito uma frase). */

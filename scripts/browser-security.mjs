@@ -242,6 +242,68 @@ console.log("\nImagem por IA com resposta hostil");
   await ctx.close();
 }
 
+console.log("\nMídia (vídeo, áudio e geração) com conteúdo hostil");
+{
+  const { ctx, page, problemas, externos } = await fresh();
+  const HOST = "<img src=x onerror=window.__xss=1>";
+  await page.route("**/api/video", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: HOST }) }) : r.continue()));
+  await page.goto(base);
+  await page.waitForTimeout(2500);
+  await page.getByRole("tab", { name: "Mídia" }).click();
+  // arquivos que não são mídia, com extensão de mídia
+  await page.getByLabel("Abrir arquivo de vídeo").setInputFiles({ name: "falso.mp4", mimeType: "video/mp4", buffer: Buffer.from("<html><script>window.__xss=1</script></html>") });
+  await page.waitForTimeout(1500);
+  const nv = await page.locator(".midia-ed .note").first().innerText().catch(() => "");
+  ok("arquivo falso com extensão .mp4 é recusado com aviso, sem executar nada", /não consegue abrir|Carregando/.test(nv) && !(await page.evaluate(() => window.__xss === 1)), nv);
+  await page.getByRole("button", { name: "Áudio", exact: true }).click();
+  await page.getByLabel("Abrir arquivo de áudio").setInputFiles({ name: "falso.wav", mimeType: "audio/wav", buffer: Buffer.from("<script>window.__xss=1</script>".repeat(20)) });
+  await page.waitForTimeout(1500);
+  const na = await page.locator(".midia-ed .note").nth(1).innerText().catch(() => "");
+  ok("áudio falso é recusado com aviso", /Não consegui ler esse áudio/.test(na), na);
+  // título hostil sobre um vídeo de verdade (gerado aqui mesmo)
+  await page.getByRole("button", { name: "Editar vídeo" }).click();
+  await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = 160;
+    c.height = 90;
+    const g = c.getContext("2d");
+    const rec = new MediaRecorder(c.captureStream(10), { mimeType: "video/webm" });
+    const partes = [];
+    rec.ondataavailable = (e) => partes.push(e.data);
+    const fim = new Promise((ok) => (rec.onstop = ok));
+    rec.start();
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = `hsl(${i * 30} 70% 50%)`;
+      g.fillRect(0, 0, 160, 90);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    rec.stop();
+    await fim;
+    const dt = new DataTransfer();
+    dt.items.add(new File(partes, "real.webm", { type: "video/webm" }));
+    const input = document.querySelector('input[aria-label="Abrir arquivo de vídeo"]');
+    input.files = dt.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await page.waitForSelector('input[placeholder="Opcional"]', { timeout: 15000 }).catch(() => {});
+  await page.getByLabel("Título sobre o vídeo").fill(HOST).catch(() => {});
+  await page.waitForTimeout(500);
+  const tit = await page.locator(".titulo-video").innerText().catch(() => "");
+  const v = await vereditoXss(page);
+  ok("controle: o título hostil aparece como texto sobre o vídeo", tit.includes("<img src=x"), tit);
+  ok("título hostil: nada executou e nenhum elemento perigoso entrou", !v.exec && v.img === 0 && v.handlers === 0 && v.iframes === 0 && v.inline === 0, JSON.stringify(v));
+  // erro hostil vindo do servidor na geração de vídeo
+  await page.getByRole("button", { name: "Gerar vídeo", exact: true }).first().click();
+  await page.getByLabel("O que acontece no vídeo").fill("um farol");
+  await page.getByRole("button", { name: "Gerar vídeo", exact: true }).last().click();
+  await page.waitForSelector(".img-erro", { timeout: 10000 }).catch(() => {});
+  const er = await page.locator(".img-erro").innerText().catch(() => "");
+  const v2 = await vereditoXss(page);
+  ok("erro hostil do servidor aparece como texto e não executa", er.includes("<img src=x") && !v2.exec && v2.handlers === 0, er);
+  ok("sem requisição externa nem erro de console", externos.length === 0 && problemas.length === 0, [...externos, ...problemas].join(" | "));
+  await ctx.close();
+}
+
 console.log("\nTrusted Types e CSP em execução");
 {
   const { ctx, page, problemas } = await fresh();

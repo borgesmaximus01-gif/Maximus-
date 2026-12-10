@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Environment, Lightformer, OrbitControls, PerformanceMonitor, Sparkles } from "@react-three/drei";
+import { ContactShadows, Environment, Lightformer, OrbitControls, PerformanceMonitor, Sparkles } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
@@ -106,8 +106,9 @@ function Floor({ color }: { color: string }) {
       <gridHelper args={[16, 32, color, color]} material-transparent material-opacity={0.1} material-toneMapped={false} />
       <mesh position={[0, -0.1, 0]}>
         <cylinderGeometry args={[2.55, 2.7, 0.2, 96]} />
-        <meshStandardMaterial color="#0c141d" metalness={0.92} roughness={0.28} envMapIntensity={1.4} />
+        <meshPhysicalMaterial color="#0b0b0e" metalness={0.95} roughness={0.2} clearcoat={1} clearcoatRoughness={0.12} envMapIntensity={1.6} />
       </mesh>
+      <ContactShadows position={[0, 0.02, 0]} opacity={0.65} blur={2.6} far={4.5} scale={7} resolution={512} color="#000000" />
       <mesh position={[0, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[2.35, 2.4, 128]} />
         <meshBasicMaterial color={color} transparent opacity={0.9} toneMapped={false} side={THREE.DoubleSide} />
@@ -179,26 +180,28 @@ function Rig() {
 }
 
 export default function Stage(props: Props) {
-  const [dpr, setDpr] = useState(1.75); // só desce (nunca volta), para não piscar redimensionando
+  const [dpr, setDpr] = useState(2); // só desce (nunca volta), para não piscar redimensionando; nunca abaixo de 1,25 (menos que isso serrilha)
   return (
     <Canvas
-      dpr={[1, dpr]}
+      dpr={[Math.min(1.5, dpr), dpr]}
       camera={{ fov: 42, near: 0.1, far: 60, position: [0, 0.6, 7.4] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       aria-label="Modelo 3D interativo do modo atual. Arraste para girar; passe o mouse nas peças para identificá-las."
       role="img"
     >
       {/* se o aparelho não acompanha, baixa a resolução em vez de travar */}
-      <PerformanceMonitor onDecline={() => setDpr(1)} />
-      <color attach="background" args={["#06080c"]} />
-      <fog attach="fog" args={["#06080c", 9, 22]} />
-      <ambientLight intensity={0.5} />
-      <pointLight position={[3, 4, 5]} intensity={40} color={props.color} />
-      <pointLight position={[-4, -2, -3]} intensity={18} color="#f2b544" />
+      <PerformanceMonitor onDecline={() => setDpr(1.25)} />
+      <color attach="background" args={["#050506"]} />
+      <fog attach="fog" args={["#050506", 9, 22]} />
+      <ambientLight intensity={0.35} />
+      <pointLight position={[3, 4, 5]} intensity={46} color="#fff1d0" />
+      <pointLight position={[-5, 1, -3]} intensity={40} color="#3a63e8" />
+      <pointLight position={[4, -2, -4]} intensity={16} color="#e6bb5a" />
       {/* ambiente procedural (sem baixar nada): dá reflexos ao pedestal metálico */}
       <Environment resolution={128} frames={1}>
-        <Lightformer form="rect" intensity={3} position={[0, 5, 0]} scale={[10, 10, 1]} rotation-x={Math.PI / 2} color={props.color} />
-        <Lightformer form="rect" intensity={2} position={[-5, 1, -2]} scale={[6, 2, 1]} rotation-y={Math.PI / 2} color="#f2b544" />
+        <Lightformer form="rect" intensity={2.4} position={[0, 5, 0]} scale={[10, 10, 1]} rotation-x={Math.PI / 2} color="#fff4dc" />
+        <Lightformer form="rect" intensity={3} position={[-5, 1, -2]} scale={[6, 3, 1]} rotation-y={Math.PI / 2} color="#3a63e8" />
+        <Lightformer form="rect" intensity={2} position={[5, 0, -3]} scale={[4, 6, 1]} rotation-y={-Math.PI / 2} color="#e6bb5a" />
         <Lightformer form="ring" intensity={2} position={[4, 0, 3]} scale={3} color="#ffffff" />
       </Environment>
       <Rig />
@@ -210,8 +213,8 @@ export default function Stage(props: Props) {
         <Swapper {...props} />
       </Tilt>
       <OrbitControls enablePan={false} enableZoom={false} minPolarAngle={Math.PI / 3.2} maxPolarAngle={Math.PI / 1.8} autoRotate={!props.reduced} autoRotateSpeed={0.5} />
-      <EffectComposer multisampling={0}>
-        <Bloom intensity={0.9} luminanceThreshold={0.15} luminanceSmoothing={0.4} mipmapBlur />
+      <EffectComposer multisampling={8}>
+        <Bloom intensity={0.75} luminanceThreshold={0.25} luminanceSmoothing={0.35} mipmapBlur />
         <Vignette eskil={false} offset={0.25} darkness={0.85} />
       </EffectComposer>
     </Canvas>

@@ -195,13 +195,17 @@ await check("injeção de prompt é barrada pelo filtro local", async () => {
   return r.body.split("\n").filter(Boolean).map((l) => JSON.parse(l)).at(-1).flag === "injecao";
 });
 
-section("API /api/estudio e /api/imagem (IA sob demanda)", "trusted");
-for (const [rota, ok2] of [["/api/estudio", { descricao: "uma mesa de jantar" }], ["/api/imagem", { prompt: "um farol ao amanhecer" }]]) {
+section("API /api/estudio, /api/imagem e /api/video (IA sob demanda)", "trusted");
+for (const [rota, ok2] of [["/api/estudio", { descricao: "uma mesa de jantar" }], ["/api/imagem", { prompt: "um farol ao amanhecer" }], ["/api/video", { prompt: "um farol ao amanhecer" }]]) {
   const post = (obj, h = {}, raw) => req({ method: "POST", path: rota, headers: own(h), body: raw ?? JSON.stringify(obj) });
-  await check(`${rota}: GET → 405 com Allow: POST`, async () => {
-    const r = await req({ path: rota, headers: own() });
-    return r.status === 405 && r.headers.allow === "POST";
-  });
+  if (rota === "/api/video") {
+    await check(`${rota}: GET sem id → 400 (GET é a consulta de estado)`, async () => (await req({ path: rota, headers: own() })).status === 400);
+  } else {
+    await check(`${rota}: GET → 405 com Allow: POST`, async () => {
+      const r = await req({ path: rota, headers: own() });
+      return r.status === 405 && r.headers.allow === "POST";
+    });
+  }
   for (const m of ["PUT", "DELETE", "PATCH"]) await check(`${rota}: ${m} → 405`, async () => (await req({ method: m, path: rota, headers: own(), body: "{}" })).status === 405);
   await check(`${rota}: Content-Type errado → 415`, async () => (await post(ok2, { "content-type": "text/plain" })).status === 415);
   await check(`${rota}: Origin de outro site → 403`, async () => (await post(ok2, { origin: "https://evil.example" })).status === 403);
@@ -216,7 +220,26 @@ for (const [rota, ok2] of [["/api/estudio", { descricao: "uma mesa de jantar" }]
   });
 }
 await check("/api/imagem: prompt proibido → 422", async () => (await req({ method: "POST", path: "/api/imagem", headers: own(), body: JSON.stringify({ prompt: "criança nua" }) })).status === 422);
-await check("/api/estudio e /api/imagem: limite de taxa aciona 429", async () => {
+await check("/api/video: duração inválida → 400 e prompt proibido → 422", async () => {
+  const a = await req({ method: "POST", path: "/api/video", headers: own(), body: JSON.stringify({ prompt: "um farol", segundos: 600 }) });
+  const b = await req({ method: "POST", path: "/api/video", headers: own(), body: JSON.stringify({ prompt: "criança nua" }) });
+  return a.status === 400 && b.status === 422;
+});
+for (const [rota, nome] of [["/api/video", "consulta"], ["/api/video/arquivo", "arquivo"]]) {
+  await check(`${rota}: id malicioso (${nome}) → 400`, async () => {
+    for (const q of ["", "?id=../../etc/passwd", "?id=a/b/c/d/e", "?id=vid_12345&id=vid_67890", "?id=vid_12345&host=evil.test", "?id=%00%00%00%00"]) {
+      const r = await req({ path: `${rota}${q}`, headers: own() });
+      if (r.status !== 400) return false;
+    }
+    return true;
+  });
+  await check(`${rota}: Origin de outro site → 403`, async () => (await req({ path: `${rota}?id=vid_12345`, headers: own({ origin: "https://evil.example" }) })).status === 403);
+}
+await check("/api/video/arquivo: POST → 405 com Allow: GET", async () => {
+  const r = await req({ method: "POST", path: "/api/video/arquivo", headers: own(), body: "{}" });
+  return r.status === 405 && r.headers.allow === "GET";
+});
+await check("/api/estudio, /api/imagem e /api/video: limite de taxa aciona 429", async () => {
   const h = (r) => ({ ...own(), "x-real-ip": r });
   const lote = async (path, corpo, n) => {
     const codigos = [];
@@ -225,7 +248,8 @@ await check("/api/estudio e /api/imagem: limite de taxa aciona 429", async () =>
   };
   const a = await lote("/api/imagem", { prompt: "um farol ao amanhecer" }, 8);
   const b = await lote("/api/estudio", { descricao: "uma mesa de jantar" }, 10);
-  return a.includes(429) && b.includes(429);
+  const c = await lote("/api/video", { prompt: "um farol ao amanhecer" }, 6);
+  return a.includes(429) && b.includes(429) && c.includes(429);
 });
 
 section("API /api/books (Internet Archive)");

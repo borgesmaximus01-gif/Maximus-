@@ -8,7 +8,7 @@ import { CORES, type Alvo, type Dir, type Forma } from "./studio";
  * (adicione, abra, agende, conclua...). Todo o resto vai para a conversa normalmente.
  */
 
-export type TabId = "chat" | "hoje" | "aula" | "estudio" | "lab" | "pesquisa" | "biblioteca" | "perfil";
+export type TabId = "chat" | "hoje" | "aula" | "estudio" | "midia" | "lab" | "pesquisa" | "biblioteca" | "perfil";
 
 export type Action =
   | { kind: "addTask"; texto: string; data: string; hora?: string; dur?: number; prio?: 1 | 2 | 3 }
@@ -30,6 +30,7 @@ export type Action =
   | { kind: "estCasa" }
   | { kind: "estIA"; desc: string }
   | { kind: "imagem"; prompt: string }
+  | { kind: "video"; prompt: string }
   | { kind: "jarvis" };
 
 export type Interpretation = { action: Action; preview: string };
@@ -187,6 +188,7 @@ const ABAS: [RegExp, TabId][] = [
   [/\b(agenda|hoje|tarefas?|missoes|metas?|compromissos)\b/, "hoje"],
   [/\b(aula|sala de aula|curso)\b/, "aula"],
   [/\b(estudio|cena 3d|modelagem)\b/, "estudio"],
+  [/\b(midia|editor de video|editar video|editar audio|editor de audio)\b/, "midia"],
   [/\b(laboratorio|lab)\b/, "lab"],
   [/\bpesquisa\b/, "pesquisa"],
   [/\b(biblioteca|livros)\b/, "biblioteca"],
@@ -348,6 +350,12 @@ export function interpret(texto: string, now: Date = new Date()): Interpretation
     const texto = limpaTexto(orig.slice(n.length - m[1].length));
     const area = AREAS.find(([re]) => re.test(n))?.[1] ?? "Outra";
     if (texto) return { action: { kind: "addGoal", area, texto: texto.slice(0, 90) }, preview: `Criar meta “${texto.slice(0, 90)}” (${area})` };
+  }
+
+  /* ---- vídeo por IA: "gere um vídeo de um farol ao amanhecer" ---- */
+  if ((m = /^(?:gera|gere|gerar|cria|crie|criar|faz|faca|fazer)\s+(?:um\s+)?(?:video|filme|clipe|animacao)\s+(?:de|do|da|com|sobre)\s+(?:um\s+|uma\s+)?(.{3,400})$/.exec(n))) {
+    const prompt = orig.slice(n.length - m[1].length).trim();
+    return { action: { kind: "video", prompt }, preview: `Gerar um vídeo de “${prompt.slice(0, 60)}”` };
   }
 
   /* ---- imagem por IA: "gere uma imagem de um farol ao amanhecer" (antes do estúdio: "gere …" também cria formas) ---- */

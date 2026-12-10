@@ -36,8 +36,8 @@ export async function exportarPng(objs: Obj[]): Promise<Blob> {
   const caixa = new THREE.Box3().setFromObject(cena);
   const centro = caixa.getCenter(new THREE.Vector3());
   const raio = Math.max(caixa.getSize(new THREE.Vector3()).length() / 2, 0.8);
-  cena.background = new THREE.Color("#04101c");
-  const grade = new THREE.GridHelper(Math.ceil(raio * 4), Math.ceil(raio * 4) * 2, "#4fd8ff", "#16384f");
+  cena.background = new THREE.Color("#050506");
+  const grade = new THREE.GridHelper(Math.ceil(raio * 4), Math.ceil(raio * 4) * 2, "#e6bb5a", "#2a2418");
   grade.position.y = caixa.min.y - 0.001;
   cena.add(grade);
   cena.add(new THREE.HemisphereLight("#cfeaff", "#0b1a28", 1.1));
