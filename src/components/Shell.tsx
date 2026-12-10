@@ -24,14 +24,21 @@ import {
   mergeProfile,
   missionsOf,
   save,
+  setRoda,
   streakOf,
+  toggleFavorito,
   toggleMission,
   wipe,
   type State,
 } from "@/lib/store";
 import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
+import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
 import Icon from "./icons";
+import Lab from "./Lab";
+import Library, { LIB_DEFAULT, type LibFilter } from "./Library";
+import Research from "./Research";
+import { Ring } from "./charts";
 import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
 
@@ -41,7 +48,7 @@ const Stage = dynamic(() => import("./Stage"), {
 });
 
 type Msg = ChatMsg;
-type Tab = "chat" | "missoes" | "perfil";
+type Tab = "chat" | "missoes" | "lab" | "pesquisa" | "biblioteca" | "perfil";
 
 const INTRO: Record<ModeId, string> = {
   jarvis: "Sistemas online. Sou o MAXIMUS. Cuido do seu corpo, da sua mente, do seu dinheiro e da sua rotina como um só sistema. Por onde começamos?",
@@ -60,6 +67,7 @@ const intro = (m: ModeId): Msg[] => [{ role: "assistant", content: INTRO[m], int
 
 export default function Shell() {
   const [mode, setMode] = useState<ModeId>("jarvis");
+  const modeNow = mode;
   const [tab, setTab] = useState<Tab>("chat");
   const [state, setState] = useState<State>(emptyState);
   const [ready, setReady] = useState(false);
@@ -72,6 +80,8 @@ export default function Shell() {
   const [clock, setClock] = useState("");
   const logRef = useRef<HTMLDivElement>(null);
   const m = MODE_MAP[mode];
+  const scene: SceneId = tab === "lab" || tab === "pesquisa" || tab === "biblioteca" ? tab : mode;
+  const info = isTool(scene) ? { ...TOOLS[scene], id: scene } : { nome: m.nome, funcao: m.funcao, status: m.status, cor: m.cor, id: mode };
 
   /* carrega estado salvo (apenas no navegador) */
   useEffect(() => {
@@ -87,6 +97,8 @@ export default function Shell() {
     if (ready) saveChats(chats);
   }, [chats, ready]);
   const [note, setNote] = useState("");
+  const [libFilter, setLibFilter] = useState<LibFilter>(LIB_DEFAULT);
+  const [openBook, setOpenBook] = useState<string | undefined>();
 
   useEffect(() => {
     const tick = () => setClock(new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }));
@@ -103,9 +115,10 @@ export default function Shell() {
   const progress = missions.length ? done.length / missions.length : 0;
 
   const send = useCallback(
-    async (text: string) => {
+    async (text: string, forceMode?: ModeId) => {
       const content = text.trim().slice(0, LIMITS.messageChars);
       if (!content || busy) return;
+      const mode = forceMode ?? modeNow;
       const current = chats[mode].filter((x) => !x.intro);
       const history: Msg[] = [...current, { role: "user", content }];
       setChats((c) => ({ ...c, [mode]: [...c[mode], { role: "user", content }] }));
@@ -144,10 +157,17 @@ export default function Shell() {
       if (state.voice) speech.speak(reply.content);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [busy, chats, mode, state.profile, state.goals, state.voice],
+    [busy, chats, modeNow, state.profile, state.goals, state.voice],
   );
 
   const speech = useSpeech((t) => void send(t));
+
+  /** Leva o usuário ao chat do modo certo e já envia a pergunta (usado por Laboratório, Biblioteca e Pesquisa). */
+  const ask = (target: ModeId, text: string) => {
+    setMode(target);
+    setTab("chat");
+    void send(text, target);
+  };
 
   useEffect(() => {
     const el = logRef.current;
@@ -157,14 +177,14 @@ export default function Shell() {
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
   return (
-    <div className="app" style={{ ["--accent" as string]: m.cor }} data-mode={mode}>
+    <div className="app" style={{ ["--accent" as string]: info.cor }} data-mode={mode} data-scene={scene}>
       <div className="boot" aria-hidden="true">
         <span>MAXIMUS</span>
       </div>
 
       <div className="stage" aria-hidden={false}>
         <StageBoundary>
-          <Stage mode={mode} color={m.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} />
+          <Stage mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} />
         </StageBoundary>
         <i className="bracket tl" />
         <i className="bracket tr" />
@@ -177,7 +197,7 @@ export default function Shell() {
           <span className="reactor" aria-hidden="true" />
           <div>
             <h1>MAXIMUS</h1>
-            <p>{m.status}</p>
+            <p>{info.status}</p>
           </div>
         </div>
         <div className="sys" role="status">
@@ -193,7 +213,10 @@ export default function Shell() {
             key={x.id}
             className={x.id === mode ? "on" : ""}
             style={{ ["--c" as string]: x.cor }}
-            onClick={() => setMode(x.id)}
+            onClick={() => {
+              setMode(x.id);
+              if (isTool(scene)) setTab("chat");
+            }}
             aria-pressed={x.id === mode}
             title={x.funcao}
           >
@@ -203,9 +226,9 @@ export default function Shell() {
         ))}
       </nav>
 
-      <section className="hero" aria-label={`Modo ${m.nome}`}>
-        <h2 key={mode}>{m.nome}</h2>
-        <p>{m.funcao}</p>
+      <section className="hero" aria-label={isTool(scene) ? info.nome : `Modo ${m.nome}`}>
+        <h2 key={scene}>{info.nome}</h2>
+        <p>{info.funcao}</p>
         <dl className="vitals">
           <div>
             <dt>Nível {lvl.nivel}</dt>
@@ -224,10 +247,10 @@ export default function Shell() {
           </div>
           <div>
             <dt>Hoje</dt>
-            <dd>
-              <b>
+            <dd className="today">
+              <Ring value={progress} label={`${done.length} de ${missions.length} missões concluídas hoje`}>
                 {done.length}/{missions.length}
-              </b>{" "}
+              </Ring>
               missões
             </dd>
           </div>
@@ -240,6 +263,9 @@ export default function Shell() {
             [
               ["chat", "Conversa"],
               ["missoes", "Missões"],
+              ["lab", "Lab"],
+              ["pesquisa", "Pesquisa"],
+              ["biblioteca", "Biblioteca"],
               ["perfil", "Perfil"],
             ] as [Tab, string][]
           ).map(([id, label]) => (
@@ -331,6 +357,32 @@ export default function Shell() {
             onGoalToggle={(id) => setState((s) => toggleGoal(s, id))}
             onGoalRemove={(id) => setState((s) => removeGoal(s, id))}
           />
+        )}
+
+        {tab === "lab" && (
+          <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} />
+        )}
+
+        {tab === "pesquisa" && (
+          <Research
+            mode={mode}
+            chats={chats}
+            goals={state.goals}
+            onAsk={ask}
+            onOpenChat={(id) => {
+              setMode(id);
+              setTab("chat");
+            }}
+            onOpenBook={(id) => {
+              setOpenBook(id);
+              setLibFilter({ ...LIB_DEFAULT, q: "" });
+              setTab("biblioteca");
+            }}
+          />
+        )}
+
+        {tab === "biblioteca" && (
+          <Library filter={libFilter} onFilter={setLibFilter} favoritos={state.favoritos} onFav={(id) => setState((s) => toggleFavorito(s, id))} onAsk={ask} openId={openBook} />
         )}
 
         {tab === "perfil" && (

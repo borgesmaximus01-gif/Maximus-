@@ -11,6 +11,7 @@ const StoredGoalSchema = z
   .object({ id: z.string().max(40), area: z.string().max(20), texto: z.string().min(1).max(90), feito: z.boolean() })
   .strict();
 export type StoredGoal = z.infer<typeof StoredGoalSchema>;
+export const RODA_AREAS = ["Corpo", "Mente", "Sono", "Dinheiro", "Carreira", "Estudos", "Relações", "Lazer"] as const;
 export const GOAL_AREAS = ["Saúde", "Mente", "Dinheiro", "Carreira", "Estudos", "Outra"] as const;
 
 export const ChatMsgSchema = z
@@ -34,13 +35,20 @@ const StateSchema = z
     history: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.array(z.string().max(40)).max(40)),
     custom: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.array(MissionSchema).max(12)),
     goals: z.array(StoredGoalSchema).max(20).default([]),
+    /** ids de itens da Biblioteca marcados como favoritos */
+    favoritos: z.array(z.string().max(40)).max(200).default([]),
+    /** Roda da Vida: nota de 0 a 10 por área */
+    roda: z
+      .record(z.string().max(20), z.number().int().min(0).max(10))
+      .refine((o) => Object.keys(o).length <= 12)
+      .default({}),
     xp: z.number().int().min(0).max(10_000_000),
     voice: z.boolean(),
   })
   .strict();
 export type State = z.infer<typeof StateSchema>;
 
-export const emptyState = (): State => ({ profile: {}, history: {}, custom: {}, goals: [], xp: 0, voice: false });
+export const emptyState = (): State => ({ profile: {}, history: {}, custom: {}, goals: [], favoritos: [], roda: {}, xp: 0, voice: false });
 
 /** Valida um objeto qualquer como estado salvo (usado ao carregar e ao importar). */
 export function parseState(raw: unknown): State | null {
@@ -195,4 +203,17 @@ export function removeGoal(s: State, id: string): State {
   const g = s.goals.find((x) => x.id === id);
   if (!g) return s;
   return { ...s, xp: g.feito ? Math.max(0, s.xp - 30) : s.xp, goals: s.goals.filter((x) => x.id !== id) };
+}
+
+export function toggleFavorito(s: State, id: string): State {
+  if (id.length === 0 || id.length > 40) return s;
+  const has = s.favoritos.includes(id);
+  if (!has && s.favoritos.length >= 200) return s;
+  return { ...s, favoritos: has ? s.favoritos.filter((x) => x !== id) : [...s.favoritos, id] };
+}
+
+export function setRoda(s: State, area: string, nota: number): State {
+  if (!(RODA_AREAS as readonly string[]).includes(area)) return s;
+  const v = Math.max(0, Math.min(10, Math.round(nota)));
+  return { ...s, roda: { ...s.roda, [area]: v } };
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { think } from "@/lib/brain";
 import { CRITIQUE_PROMPT, buildSystemPrompt } from "@/lib/modes";
+import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import {
   ChatRequestSchema,
   LIMITS,
@@ -141,7 +142,9 @@ async function askModel(key: string, body: ReturnType<typeof sanitizeRequest>): 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45_000);
   try {
-    const base: Msg[] = [{ role: "system", content: buildSystemPrompt(body.mode, body.profile, body.goals) }, ...body.messages];
+    const ultima = body.messages[body.messages.length - 1]?.content ?? "";
+    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
+    const base: Msg[] = [{ role: "system", content: sistema }, ...body.messages];
     const draft = await chatOnce(key, base, ctrl.signal, 700);
     if (!draft) return "";
     try {

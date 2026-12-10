@@ -3,7 +3,7 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
-import type { ModeId } from "@/lib/security";
+import type { SceneId } from "@/lib/scenes";
 
 type P = { color: string; streak: number; progress: number };
 
@@ -562,7 +562,278 @@ function Habits({ color, streak }: P) {
   );
 }
 
-export const MODELS: Record<ModeId, (p: P) => React.ReactElement> = {
+/* ------------------------------------------------------------ Laboratório */
+/** Raio do frasco de Erlenmeyer na altura y (perfil reto entre o gargalo e a base). */
+const flaskR = (y: number) => (y >= 0.75 ? 0.25 : 0.25 + ((0.75 - y) / 1.65) * 0.7);
+
+function Lab({ color }: P) {
+  const bubbles = useRef<THREE.Group>(null!);
+  const atom = useRef<THREE.Group>(null!);
+  const mol = useRef<THREE.Group>(null!);
+  const electrons = useRef<THREE.Group>(null!);
+  const flask = useMemo(() => new THREE.LatheGeometry([new THREE.Vector2(0.001, -1.0), new THREE.Vector2(0.95, -1.0), new THREE.Vector2(0.95, -0.9), new THREE.Vector2(0.25, 0.75), new THREE.Vector2(0.25, 1.3), new THREE.Vector2(0.32, 1.34)], 40), []);
+  const liquid = useMemo(() => new THREE.LatheGeometry([new THREE.Vector2(0.001, -0.95), new THREE.Vector2(0.92, -0.95), new THREE.Vector2(0.9, -0.88), new THREE.Vector2(flaskR(-0.3) - 0.02, -0.3), new THREE.Vector2(0.001, -0.3)], 40), []);
+  const seeds = useMemo(() => Array.from({ length: 16 }, (_, i) => ({ a: i * 2.399, r: 0.15 + ((i * 37) % 10) / 14, v: 0.25 + ((i * 17) % 10) / 22, s: 0.04 + ((i * 13) % 5) / 90, o: (i * 0.173) % 1 })), []);
+  useFrame((st, dt) => {
+    const t = st.clock.elapsedTime;
+    bubbles.current.children.forEach((b, i) => {
+      const k = seeds[i];
+      const ph = (t * k.v + k.o) % 1;
+      const y = -0.85 + ph * 0.55;
+      const lim = Math.max(flaskR(y) - 0.12, 0.05);
+      b.position.set(Math.cos(k.a + t * 0.5) * Math.min(k.r, lim), y, Math.sin(k.a + t * 0.5) * Math.min(k.r, lim));
+      b.scale.setScalar(Math.sin(ph * Math.PI) + 0.05);
+    });
+    atom.current.rotation.y += dt * 0.5;
+    mol.current.rotation.y -= dt * 0.35;
+    mol.current.rotation.x = Math.sin(t * 0.4) * 0.3;
+    electrons.current.children.forEach((e, i) => {
+      const a = t * (1.6 + i * 0.5) + i * 2.1;
+      e.position.set(Math.cos(a) * 0.62, Math.sin(a) * 0.3, 0);
+    });
+  });
+  return (
+    <group position={[0, -0.15, 0]}>
+      <mesh geometry={flask}>
+        <Glow color={color} opacity={0.65} wire />
+      </mesh>
+      <mesh geometry={flask}>
+        <meshBasicMaterial color={color} transparent opacity={0.07} side={THREE.DoubleSide} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <mesh geometry={liquid}>
+        <meshBasicMaterial color={color} transparent opacity={0.42} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <mesh position={[0, -0.3, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[flaskR(-0.3) - 0.05, flaskR(-0.3), 48]} />
+        <Glow color="#ffffff" opacity={0.9} />
+      </mesh>
+      <mesh position={[0, 1.38, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.32, 0.03, 8, 32]} />
+        <Glow color={GOLD} />
+      </mesh>
+      <group ref={bubbles}>
+        {seeds.map((_, i) => (
+          <mesh key={i}>
+            <sphereGeometry args={[seeds[i].s, 10, 10]} />
+            <Glow color="#ffffff" opacity={0.85} />
+          </mesh>
+        ))}
+      </group>
+
+      {/* átomo */}
+      <group ref={atom} position={[2.1, 0.7, 0]} scale={0.9}>
+        <mesh>
+          <sphereGeometry args={[0.15, 18, 18]} />
+          <meshBasicMaterial color="#fff" toneMapped={false} />
+        </mesh>
+        {[0, Math.PI / 3, (2 * Math.PI) / 3].map((r, i) => (
+          <group key={i} rotation={[0, 0, r]}>
+            <mesh scale={[1, 0.48, 1]}>
+              <torusGeometry args={[0.62, 0.008, 6, 80]} />
+              <Glow color={i === 1 ? GOLD : color} opacity={0.8} />
+            </mesh>
+          </group>
+        ))}
+        <group ref={electrons}>
+          {[0, 1, 2].map((i) => (
+            <mesh key={i}>
+              <sphereGeometry args={[0.06, 12, 12]} />
+              <Glow color={GOLD} />
+            </mesh>
+          ))}
+        </group>
+      </group>
+
+      {/* molécula em anel */}
+      <group ref={mol} position={[-2.1, 0.5, 0]} scale={0.9}>
+        {Array.from({ length: 6 }, (_, i) => {
+          const a = (i / 6) * Math.PI * 2;
+          return (
+            <group key={i}>
+              <mesh position={[Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0]}>
+                <sphereGeometry args={[0.1, 14, 14]} />
+                <Glow color={i % 2 ? color : GOLD} />
+              </mesh>
+              <mesh position={[Math.cos(a) * 0.82, Math.sin(a) * 0.82, 0]}>
+                <sphereGeometry args={[0.055, 10, 10]} />
+                <Glow color="#ffffff" opacity={0.9} />
+              </mesh>
+            </group>
+          );
+        })}
+        <mesh>
+          <torusGeometry args={[0.5, 0.012, 6, 6]} />
+          <Glow color={color} opacity={0.9} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+/* ---------------------------------------------------------------- Pesquisa */
+function Research({ color }: P) {
+  const net = useRef<THREE.Group>(null!);
+  const lens = useRef<THREE.Group>(null!);
+  const pulses = useRef<THREE.Group>(null!);
+  const { nodes, edges, geo } = useMemo(() => {
+    const N = 30;
+    const nodes: THREE.Vector3[] = [];
+    for (let i = 0; i < N; i++) {
+      const y = 1 - (i / (N - 1)) * 2;
+      const r = Math.sqrt(1 - y * y);
+      const th = i * 2.399963;
+      nodes.push(new THREE.Vector3(Math.cos(th) * r, y, Math.sin(th) * r).multiplyScalar(1.45));
+    }
+    const edges: [number, number][] = [];
+    nodes.forEach((a, i) => {
+      nodes
+        .map((b, j) => ({ j, d: a.distanceTo(b) }))
+        .filter((x) => x.j !== i)
+        .sort((p, q) => p.d - q.d)
+        .slice(0, 3)
+        .forEach((x) => {
+          if (!edges.some(([u, v]) => (u === i && v === x.j) || (u === x.j && v === i))) edges.push([i, x.j]);
+        });
+    });
+    const pos = new Float32Array(edges.length * 6);
+    edges.forEach(([u, v], k) => {
+      pos.set([nodes[u].x, nodes[u].y, nodes[u].z, nodes[v].x, nodes[v].y, nodes[v].z], k * 6);
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    return { nodes, edges, geo };
+  }, []);
+  const lanes = useMemo(() => Array.from({ length: 8 }, (_, i) => ({ e: (i * 7) % edges.length, v: 0.25 + (i % 4) * 0.12, o: i * 0.37 })), [edges.length]);
+  useFrame((st, dt) => {
+    const t = st.clock.elapsedTime;
+    net.current.rotation.y += dt * 0.12;
+    lens.current.rotation.y = t * 0.55;
+    lens.current.position.y = Math.sin(t * 0.9) * 0.25;
+    pulses.current.children.forEach((p, i) => {
+      const l = lanes[i];
+      const [u, v] = edges[l.e];
+      const k = (t * l.v + l.o) % 1;
+      p.position.lerpVectors(nodes[u], nodes[v], k);
+      p.scale.setScalar(Math.sin(k * Math.PI) + 0.15);
+    });
+  });
+  return (
+    <group position={[0, -0.1, 0]}>
+      <group ref={net}>
+        <lineSegments geometry={geo}>
+          <lineBasicMaterial color={color} transparent opacity={0.42} toneMapped={false} />
+        </lineSegments>
+        {nodes.map((n, i) => (
+          <mesh key={i} position={n}>
+            <sphereGeometry args={[i % 5 === 0 ? 0.095 : 0.055, 12, 12]} />
+            <Glow color={i % 5 === 0 ? GOLD : color} />
+          </mesh>
+        ))}
+        <group ref={pulses}>
+          {lanes.map((_, i) => (
+            <mesh key={i}>
+              <sphereGeometry args={[0.06, 10, 10]} />
+              <Glow color="#ffffff" />
+            </mesh>
+          ))}
+        </group>
+        <mesh>
+          <icosahedronGeometry args={[0.45, 1]} />
+          <Glow color={color} wire opacity={0.9} />
+        </mesh>
+        <mesh>
+          <sphereGeometry args={[0.2, 20, 20]} />
+          <meshBasicMaterial color="#fff" toneMapped={false} />
+        </mesh>
+      </group>
+      {/* lupa em órbita */}
+      <group ref={lens}>
+        <group position={[2.35, 0, 0]} rotation={[0, Math.PI / 2, 0.5]}>
+          <mesh>
+            <torusGeometry args={[0.5, 0.045, 10, 48]} />
+            <Glow color={GOLD} />
+          </mesh>
+          <mesh>
+            <circleGeometry args={[0.47, 36]} />
+            <meshBasicMaterial color={GOLD} transparent opacity={0.1} side={THREE.DoubleSide} toneMapped={false} depthWrite={false} />
+          </mesh>
+          <mesh position={[0, -0.88, 0]}>
+            <cylinderGeometry args={[0.05, 0.05, 0.7, 10]} />
+            <Glow color={GOLD} />
+          </mesh>
+        </group>
+      </group>
+    </group>
+  );
+}
+
+/* -------------------------------------------------------------- Biblioteca */
+const SPINES = [0.5, 0.64, 0.56, 0.72, 0.6, 0.68, 0.52, 0.76];
+function Library({ color }: P) {
+  const tiers = useRef<THREE.Group>(null!);
+  const pages = useRef<THREE.Group>(null!);
+  const Y = [-1.05, -0.2, 0.65];
+  useFrame((st, dt) => {
+    const t = st.clock.elapsedTime;
+    tiers.current.children.forEach((g, i) => {
+      g.rotation.y += dt * (i % 2 ? -0.16 : 0.2) * (1 - i * 0.1);
+    });
+    pages.current.children.forEach((p, i) => {
+      const a = t * 0.45 + (i / 5) * Math.PI * 2;
+      p.position.set(Math.cos(a) * 2.3, 0.95 + Math.sin(t * 0.8 + i) * 0.35, Math.sin(a) * 2.3);
+      p.rotation.set(Math.sin(t * 1.4 + i) * 0.6, -a + Math.PI / 2, Math.sin(t + i) * 0.3);
+    });
+  });
+  return (
+    <group position={[0, -0.1, 0]}>
+      <group ref={tiers}>
+        {Y.map((y, ti) => (
+          <group key={ti} position={[0, y, 0]}>
+            <mesh position={[0, -0.02, 0]}>
+              <cylinderGeometry args={[1.62, 1.62, 0.04, 64, 1, true]} />
+              <Glow color={ti === 1 ? GOLD : color} opacity={0.8} wire />
+            </mesh>
+            {Array.from({ length: 18 }, (_, i) => {
+              const a = (i / 18) * Math.PI * 2;
+              const h = SPINES[(i + ti * 3) % SPINES.length];
+              const hue = (i + ti) % 6 === 0 ? GOLD : (i + ti) % 4 === 0 ? "#ffffff" : color;
+              return (
+                <group key={i} position={[Math.cos(a) * 1.4, h / 2, Math.sin(a) * 1.4]} rotation={[0, -a + Math.PI / 2, 0]}>
+                  <mesh>
+                    <boxGeometry args={[0.2, h, 0.44]} />
+                    <Glow color={hue} opacity={0.1} />
+                  </mesh>
+                  <mesh>
+                    <boxGeometry args={[0.2, h, 0.44]} />
+                    <Glow color={hue} opacity={0.7} wire />
+                  </mesh>
+                </group>
+              );
+            })}
+          </group>
+        ))}
+      </group>
+      <mesh position={[0, 0.1, 0]}>
+        <sphereGeometry args={[0.16, 18, 18]} />
+        <meshBasicMaterial color="#fff" toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0.1, 0]}>
+        <cylinderGeometry args={[0.02, 0.02, 2.4, 6]} />
+        <Glow color={color} opacity={0.7} />
+      </mesh>
+      <group ref={pages}>
+        {Array.from({ length: 5 }, (_, i) => (
+          <mesh key={i}>
+            <planeGeometry args={[0.5, 0.66]} />
+            <meshBasicMaterial color={i % 2 ? GOLD : color} transparent opacity={0.4} side={THREE.DoubleSide} toneMapped={false} depthWrite={false} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   jarvis: Reactor,
   treino: Body,
   nutricao: Nutrition,
@@ -573,4 +844,7 @@ export const MODELS: Record<ModeId, (p: P) => React.ReactElement> = {
   estudos: Study,
   planejador: Planner,
   habitos: Habits,
+  lab: Lab,
+  pesquisa: Research,
+  biblioteca: Library,
 };

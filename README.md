@@ -29,6 +29,14 @@ Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e fi
 
 Também há **memória local** (as conversas de cada modo ficam salvas neste navegador e a IA recebe o contexto recente), **exportar/importar backup** em JSON validado, app **instalável** (PWA) e **metas** de médio prazo (o MAXIMUS usa as abertas para orientar os conselhos; concluir uma vale 30 XP), voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
 
+## Laboratório, Pesquisa e Biblioteca
+
+Três abas ao lado de Conversa/Missões/Perfil. Cada uma tem a **própria cena 3D** (frasco com átomo e molécula, rede de fontes com lupa, torre de livros) e troca a cor do HUD.
+
+- **Laboratório**: instrumentos que calculam no navegador e desenham gráficos 2D em SVG. Energia e macros (rosca), 1RM e tabela de cargas, ciclos de sono, dinheiro (orçamento 50/30/20, tempo para a meta com gráfico, reserva), agenda de revisão espaçada com curva de esquecimento (**ilustrativa**, e diz isso), respiração guiada (suspiro cíclico, caixa, 4-7-8) e **Roda da Vida** (radar, salva no navegador). Vários têm o botão "pedir ao MAXIMUS", que abre o chat do modo certo com o seu resultado.
+- **Pesquisa**: busca local em biblioteca, conversas salvas e metas, e **dossiê estruturado**: o MAXIMUS reformula a pergunta, separa o estabelecido do incerto, diz o nível de confiança e o que checar na fonte. **Ele não navega na internet**: com IA conectada o prompt proíbe inventar referências; sem IA, o núcleo local só estrutura a pesquisa e aponta fontes do acervo.
+- **Biblioteca**: 37 fontes reais (livros, diretrizes, estudos e métodos) com resumo, ideias-chave e "como aplicar", busca sem acento, filtros por tipo e modo e favoritos. Os resumos são pontos de partida, não substituem a fonte. Sem links, para não apontar para endereço desatualizado.
+
 ## Como o "pensamento" funciona
 
 1. **Filtro de segurança primeiro**, sempre: risco de vida devolve acolhimento + CVV 188 / SAMU 192; tentativa de prompt injection é recusada.
@@ -53,7 +61,7 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 55 testes (cálculos, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 72 testes (cálculos, laboratório, biblioteca, pesquisa, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
 npm run security:probe -- http://localhost:3000     # em outro: 54 ataques reais contra o servidor
@@ -89,8 +97,13 @@ src/app/api/chat/route.ts API endurecida
 src/lib/security.ts       schemas, limites, rate limit, CSRF
 src/lib/modes.ts          modos, referências e prompt de sistema
 src/lib/brain.ts          núcleo local de raciocínio
-src/lib/calc.ts           TMB, macros, IMC, 1RM, orçamento, metas
+src/lib/calc.ts           TMB, macros, IMC, 1RM, orçamento, metas, sono, revisão espaçada
+src/lib/library.ts        acervo da Biblioteca e busca
+src/lib/research.ts       busca local e dossiê
+src/lib/scenes.ts         cenas das ferramentas (lab, pesquisa, biblioteca)
 src/components/models.tsx modelos 3D procedurais (sem assets externos)
+src/components/charts.tsx gráficos 2D em SVG puro (rosca, radar, linha, pirâmide)
+src/components/Lab.tsx, Research.tsx, Library.tsx
 tests/                    vitest
 scripts/security-probe.mjs
 ```

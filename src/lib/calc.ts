@@ -67,3 +67,85 @@ export function round(n: number, d = 0) {
 }
 
 export const brl = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/* ------------------------------------------------------------------ laboratório */
+
+const MIN_CICLO = 90;
+const MIN_ADORMECER = 15;
+
+const toMin = (hhmm: string) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mi = Number(m[2]);
+  return h > 23 || mi > 59 ? null : h * 60 + mi;
+};
+const fromMin = (t: number) => {
+  const x = ((t % 1440) + 1440) % 1440;
+  return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`;
+};
+
+export type OpcaoSono = { ciclos: number; horas: number; hora: string };
+
+/** Ciclos de ~90 min + 15 min para adormecer. Estimativa: o tempo de cada ciclo varia de pessoa para pessoa. */
+export function sonoParaAcordar(acordar: string): OpcaoSono[] | null {
+  const t = toMin(acordar);
+  if (t === null) return null;
+  return [6, 5, 4].map((c) => ({ ciclos: c, horas: round((c * MIN_CICLO) / 60, 1), hora: fromMin(t - c * MIN_CICLO - MIN_ADORMECER) }));
+}
+export function sonoParaDormir(dormir: string): OpcaoSono[] | null {
+  const t = toMin(dormir);
+  if (t === null) return null;
+  return [4, 5, 6].map((c) => ({ ciclos: c, horas: round((c * MIN_CICLO) / 60, 1), hora: fromMin(t + MIN_ADORMECER + c * MIN_CICLO) }));
+}
+
+/** Percentuais de 1RM com carga e repetições estimadas (inverso de Epley). */
+export function tabelaRM(rm: number) {
+  return [100, 95, 90, 85, 80, 75, 70, 65, 60].map((pct) => {
+    const carga = round((rm * pct) / 100, 1);
+    const reps = pct === 100 ? 1 : Math.max(1, Math.round(30 * (rm / carga - 1)));
+    return { pct, carga, reps };
+  });
+}
+
+/** Saldo mês a mês guardando `mensal` com rendimento mensal `taxa` (0.008 = 0,8%). */
+export function serieJuros(inicial: number, mensal: number, taxa: number, meses: number) {
+  const out: { x: number; y: number }[] = [{ x: 0, y: round(inicial, 2) }];
+  let saldo = inicial;
+  for (let i = 1; i <= meses; i++) {
+    saldo = saldo * (1 + taxa) + mensal;
+    out.push({ x: i, y: round(saldo, 2) });
+  }
+  return out;
+}
+
+export const INTERVALOS_REVISAO = [1, 3, 7, 14, 30, 60] as const;
+
+const pad = (n: number) => String(n).padStart(2, "0");
+/** Soma dias a uma data AAAA-MM-DD sem depender de fuso horário. */
+export function somaDias(iso: string, dias: number) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + dias);
+  return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+}
+export const revisoes = (inicio: string) => INTERVALOS_REVISAO.map((d) => ({ dias: d, data: somaDias(inicio, d) }));
+
+/**
+ * Curva de esquecimento ILUSTRATIVA (decaimento exponencial). Cada revisão multiplica a "estabilidade" da memória.
+ * Não é medição: mostra a forma do efeito, não valores reais de uma pessoa.
+ */
+export function curvaRetencao(dias = 60, comRevisao = true) {
+  const pontos: { x: number; y: number }[] = [];
+  let s = 2; // estabilidade inicial em dias
+  let ultimo = 0;
+  const marcos: number[] = comRevisao ? [...INTERVALOS_REVISAO] : [];
+  for (let t = 0; t <= dias; t += 0.5) {
+    if (marcos.length && t >= marcos[0]) {
+      marcos.shift();
+      s *= 2.2;
+      ultimo = t;
+    }
+    pontos.push({ x: t, y: round(Math.exp(-(t - ultimo) / s) * 100, 1) });
+  }
+  return pontos;
+}

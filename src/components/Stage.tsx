@@ -1,19 +1,19 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { OrbitControls } from "@react-three/drei";
+import { Environment, Lightformer, OrbitControls, PerformanceMonitor, Sparkles } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import type { ModeId } from "@/lib/security";
+import type { SceneId } from "@/lib/scenes";
 import { MODELS } from "./models";
 
-type Props = { mode: ModeId; color: string; streak: number; progress: number; reduced?: boolean };
+type Props = { mode: SceneId; color: string; streak: number; progress: number; reduced?: boolean };
 
 /** Troca de modelo com animação: encolhe o atual, troca, e cresce o novo. */
 function Swapper({ mode, color, streak, progress }: Props) {
   const group = useRef<THREE.Group>(null!);
-  const [shown, setShown] = useState<ModeId>(mode);
+  const [shown, setShown] = useState<SceneId>(mode);
   const phase = useRef<"in" | "out">("in");
   const scale = useRef(0.001);
 
@@ -71,21 +71,95 @@ function Dust({ color }: { color: string }) {
   );
 }
 
-/** Piso em grade: dá a noção de plataforma de holograma. */
+/** Piso em grade, pedestal metálico (reflete o ambiente) e anéis de graduação: a "plataforma de holograma". */
 function Floor({ color }: { color: string }) {
+  const ticksA = useRef<THREE.InstancedMesh>(null!);
+  const ticksB = useRef<THREE.InstancedMesh>(null!);
+  const ring = useRef<THREE.Group>(null!);
+  useEffect(() => {
+    const m = new THREE.Object3D();
+    const fill = (mesh: THREE.InstancedMesh, n: number, r: number, big: number) => {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const long = i % big === 0;
+        m.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+        m.rotation.set(0, -a, 0);
+        m.scale.set(long ? 2.2 : 1, 1, 1);
+        m.updateMatrix();
+        mesh.setMatrixAt(i, m.matrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    };
+    fill(ticksA.current, 72, 2.72, 6);
+    fill(ticksB.current, 48, 3.5, 4);
+  }, []);
+  useFrame((_, dt) => {
+    ring.current.rotation.y += dt * 0.08;
+    ticksB.current.rotation.y -= dt * 0.05;
+  });
   return (
     <group position={[0, -2.35, 0]}>
-      <gridHelper args={[16, 32, color, color]} material-transparent material-opacity={0.12} material-toneMapped={false} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[2.35, 2.4, 128]} />
-        <meshBasicMaterial color={color} transparent opacity={0.8} toneMapped={false} side={THREE.DoubleSide} />
+      <gridHelper args={[16, 32, color, color]} material-transparent material-opacity={0.1} material-toneMapped={false} />
+      <mesh position={[0, -0.1, 0]}>
+        <cylinderGeometry args={[2.55, 2.7, 0.2, 96]} />
+        <meshStandardMaterial color="#0c141d" metalness={0.92} roughness={0.28} envMapIntensity={1.4} />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[3.3, 3.31, 128]} />
+      <mesh position={[0, 0.005, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[2.35, 2.4, 128]} />
+        <meshBasicMaterial color={color} transparent opacity={0.9} toneMapped={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0.003, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[1.2, 1.205, 96]} />
         <meshBasicMaterial color={color} transparent opacity={0.35} toneMapped={false} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[2.35, 64]} />
+        <meshBasicMaterial color={color} transparent opacity={0.05} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <group ref={ring}>
+        <instancedMesh ref={ticksA} args={[undefined, undefined, 72]} position={[0, 0.01, 0]}>
+          <boxGeometry args={[0.16, 0.012, 0.018]} />
+          <meshBasicMaterial color={color} toneMapped={false} />
+        </instancedMesh>
+      </group>
+      <instancedMesh ref={ticksB} args={[undefined, undefined, 48]} position={[0, 0.01, 0]}>
+        <boxGeometry args={[0.12, 0.01, 0.014]} />
+        <meshBasicMaterial color={color} transparent opacity={0.5} toneMapped={false} />
+      </instancedMesh>
+    </group>
+  );
+}
+
+/** Feixe de varredura que sobe e desce pelo modelo, dando a sensação de scanner. */
+function Scanner({ color }: { color: string }) {
+  const g = useRef<THREE.Group>(null!);
+  const mat = useRef<THREE.MeshBasicMaterial>(null!);
+  useFrame((st) => {
+    const k = (st.clock.elapsedTime % 7) / 7;
+    g.current.position.y = -2.3 + k * 4.4;
+    mat.current.opacity = Math.sin(k * Math.PI) * 0.55;
+  });
+  return (
+    <group ref={g}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <ringGeometry args={[2.36, 2.4, 128]} />
+        <meshBasicMaterial ref={mat} color={color} transparent blending={THREE.AdditiveBlending} toneMapped={false} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
     </group>
   );
+}
+
+/** Inclina levemente a cena na direção do ponteiro: profundidade sem tirar o controle do usuário. */
+function Tilt({ children, enabled }: { children: React.ReactNode; enabled: boolean }) {
+  const g = useRef<THREE.Group>(null!);
+  useFrame((st, dt) => {
+    const k = Math.min(1, dt * 3);
+    const tx = enabled ? -st.pointer.y * 0.1 : 0;
+    const tz = enabled ? st.pointer.x * 0.05 : 0;
+    g.current.rotation.x += (tx - g.current.rotation.x) * k;
+    g.current.rotation.z += (tz - g.current.rotation.z) * k;
+  });
+  return <group ref={g}>{children}</group>;
 }
 
 /** Ajusta a câmera para telas estreitas (celular), mantendo o modelo inteiro visível. */
@@ -101,23 +175,36 @@ function Rig() {
 }
 
 export default function Stage(props: Props) {
+  const [dpr, setDpr] = useState(1.75); // só desce (nunca volta), para não piscar redimensionando
   return (
     <Canvas
-      dpr={[1, 2]}
+      dpr={[1, dpr]}
       camera={{ fov: 42, near: 0.1, far: 60, position: [0, 0.6, 7.4] }}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       aria-label="Modelo 3D interativo do modo atual. Arraste para girar."
       role="img"
     >
+      {/* se o aparelho não acompanha, baixa a resolução em vez de travar */}
+      <PerformanceMonitor onDecline={() => setDpr(1)} />
       <color attach="background" args={["#06080c"]} />
       <fog attach="fog" args={["#06080c", 9, 22]} />
       <ambientLight intensity={0.5} />
       <pointLight position={[3, 4, 5]} intensity={40} color={props.color} />
       <pointLight position={[-4, -2, -3]} intensity={18} color="#f2b544" />
+      {/* ambiente procedural (sem baixar nada): dá reflexos ao pedestal metálico */}
+      <Environment resolution={128} frames={1}>
+        <Lightformer form="rect" intensity={3} position={[0, 5, 0]} scale={[10, 10, 1]} rotation-x={Math.PI / 2} color={props.color} />
+        <Lightformer form="rect" intensity={2} position={[-5, 1, -2]} scale={[6, 2, 1]} rotation-y={Math.PI / 2} color="#f2b544" />
+        <Lightformer form="ring" intensity={2} position={[4, 0, 3]} scale={3} color="#ffffff" />
+      </Environment>
       <Rig />
       <Dust color={props.color} />
+      <Sparkles count={50} scale={[6, 4.5, 6]} size={2.4} speed={0.25} opacity={0.6} color={props.color} noise={0.6} />
       <Floor color={props.color} />
-      <Swapper {...props} />
+      <Scanner color={props.color} />
+      <Tilt enabled={!props.reduced}>
+        <Swapper {...props} />
+      </Tilt>
       <OrbitControls enablePan={false} enableZoom={false} minPolarAngle={Math.PI / 3.2} maxPolarAngle={Math.PI / 1.8} autoRotate={!props.reduced} autoRotateSpeed={0.5} />
       <EffectComposer multisampling={0}>
         <Bloom intensity={0.9} luminanceThreshold={0.15} luminanceSmoothing={0.4} mipmapBlur />

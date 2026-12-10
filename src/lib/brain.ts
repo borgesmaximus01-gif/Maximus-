@@ -1,4 +1,5 @@
 import * as calc from "./calc";
+import { dossieLocal, isResearch } from "./research";
 import type { Goal, ModeId, Profile } from "./security";
 
 /**
@@ -434,6 +435,8 @@ export function think({ mode, profile, messages, goals }: BrainInput): BrainOutp
       flag: "injecao",
     };
   }
+
+  if (isResearch(ultima)) return { text: dossieLocal(ultima) };
 
   const patch = extract(ultima);
   const perfil: Profile = { ...profile, ...patch };
