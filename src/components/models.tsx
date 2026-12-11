@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { SceneId } from "@/lib/scenes";
+import CerebroModel from "./CerebroModel";
 
 type P = { color: string; streak: number; progress: number };
 
@@ -1047,6 +1048,7 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   aula: Classroom,
   estudio: () => <group />,
   midia: Media,
+  cerebro: CerebroModel,
   lab: Lab,
   pesquisa: Research,
   biblioteca: Library,

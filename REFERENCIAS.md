@@ -34,6 +34,17 @@ Seguidos de memória, não consultados durante esta sessão: OWASP Cheat Sheet S
 
 Os resumos da Biblioteca (37 entradas, cada uma com autor e ano em `src/lib/library.ts`), os cursos da Aula e as perguntas do Atlas são texto próprio, escrito a partir de obras e diretrizes públicas (por exemplo: Clear, *Hábitos Atômicos*; Fogg; Lally et al.; Gollwitzer; Locke e Latham; Brown, Roediger e McDaniel, *Make It Stick*; Ebbinghaus; Organização Mundial da Saúde). Nenhum trecho foi copiado. São introduções, não substituem profissional de saúde, nutrição, educação física ou finanças. Os números e afirmações dos resumos foram escritos de memória e **não foram conferidos de novo contra as fontes nesta sessão**: confira antes de decidir algo importante.
 
+## Redes neurais (aba Cérebro)
+
+Implementadas do zero a partir de ideias publicadas; nenhum código ou peso de terceiros foi copiado.
+
+- Retropropagação: Rumelhart, Hinton e Williams, "Learning representations by back-propagating errors" (1986). Verificada por diferenças finitas em `tests/neural-rede.test.ts`.
+- Adam: Kingma e Ba, "Adam: A Method for Stochastic Optimization" (2014). Dropout: Srivastava et al. (2014).
+- Embeddings: Mikolov et al., "Distributed Representations of Words and Phrases and their Compositionality" (2013), skip-gram com amostragem negativa.
+- Recuperação: BM25 (Robertson e Zaragoza, 2009) combinado com similaridade de cosseno entre embeddings. Ativação em cascata: Collins e Loftus (1975).
+- Hashing de características: Weinberger et al. (2009). PCA por iteração de potência e k-means (Lloyd) para o mapa 3D.
+- Segurança do leitor da web: OWASP, Server-Side Request Forgery Prevention Cheat Sheet (bloqueio de IP privado/metadados, resolução de DNS fixada, revalidação de redirecionamentos). Wikipédia: API pública de busca (`action=query&list=search`), uso sujeito aos termos da Wikimedia.
+
 ## Bibliotecas
 
 | Pacote | Licença |
@@ -43,6 +54,6 @@ Os resumos da Biblioteca (37 entradas, cada uma com autor e ano em `src/lib/libr
 | postprocessing | Zlib |
 | pdf.js (Mozilla, vendorizado em `public/vendor`, v. 2024) | Apache-2.0 (`public/vendor/PDFJS-LICENSE.txt`) |
 | zod | MIT |
-| @fontsource/chakra-petch, @fontsource/ibm-plex-sans | OFL-1.1 (fontes), autoconfiguradas, sem CDN |
+| @fontsource/cormorant-garamond, @fontsource/ibm-plex-sans | OFL-1.1 (fontes), autoconfiguradas, sem CDN |
 | vitest, typescript, @types/* | MIT / Apache-2.0 |
 | axe-core (só desenvolvimento) | MPL-2.0 |

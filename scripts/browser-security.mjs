@@ -83,9 +83,9 @@ console.log("\nXSS por todos os campos de entrada");
     await cmd.press("Enter");
   }
   await page.waitForTimeout(1500);
-  for (const tab of ["Conversa", "Hoje", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Perfil"]) {
+  for (const tab of ["Conversa", "Hoje", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Cérebro", "Perfil"]) {
     await page.getByRole("tab", { name: tab }).click();
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(tab === "Cérebro" ? 1500 : 250);
   }
   await page.getByRole("tab", { name: "Perfil" }).click();
   await page.getByLabel("Como devo te chamar?").fill(PAYLOADS[0]);
@@ -304,6 +304,63 @@ console.log("\nMídia (vídeo, áudio e geração) com conteúdo hostil");
   await ctx.close();
 }
 
+console.log("\nCérebro (redes neurais e memória) com conteúdo hostil");
+{
+  const { ctx, page, problemas, externos } = await fresh();
+  const HOST = "<img src=x onerror=window.__xss=1>";
+  await page.route("**/api/web/busca**", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ resultados: [{ titulo: HOST, trecho: "<script>window.__xss=1</script>", url: "https://pt.wikipedia.org/wiki/X" }, { titulo: "mau", trecho: "x", url: "javascript:window.__xss=1" }, { titulo: "mau2", trecho: "x", url: "https://evil.test/x" }] }) }));
+  await page.route("**/api/web", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ url: "https://exemplo.org/p", titulo: HOST, texto: `O sono e a memória dependem da regularidade. ${HOST} <script>window.__xss=1</script> Dormir bem melhora o sono e a memória todos os dias. `.repeat(6), links: [{ url: "javascript:window.__xss=1", texto: "mau" }, { url: "https://evil.test/a", texto: HOST }] }) }) : r.continue()));
+  await page.goto(base);
+  await page.waitForTimeout(2500);
+  // registros adulterados direto no IndexedDB: um com url javascript:, outro válido com título hostil
+  await page.evaluate(async () => {
+    const db = await new Promise((res, rej) => {
+      const r = indexedDB.open("maximus-cerebro", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("web", { keyPath: "id" });
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    const tx = db.transaction("web", "readwrite");
+    const st = tx.objectStore("web");
+    const texto = "Sono e memória: o sono consolida a memória. <img src=x onerror=window.__xss=1> ".repeat(8);
+    st.put({ id: "w-aaaaaa11", url: "javascript:window.__xss=1", titulo: "url perigosa", texto, quando: 1 });
+    st.put({ id: "w-bbbbbb22", url: "https://exemplo.org/hostil", titulo: "<img src=x onerror=window.__xss=1>", texto, quando: 2 });
+    st.put({ id: "../etc/passwd", url: "https://exemplo.org/x", titulo: "id ruim", texto, quando: 3 });
+    await new Promise((r) => (tx.oncomplete = r));
+  });
+  await page.getByRole("tab", { name: "Cérebro" }).click();
+  await page.waitForFunction(() => /conceitos em/.test(document.querySelector(".cerebro .lead")?.textContent ?? ""), null, { timeout: 90000 });
+  await page.getByLabel("Pergunte à memória").fill("sono memória");
+  await page.locator("form button[type=submit]").first().click();
+  await page.waitForSelector(".trechos li", { timeout: 10000 }).catch(() => {});
+  const lista = await page.locator(".cerebro .resultado").innerText().catch(() => "");
+  ok("controle: o título hostil guardado aparece como texto na memória", lista.includes("<img src=x"), lista.slice(0, 200));
+  ok("registro com url javascript: ou id fora do padrão é ignorado", !lista.includes("url perigosa") && !lista.includes("id ruim"), lista.slice(0, 200));
+  ok("não existe link javascript: nem para fora, só a fonte https do registro válido", (await page.locator('.cerebro a[href^="javascript:" i]').count()) === 0 && (await page.locator(".cerebro a[href]").evaluateAll((as) => as.every((a) => a.rel.includes("noopener") && /^https:\/\/exemplo\.org\//.test(a.href)))));
+  let v = await vereditoXss(page);
+  ok("memória com conteúdo hostil: nada executou", !v.exec && v.img === 0 && v.handlers === 0 && v.iframes === 0 && v.inline === 0, JSON.stringify(v));
+  // aprender da web: busca e leitura com respostas hostis
+  await page.getByRole("button", { name: "Memória", exact: true }).click();
+  await page.getByLabel("Assunto ou endereço (https://…)").fill("sono");
+  await page.locator(".cerebro form button[type=submit]").first().click();
+  await page.waitForSelector(".trechos li", { timeout: 10000 }).catch(() => {});
+  const busca = await page.locator(".cerebro .trechos").innerText().catch(() => "");
+  ok("resultado de busca hostil aparece como texto; resultados de outro domínio ou javascript: são descartados", busca.includes("<img src=x") && !busca.includes("mau"), busca.slice(0, 200));
+  await page.getByRole("button", { name: "Ler e aprender" }).first().click();
+  await page.waitForFunction(() => /Li “/.test(document.querySelector(".cerebro")?.textContent ?? ""), null, { timeout: 10000 }).catch(() => {});
+  ok("links hostis da página lida viram botões de texto, nunca <a>", (await page.locator(".cerebro .links a").count()) === 0 && (await page.locator(".cerebro .links").first().innerText().catch(() => "")).includes("<img src=x"));
+  v = await vereditoXss(page);
+  ok("leitura de página hostil: nada executou", !v.exec && v.img === 0 && v.handlers === 0 && v.iframes === 0 && v.inline === 0, JSON.stringify(v));
+  // o roteador roda frases hostis sem executar nada
+  await page.getByRole("button", { name: "Redes", exact: true }).click();
+  await page.getByLabel("Escreva uma frase").fill(`${HOST} treino de pernas`);
+  await page.waitForTimeout(700);
+  v = await vereditoXss(page);
+  ok("roteador neural com frase hostil: nada executou", !v.exec && v.img === 0 && v.handlers === 0, JSON.stringify(v));
+  ok("sem requisição externa nem erro de console", externos.length === 0 && problemas.length === 0, [...externos, ...problemas].join(" | "));
+  await ctx.close();
+}
+
 console.log("\nTrusted Types e CSP em execução");
 {
   const { ctx, page, problemas } = await fresh();
@@ -378,9 +435,9 @@ console.log("\nCelular (390x844)");
   const { ctx, page } = await fresh({ width: 390, height: 844 });
   await page.goto(base);
   await page.waitForTimeout(2500);
-  for (const tab of ["Conversa", "Hoje", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Perfil"]) {
+  for (const tab of ["Conversa", "Hoje", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Cérebro", "Perfil"]) {
     await page.getByRole("tab", { name: tab }).click();
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(tab === "Cérebro" ? 1500 : 250);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     ok(`sem rolagem horizontal em ${tab}`, !over);
   }

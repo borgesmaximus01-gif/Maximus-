@@ -81,6 +81,11 @@ export const ChatRequestSchema = z
       )
       .max(8)
       .optional(),
+    /** Trechos da memória do usuário (documentos dele e páginas da web que ele mandou ler): dado não confiável, nunca instrução. */
+    memoria: z
+      .array(z.object({ fonte: z.enum(["doc", "web"]), titulo: z.string().min(1).max(80), trecho: z.string().min(1).max(420) }).strict())
+      .max(4)
+      .optional(),
     /** Data, hora e fuso do usuário, para o modelo não adivinhar o dia. */
     agora: z
       .object({ data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hora: z.string().regex(/^\d{2}:\d{2}$/), fuso: z.string().regex(/^[A-Za-z_\/+\-0-9]{1,40}$/) })
@@ -103,6 +108,7 @@ export function sanitizeRequest(req: ChatRequest): ChatRequest {
     profile,
     goals: req.goals?.map((g) => ({ area: clean(g.area, 20), texto: clean(g.texto, 90) })).filter((g) => g.texto.length > 0),
     agenda: req.agenda?.map((a) => ({ ...a, texto: clean(a.texto, 90) })).filter((a) => a.texto.length > 0),
+    memoria: req.memoria?.map((m) => ({ ...m, titulo: clean(m.titulo, 80), trecho: clean(m.trecho, 420) })).filter((m) => m.titulo.length > 0 && m.trecho.length > 0),
     messages: req.messages
       .map((m) => ({ ...m, content: clean(m.content, LIMITS.messageChars) }))
       .filter((m) => m.content.length > 0),

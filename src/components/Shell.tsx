@@ -42,6 +42,8 @@ import { ATLAS_MAP } from "@/lib/atlas";
 import { CenaSchema, MAX_OBJS, casa, criar, mudar, remover } from "@/lib/studio";
 import Estudio from "./Estudio";
 import Midia from "./Midia";
+import Cerebro, { type PedidoCerebro } from "./Cerebro";
+import { garantirRoteador, memoriaParaChat, type TrechoChat } from "@/lib/neural/sessao";
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import Aula from "./Aula";
 import Hoje from "./Hoje";
@@ -71,6 +73,7 @@ const TABS: [Tab, string][] = [
   ["aula", "Aula"],
   ["estudio", "Estúdio"],
   ["midia", "Mídia"],
+  ["cerebro", "Cérebro"],
   ["lab", "Lab"],
   ["pesquisa", "Pesquisa"],
   ["biblioteca", "Biblioteca"],
@@ -117,6 +120,8 @@ export default function Shell() {
   const [peca, setPeca] = useState<string | null>(null);
   const [img, setImg] = useState<EstadoImagem | null>(null);
   const [pedidoVideo, setPedidoVideo] = useState<{ texto: string; n: number } | undefined>();
+  const [pedidoCerebro, setPedidoCerebro] = useState<PedidoCerebro | undefined>();
+  const [sugestao, setSugestao] = useState<{ modo: ModeId; conf: number } | null>(null);
   const [autoSearch, setAutoSearch] = useState({ q: "", n: 0 });
   const [autoLib, setAutoLib] = useState({ q: "", n: 0 });
   const [voz, setVoz] = useState(false);
@@ -179,7 +184,7 @@ export default function Shell() {
   const progress = total ? feitos / total : 0;
 
   const send = useCallback(
-    async (text: string, forceMode?: ModeId, calado = false): Promise<string | undefined> => {
+    async (text: string, forceMode?: ModeId, calado = false, memoriaExtra?: TrechoChat[]): Promise<string | undefined> => {
       const content = text.trim().slice(0, LIMITS.messageChars);
       if (!content || busy) return undefined;
       const mode = forceMode ?? modeNow;
@@ -197,6 +202,9 @@ export default function Shell() {
         .slice(0, 8)
         .map((t) => ({ texto: t.texto, data: t.data, ...(t.hora ? { hora: t.hora } : {}) }));
       const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      // Memória do usuário (documentos e páginas lidas): só segue se ele ligou a opção ou pediu "perguntar com isso".
+      const trechos = memoriaExtra ?? memoriaParaChat(content);
+      if (trechos.length) setToast({ msg: `Memória: enviei ${trechos.length} trecho${trechos.length > 1 ? "s" : ""} seu${trechos.length > 1 ? "s" : ""} junto com esta pergunta.` });
       const payload = {
         mode,
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
@@ -204,6 +212,7 @@ export default function Shell() {
         goals: state.goals.filter((g) => !g.feito).slice(0, 8).map((g) => ({ area: g.area, texto: g.texto })),
         agente: Object.hasOwn(AGENTS, state.agente) ? state.agente : "max",
         agenda,
+        ...(trechos.length ? { memoria: trechos } : {}),
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
       };
       let reply: Msg;
@@ -265,17 +274,41 @@ export default function Shell() {
 
   const setAtlasStable = useCallback((id: string | null) => setAtlas(id), []);
   const submitRef = useRef<(t: string) => void>(() => {});
+  // A faixa de abas rola: mantém a aba ativa à vista.
+  useEffect(() => {
+    document.querySelector<HTMLElement>('.tabs [aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [tab]);
+
   const speech = useSpeech((t) => submitRef.current(t));
 
   /** Leva o usuário ao chat do modo certo e já envia a pergunta (usado por Laboratório, Biblioteca, Pesquisa e Aula). */
-  const ask = (target: ModeId, text: string) => {
+  const ask = (target: ModeId, text: string, trechos?: TrechoChat[]) => {
     setMode(target);
     setTab("chat");
-    void send(text, target);
+    void send(text, target, false, trechos);
   };
 
   /* ---------------------------------------------------------------- linha de comando */
   const preview = useMemo(() => (input.trim() ? interpret(input) : null), [input]);
+
+  // Roteador neural: com 4+ palavras e sem comando reconhecido, a rede lê a frase e sugere o assunto certo.
+  useEffect(() => {
+    const t = input.trim();
+    if (preview || t.split(/\s+/).length < 4) {
+      setSugestao(null);
+      return;
+    }
+    const id = setTimeout(() => {
+      garantirRoteador().then(
+        (r) => {
+          const x = r.rotear(t);
+          setSugestao(x.confianca >= 0.6 && x.modo !== modeNow ? { modo: x.modo, conf: x.confianca } : null);
+        },
+        () => setSugestao(null),
+      );
+    }, 350);
+    return () => clearTimeout(id);
+  }, [input, preview, modeNow]);
 
   /** Executa uma ação. Devolve a mensagem de confirmação, ou null se não deu para executar (aí vai para a conversa). */
   const run = (a: Action): string | null => {
@@ -373,6 +406,10 @@ export default function Shell() {
         setTab("estudio");
         void gerarEstudio(a.desc, false).then((m) => setToast({ msg: m }));
         return ok("Pedindo o modelo à IA…", false);
+      case "cerebro":
+        setPedidoCerebro((x) => ({ tipo: a.tipo, texto: a.texto, n: (x?.n ?? 0) + 1 }));
+        setTab("cerebro");
+        return ok(a.tipo === "pensar" ? "Pensando na memória…" : "Indo aprender…", false);
       case "video":
         setPedidoVideo((x) => ({ texto: a.prompt, n: (x?.n ?? 0) + 1 }));
         setTab("midia");
@@ -653,6 +690,8 @@ export default function Shell() {
 
           {tab === "midia" && <Midia pedidoVideo={pedidoVideo} />}
 
+          {tab === "cerebro" && <Cerebro pedido={pedidoCerebro} onAsk={ask} modoAtual={mode} onMode={setMode} />}
+
           {tab === "biblioteca" && (
             <Library filter={libFilter} onFilter={setLibFilter} favoritos={state.favoritos} onFav={(id) => setState((s) => toggleFavorito(s, id))} onAsk={ask} openId={openBook} auto={autoLib} />
           )}
@@ -712,7 +751,25 @@ export default function Shell() {
           }}
         >
           <p className={`cmd-read ${preview ? "on" : ""}`} aria-live="polite">
-            {input.trim() ? (preview ? <>Entendi: <b>{preview.preview}</b></> : <>Vai para o MAXIMUS · {m.nome}</>) : <>Escreva o que quer fazer, em português.</>}
+            {input.trim() ? (
+              preview ? (
+                <>Entendi: <b>{preview.preview}</b></>
+              ) : (
+                <>
+                  Vai para o MAXIMUS · {m.nome}
+                  {sugestao && (
+                    <>
+                      {" "}
+                      <button type="button" className="sugestao" onClick={() => setMode(sugestao.modo)} title="Trocar de modo">
+                        A rede neural acha que é {MODE_MAP[sugestao.modo].nome} ({Math.round(sugestao.conf * 100)}%). Trocar
+                      </button>
+                    </>
+                  )}
+                </>
+              )
+            ) : (
+              <>Escreva o que quer fazer, em português.</>
+            )}
           </p>
           <div className="cmd-row">
             <textarea

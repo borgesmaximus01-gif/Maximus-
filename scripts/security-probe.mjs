@@ -252,6 +252,46 @@ await check("/api/estudio, /api/imagem e /api/video: limite de taxa aciona 429",
   return a.includes(429) && b.includes(429) && c.includes(429);
 });
 
+section("API /api/web e /api/web/busca (leitor da web: SSRF)", "trusted");
+{
+  const postWeb = (obj, h = {}, raw) => req({ method: "POST", path: "/api/web", headers: own(h), body: raw ?? JSON.stringify(obj) });
+  await check("/api/web: GET → 405 com Allow: POST", async () => {
+    const r = await req({ path: "/api/web", headers: own() });
+    return r.status === 405 && r.headers.allow === "POST";
+  });
+  for (const m of ["PUT", "DELETE", "PATCH"]) await check(`/api/web: ${m} → 405`, async () => (await req({ method: m, path: "/api/web", headers: own(), body: "{}" })).status === 405);
+  await check("/api/web: Content-Type errado → 415", async () => (await postWeb({ url: "https://example.org/" }, { "content-type": "text/plain" })).status === 415);
+  await check("/api/web: Origin de outro site → 403", async () => (await postWeb({ url: "https://example.org/" }, { origin: "https://evil.example" })).status === 403);
+  await check("/api/web: Sec-Fetch-Site: cross-site → 403", async () => (await postWeb({ url: "https://example.org/" }, { "sec-fetch-site": "cross-site" })).status === 403);
+  await check("/api/web: JSON inválido, campo extra e __proto__ → 400", async () => (await postWeb(null, {}, "{nope")).status === 400 && (await postWeb({ url: "https://example.org/", extra: 1 })).status === 400 && (await postWeb(null, {}, '{"url":"https://example.org/","__proto__":{"admin":true}}')).status === 400);
+  await check("/api/web: corpo de 100 KB → 413", async () => (await postWeb(null, {}, "x".repeat(100_000))).status === 413);
+  await check("/api/web: SSRF (loopback, rede interna, metadados de nuvem, IPv6, formas numéricas, esquemas, portas) → 400, sem conectar", async () => {
+    const alvos = [
+      `http://127.0.0.1:${target.port}/api/chat`, "http://localhost/", "http://localhost:3000/", "http://127.1/", "http://0x7f000001/", "http://2130706433/", "http://0177.0.0.1/", "http://0.0.0.0/",
+      "http://169.254.169.254/latest/meta-data/", "http://metadata.google.internal/", "http://100.100.100.200/", "http://10.0.0.1/", "http://172.16.0.1/", "http://192.168.1.1/",
+      "http://[::1]/", "http://[::ffff:127.0.0.1]/", "http://[fd00::1]/", "http://[fe80::1]/",
+      "file:///etc/passwd", "ftp://example.org/", "gopher://example.org/", "javascript:alert(1)", "data:text/html,oi",
+      "http://user:pass@example.org/", "https://example.org:22/", "https://example.org:8443/", "http://intranet/", "http://app.local/", "",
+    ];
+    for (const url of alvos) {
+      const r = await postWeb({ url }, { "x-real-ip": "10.55.0.1" + (ipN++ % 200) });
+      if (r.status !== 400) return `${url} → ${r.status}`;
+    }
+    return true;
+  });
+  await check("/api/web: limite de taxa aciona 429", async () => {
+    const codigos = [];
+    for (let i = 0; i < 18; i++) codigos.push((await req({ method: "POST", path: "/api/web", headers: { ...own(), "x-real-ip": "10.88.0.1" }, body: JSON.stringify({ url: "http://127.0.0.1/" }) })).status);
+    return codigos.includes(429) && codigos[0] === 400;
+  });
+  const bu = (qs, h = {}) => req({ path: `/api/web/busca${qs}`, headers: { host: target.host, "sec-fetch-site": "same-origin", "x-real-ip": ip(), ...h } });
+  await check("/api/web/busca: sem q, q curto/longo, lang inválido e parâmetro extra → 400", async () => {
+    for (const q of ["", "?q=a", `?q=${"a".repeat(121)}`, "?q=sono&lang=fr", "?q=sono&host=evil.test", "?q=sono&url=http://127.0.0.1/"]) if ((await bu(q)).status !== 400) return q;
+    return true;
+  });
+  await check("/api/web/busca: Origin de outro site → 403 e POST → 405", async () => (await bu("?q=sono", { origin: "https://evil.example" })).status === 403 && (await req({ method: "POST", path: "/api/web/busca", headers: own(), body: "{}" })).status === 405);
+}
+
 section("API /api/books (Internet Archive)");
 const books = (qs, h = {}) => req({ method: "GET", path: `/api/books${qs}`, headers: { host: target.host, "sec-fetch-site": "same-origin", "x-real-ip": ip(), ...h } });
 await check("sem parâmetros → 400", async () => (await books("")).status === 400);

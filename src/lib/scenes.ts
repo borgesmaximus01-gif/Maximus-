@@ -1,7 +1,7 @@
 import type { ModeId } from "./security";
 
 /** Cenas extras (ferramentas) além dos 10 modos. Cada uma tem seu próprio modelo 3D e cor. */
-export const TOOL_IDS = ["hoje", "aula", "estudio", "midia", "lab", "pesquisa", "biblioteca"] as const;
+export const TOOL_IDS = ["hoje", "aula", "estudio", "midia", "cerebro", "lab", "pesquisa", "biblioteca"] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type SceneId = ModeId | ToolId;
 
@@ -29,6 +29,12 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     funcao: "Edite vídeo e áudio no navegador e gere vídeos por IA. Corte, cor, velocidade, título e exportação.",
     status: "Ilha de edição pronta",
     cor: "#5b7dff",
+  },
+  cerebro: {
+    nome: "Cérebro",
+    funcao: "Redes neurais de verdade, treinadas aqui: elas leem, associam e lembram. Ensine o MAXIMUS com a web e seus documentos.",
+    status: "Redes neurais em operação",
+    cor: "#e6bb5a",
   },
   lab: {
     nome: "Laboratório",

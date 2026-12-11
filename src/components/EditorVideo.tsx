@@ -357,7 +357,7 @@ function desenhar(g: CanvasRenderingContext2D, v: HTMLVideoElement, w: number, h
   }
   if (a.titulo) {
     const tam = Math.round(h * 0.07);
-    g.font = `600 ${tam}px "Chakra Petch", system-ui, sans-serif`;
+    g.font = `600 ${tam}px "IBM Plex Sans", system-ui, sans-serif`;
     g.textAlign = "center";
     g.textBaseline = "middle";
     const y = a.posTitulo === "topo" ? h * 0.12 : a.posTitulo === "centro" ? h * 0.5 : h * 0.88;

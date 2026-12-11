@@ -65,7 +65,7 @@ async function askModel(key: string, body: ReturnType<typeof sanitizeRequest>): 
   const timer = setTimeout(() => ctrl.abort(), 45_000);
   try {
     const ultima = body.messages[body.messages.length - 1]?.content ?? "";
-    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
+    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
     const base: Msg[] = [{ role: "system", content: sistema }, ...body.messages];
     const draft = await chatOnce(key, base, ctrl.signal, 700);
     if (!draft) return "";

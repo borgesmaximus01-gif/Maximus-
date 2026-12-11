@@ -57,6 +57,17 @@ Três abas ao lado de Conversa/Missões/Perfil. Cada uma tem a **própria cena 3
 - **Clássicos e Internet Archive** (dentro da Biblioteca): 135 livros famosos em 12 áreas (literatura brasileira e mundial, filosofia, política, ciência, negócios, desenvolvimento pessoal, psicologia, saúde, espiritualidade, aventura, tecnologia). O app guarda só título, autor e ano; o botão "Procurar para ler" consulta o **Internet Archive** (`/api/books`) e abre a edição no site deles. Nenhum texto de livro é copiado ou hospedado aqui.
 - **Meus documentos** (dentro da Biblioteca): importe seus próprios `.txt`, `.md` e `.pdf` (até 20 MB). Ficam só no seu navegador (IndexedDB), a busca é local, o texto é sempre exibido como texto (nunca HTML) e só vai ao MAXIMUS se você clicar em "Perguntar" num trecho. PDFs são lidos com o pdf.js (Mozilla, Apache-2.0), servido do próprio site; PDF escaneado, sem camada de texto, não funciona.
 
+## Cérebro: redes neurais que funcionam de verdade
+
+A aba **Cérebro** (comando: "cérebro", "rede neural", "memória") roda redes neurais escritas do zero neste projeto (`src/lib/neural/`, sem biblioteca de IA), treinadas no seu navegador enquanto você olha:
+
+- **Rede de assuntos** (roteador): perceptron multicamada (2048 entradas por hash de palavras, 48 neurônios ReLU, 10 saídas softmax), com retropropagação escrita à mão (o teste confere os gradientes contra diferenças finitas), otimizador Adam, dropout de entrada e L2. Classifica sua frase em um dos dez modos. A aba **Redes** mostra as ativações reais, a curva de perda/validação e quais palavras pesaram (oclusão). Você pode corrigir a rede ("Ensinar") e a correção fica salva e entra no próximo treino. No chat, se a rede discordar do modo atual com confiança ≥ 60%, aparece uma sugestão discreta.
+- **Memória associativa**: embeddings de palavras treinados por *skip-gram com amostragem negativa* (a ideia do word2vec), 24 dimensões, sobre o conteúdo do app, seus documentos e as páginas que você mandar ler. A busca combina similaridade de embeddings com BM25. O "pensamento" é **ativação em cascata** num grafo de conceitos (cada passo acende vizinhos e inibe os fracos), e o mapa 3D mostra exatamente isso: cada ponto é uma palavra, a posição vem de uma projeção PCA dos vetores aprendidos, as cores são grupos por k-means.
+- **Aprender da internet**: `aprenda https://…` lê **uma página pública que você indicar** (servidor `/api/web`, bloqueado contra SSRF: só http/https nas portas 80/443, sem IP privado/loopback/metadados de nuvem, DNS resolvido uma vez e fixado, redirecionamentos revalidados, limites de tamanho/tempo/tipo, só texto) e "aprenda sobre X" busca na Wikipédia (`/api/web/busca`). A página vira passagens na memória (até 60 páginas, só no seu navegador) e a rede reaprende sozinha.
+- **Memória no chat** (desligada por padrão): se você marcar a opção, até 3 trechos dos *seus* documentos/páginas relevantes à pergunta vão junto com ela, dentro de um bloco que o prompt marca como dado não confiável.
+
+**Limites honestos.** Não existe "engenharia reversa" dos modelos fechados mais avançados: os pesos não são públicos. O que foi feito é implementar, do zero, ideias publicadas (retropropagação, Adam, skip-gram, BM25, ativação em cascata) e usá-las de verdade. As redes são **pequenas**: o roteador acerta cerca de 70–75% de frases que nunca viu (conjunto de validação separado, medido no teste), os embeddings têm dezenas de milhares de parâmetros, não bilhões. E o app **não lê "toda a internet"**: lê o que você manda ler, uma página por vez, mais a busca na Wikipédia. A busca na Wikipédia foi testada só contra respostas simuladas (o ambiente de desenvolvimento não alcançava a Wikipédia); a leitura de página foi testada ao vivo. Desligue a leitura da web com `MAXIMUS_WEB=0`; ajuste o limite com `MAXIMUS_RATE_WEB` (padrão 12/min por IP).
+
 ## Como o "pensamento" funciona
 
 1. **Filtro de segurança primeiro**, sempre: risco de vida devolve acolhimento + CVV 188 / SAMU 192; tentativa de prompt injection é recusada.
@@ -83,17 +94,17 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 232 testes (cálculos, comandos, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, cérebro, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 310 testes (cálculos, comandos, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
-npm run security:probe -- http://localhost:3000     # em outro: 134 verificações reais contra o servidor
+npm run security:probe -- http://localhost:3000     # em outro: 147 verificações reais contra o servidor
 # e, sem a variável, prova que cabeçalhos de IP forjados não burlam o limite:
 npm start   # outro terminal / porta
 npm run security:probe -- http://localhost:3000 --untrusted   # verificações com cabeçalhos de IP forjados
 npm run security:audit
 ```
 
-A sonda (`scripts/security-probe.mjs`) verifica as três rotas de IA (`/api/chat`, `/api/chat/stream`, `/api/estudio`, `/api/imagem`, `/api/video`: método, origem, tipo, tamanho, schema, taxa), cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
+A sonda (`scripts/security-probe.mjs`) verifica as três rotas de IA (`/api/chat`, `/api/chat/stream`, `/api/estudio`, `/api/imagem`, `/api/video`, e o leitor `/api/web`: método, origem, tipo, tamanho, schema, taxa), cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
 
 ### Limitações conhecidas (leia antes de publicar)
 
@@ -152,8 +163,11 @@ src/app/api/books/        busca de livros (GET, mesma origem, host fixo)
 src/components/models.tsx modelos 3D procedurais (sem assets externos)
 src/components/charts.tsx gráficos 2D em SVG puro (rosca, radar, linha, pirâmide)
 src/components/Lab.tsx, Research.tsx, Library.tsx
+src/lib/neural/           redes neurais: mlp (retropropagação, Adam), roteador, embeddings, memória, sessão
+src/lib/web/, src/app/api/web/   leitor da web contra SSRF e busca na Wikipédia
+src/components/Cerebro.tsx, CerebroModel.tsx   aba Cérebro e mapa 3D
 tests/                    vitest
-scripts/security-probe.mjs     ataques ao servidor (134 verificações)
+scripts/security-probe.mjs     ataques ao servidor (147 verificações)
 scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright)
 ```
 
