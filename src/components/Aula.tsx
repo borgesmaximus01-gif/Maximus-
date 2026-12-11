@@ -19,7 +19,7 @@ type Props = {
   /** curso pedido por comando ("comece a aula de sono") */
   cursoInicial?: string;
   /** pedido livre que não casou com nenhuma aula pronta: vai direto para a criação sob medida */
-  pedidoInicial?: string;
+  temaInicial?: string;
   speak?: (t: string) => void;
 };
 
@@ -136,10 +136,10 @@ function guardarGerada(pedido: PedidoAula, curso: Curso) {
 }
 
 /* ----------------------------------------------------------------- tela */
-export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, pedidoInicial, speak }: Props) {
+export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, temaInicial, speak }: Props) {
   const [ativo, setAtivo] = useState<Curso | null>(cursoInicial && CURSO_MAP[cursoInicial] ? CURSO_MAP[cursoInicial] : null);
   const [geradas, setGeradas] = useState<Curso[]>([]);
-  const [pedido, setPedido] = useState(pedidoInicial ?? "");
+  const [pedido, setPedido] = useState(temaInicial ?? "");
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   const [criando, setCriando] = useState(false);
   const ctrl = useRef<AbortController | null>(null);
@@ -191,12 +191,12 @@ export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, pe
 
   const pedidoFeito = useRef<string | null>(null);
   useEffect(() => {
-    if (pedidoInicial && pedidoFeito.current !== pedidoInicial) {
-      pedidoFeito.current = pedidoInicial;
-      setPedido(pedidoInicial);
-      void criar(pedidoInicial);
+    if (temaInicial && pedidoFeito.current !== temaInicial) {
+      pedidoFeito.current = temaInicial;
+      setPedido(temaInicial);
+      void criar(temaInicial);
     }
-  }, [pedidoInicial, criar]);
+  }, [temaInicial, criar]);
 
   if (!ativo) {
     const todas = [...geradas, ...CURSOS];

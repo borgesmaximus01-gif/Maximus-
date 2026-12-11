@@ -1,5 +1,6 @@
 "use client";
 
+import SalaDeAula from "./SalaDeAula";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -914,49 +915,6 @@ function Today({ color, progress }: P) {
   );
 }
 
-/* ------------------------------------------------------------ Sala de aula */
-/** Sala limpa: só uma lousa ampla com moldura e um atril. Sem carteiras, sem cadeiras, sem objetos soltos. */
-function Classroom({ color }: P) {
-  const luz = useRef<THREE.Mesh>(null!);
-  useFrame((st) => {
-    (luz.current.material as THREE.MeshBasicMaterial).opacity = 0.05 + Math.sin(st.clock.elapsedTime * 0.8) * 0.012;
-  });
-  const linhas = [0.62, 0.3, -0.02, -0.34];
-  return (
-    <group position={[0, -0.15, 0]}>
-      {/* lousa */}
-      <mesh position={[0, 1.2, -1.2]}>
-        <boxGeometry args={[4.6, 2.5, 0.08]} />
-        <meshPhysicalMaterial color="#0a0a0b" metalness={0.2} roughness={0.55} clearcoat={0.4} />
-      </mesh>
-      <mesh ref={luz} position={[0, 1.2, -1.15]}>
-        <planeGeometry args={[4.4, 2.3]} />
-        <meshBasicMaterial color={color} transparent opacity={0.05} toneMapped={false} depthWrite={false} />
-      </mesh>
-      <group position={[0, 1.2, -1.14]}>
-        <Frame size={[4.6, 2.5, 0.05]} color={GOLD} />
-      </group>
-      {linhas.map((y, i) => (
-        <mesh key={i} position={[-1.1 + (i % 2) * 0.1, 1.2 + y, -1.12]}>
-          <boxGeometry args={[i === 1 ? 1.2 : 1.9 - i * 0.2, 0.03, 0.01]} />
-          <Glow color={i === 1 ? GOLD : "#ffffff"} opacity={0.8} />
-        </mesh>
-      ))}
-      {/* atril do professor */}
-      <group position={[1.55, 0, 0.2]}>
-        <mesh position={[0, 0.55, 0]}>
-          <boxGeometry args={[0.55, 1.1, 0.4]} />
-          <meshPhysicalMaterial color="#0d0c0a" metalness={0.6} roughness={0.35} clearcoat={0.8} />
-        </mesh>
-        <mesh position={[0, 1.12, 0]} rotation={[-0.25, 0, 0]}>
-          <boxGeometry args={[0.62, 0.04, 0.46]} />
-          <meshPhysicalMaterial color={GOLD} metalness={0.9} roughness={0.25} />
-        </mesh>
-      </group>
-    </group>
-  );
-}
-
 /* --------------------------------------------------------------- Mídia */
 const BARRAS = Array.from({ length: 18 }, (_, i) => i);
 function Media({ color }: P) {
@@ -1254,7 +1212,7 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   imperio: () => <Imperio />,
   camera: Lens,
   conexoes: Rede,
-  aula: Classroom,
+  aula: SalaDeAula,
   estudio: () => <group />,
   midia: Media,
   cerebro: CerebroModel,

@@ -213,6 +213,16 @@ Ordem de prioridade: chave do usuário, depois a IA do navegador, depois a chave
 
 O Nemotron não roda no navegador (não há versão compilada para WebGPU e os modelos têm dezenas de bilhões de parâmetros): só pela chave do OpenRouter ou da NVIDIA.
 
+## Aula sob demanda, sala 3D e IA aberta
+
+**Diga o tema, a aula se monta.** Em Aprendizado → Aula (ou no chat: "me ensina sobre juros compostos") o MAXIMUS monta uma aula de 5 a 6 passos sobre **qualquer assunto**: o professor fala, escreve os pontos no **quadro de uma sala de aula em 3D** (carteiras, estante, janela, relógio, globo; o professor gesticula, aponta e mexe a boca enquanto fala) e faz uma pergunta antes de seguir. Com uma IA ligada, a aula é escrita por ela (`src/lib/aulaLivre.ts`; o prompt proíbe inventar fatos, e a tela avisa para conferir o que for importante). Sem IA nenhuma, a aula é montada a partir do **verbete da Wikipédia** do tema (as perguntas são de completar uma palavra do texto), e a tela diz isso. Aulas prontas continuam na lista.
+
+**Agentes só ajudam, sem seletor.** O menu "Especialista" saiu do chat. A cada mensagem, `src/lib/agenteAuto.ts` escolhe o agente cuja área e missão mais combinam com o texto (e com o modo); se nenhum se destacar, o Max assume. Os métodos de pensar de cada agente continuam entrando no prompt, só que sem você precisar ver ou escolher.
+
+**Pensar além das contas.** O cérebro local (regras, contas, planos) **não é uma IA geral**; quem responde qualquer coisa é um modelo de linguagem. Por isso o chat mostra um aviso quando nenhuma IA está ligada, com dois botões: **Ligar a IA aberta (sem chave)** e **colar chave NVIDIA, OpenRouter, Groq ou Gemini**. A "IA aberta" usa um serviço público de terceiros (Pollinations) que não pede chave nem conta: é de graça, mas **mais lenta e menos capaz** que os modelos grandes, pode sair do ar ou mudar de regras, e **as suas perguntas passam por esse serviço**. Eu não consegui testá-la a partir do ambiente de desenvolvimento (rede bloqueada); testei o caminho do código (cabeçalho sem `Authorization`, conselho de um modelo, avisos), não a resposta real.
+
+**NVIDIA, GPT-OSS 120B e os de 1 trilhão.** Estão na lista: na NVIDIA, `openai/gpt-oss-120b`, Kimi K2 (1T), Nemotron e outros; no OpenRouter, `openai/gpt-oss-120b:free`. Eles **só respondem com uma chave grátis sua** (NVIDIA em build.nvidia.com ou OpenRouter): cole em Conexões → Conselho de IAs e toque em *Montar conselho completo*; com uma única chave NVIDIA, entram GPT-OSS 120B, Kimi K2 e Nemotron juntos. O MAXIMUS não vem com chave embutida (o site é público e qualquer visitante gastaria o seu limite).
+
 ## Como o "pensamento" funciona
 
 1. **Filtro de segurança primeiro**, sempre: risco de vida devolve acolhimento + CVV 188 / SAMU 192; tentativa de prompt injection é recusada.
