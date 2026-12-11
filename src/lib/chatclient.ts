@@ -1,6 +1,7 @@
 import type { Profile } from "./security";
+import { cabecalhosCerebro } from "./cerebroia";
 
-export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; profilePatch?: Partial<Profile> };
+export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; profilePatch?: Partial<Profile> };
 export type Ouvintes = {
   /** rascunho ou revisão começou */
   etapa?: (n: "rascunho" | "revisao") => void;
@@ -19,7 +20,7 @@ export type Ouvintes = {
 export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: AbortSignal): Promise<RespostaChat> {
   const res = await fetch("/api/chat/stream", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...cabecalhosCerebro() },
     body: JSON.stringify(payload),
     credentials: "same-origin",
     signal,
@@ -53,7 +54,7 @@ export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: 
         break;
       case "fim":
         if (typeof e.text === "string" && (e.source === "llm" || e.source === "local")) {
-          fim = { text: e.text.slice(0, 4000), source: e.source, ...(typeof e.flag === "string" ? { flag: e.flag } : {}), ...(e.profilePatch && typeof e.profilePatch === "object" ? { profilePatch: e.profilePatch as Partial<Profile> } : {}) };
+          fim = { text: e.text.slice(0, 4000), source: e.source, ...(typeof e.flag === "string" ? { flag: e.flag } : {}), ...(typeof e.aviso === "string" ? { aviso: e.aviso.slice(0, 200) } : {}), ...(e.profilePatch && typeof e.profilePatch === "object" ? { profilePatch: e.profilePatch as Partial<Profile> } : {}) };
         }
         break;
     }

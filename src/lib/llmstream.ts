@@ -3,9 +3,12 @@
  * O texto vem em `choices[0].delta.content`. Alguns provedores também enviam o raciocínio do modelo em
  * `delta.reasoning_content` ou `delta.reasoning`; quando vier, é repassado, quando não vier, não se inventa nada.
  */
-export type Pedaco = { k: "d" | "r"; s: string };
+import { ErroProvedor } from "./cerebroia";
 
-export function llmConfig() {
+export type Pedaco = { k: "d" | "r"; s: string };
+export type Cfg = { base: string; model: string };
+
+export function llmConfig(): Cfg {
   return {
     base: process.env.MAXIMUS_LLM_BASE_URL || "https://ai-gateway.vercel.sh/v1",
     model: process.env.MAXIMUS_MODEL || "anthropic/claude-sonnet-4.5",
@@ -52,28 +55,28 @@ export async function* lerSse(corpo: ReadableStream<Uint8Array>, maxBytes = 200_
   }
 }
 
-export async function* conversarEmFluxo(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number): AsyncGenerator<Pedaco> {
-  const { base, model } = llmConfig();
+export async function* conversarEmFluxo(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number, cfg: Cfg = llmConfig()): AsyncGenerator<Pedaco> {
+  const { base, model } = cfg;
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({ model, max_tokens: maxTokens, temperature: 0.6, stream: true, messages }),
   });
-  if (!res.ok || !res.body) throw new Error(`upstream ${res.status}`);
+  if (!res.ok || !res.body) throw new ErroProvedor(res.status);
   yield* lerSse(res.body);
 }
 
 /** Chamada comum (sem fluxo) ao modelo. Devolve o texto, cortado em `max` caracteres. */
-export async function conversarUmaVez(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number, max = 6000): Promise<string> {
-  const { base, model } = llmConfig();
+export async function conversarUmaVez(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number, max = 6000, cfg: Cfg = llmConfig()): Promise<string> {
+  const { base, model } = cfg;
   const res = await fetch(`${base}/chat/completions`, {
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
     body: JSON.stringify({ model, max_tokens: maxTokens, temperature: 0.4, messages }),
   });
-  if (!res.ok) throw new Error(`upstream ${res.status}`);
+  if (!res.ok) throw new ErroProvedor(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
   const t = data.choices?.[0]?.message?.content;
   return typeof t === "string" ? t.slice(0, max).trim() : "";

@@ -3,33 +3,37 @@ import { CRITIQUE_PROMPT, buildSystemPrompt } from "@/lib/modes";
 import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import type { sanitizeRequest } from "@/lib/security";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
+import { ErroProvedor, avisoDoErro, cerebroDosCabecalhos } from "@/lib/cerebroia";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const BASE = process.env.MAXIMUS_LLM_BASE_URL || "https://ai-gateway.vercel.sh/v1";
-const MODEL = process.env.MAXIMUS_MODEL || "anthropic/claude-sonnet-4.5";
+type Cfg = { base: string; model: string; key: string; proprio: boolean };
 
 export async function POST(req: Request) {
   const pre = await prepararChat(req);
   if ("res" in pre) return pre.res;
   const { body, local } = pre;
-  if (local.flag) return ok({ text: local.text, source: "local", flag: local.flag, profilePatch: local.profilePatch });
+  if (local.flag || local.exato) return ok({ text: local.text, source: "local", flag: local.flag, profilePatch: local.profilePatch });
 
   /* 7. LLM (se configurado); cai para o cérebro local em qualquer falha */
-  const key = process.env.AI_GATEWAY_API_KEY;
-  if (key) {
+  const proprio = cerebroDosCabecalhos(req.headers);
+  if (proprio === "invalido") return ok({ text: local.text, source: "local", profilePatch: local.profilePatch, aviso: "A configuração do Cérebro de IA está fora do formato. Salve de novo em Conexões." });
+  const env = process.env.AI_GATEWAY_API_KEY;
+  const cfg: Cfg | null = proprio ?? (env ? { base: process.env.MAXIMUS_LLM_BASE_URL || "https://ai-gateway.vercel.sh/v1", model: process.env.MAXIMUS_MODEL || "anthropic/claude-sonnet-4.5", key: env, proprio: false } : null);
+  let aviso: string | undefined;
+  if (cfg) {
     try {
-      const text = await askModel(key, body);
+      const text = await askModel(cfg, body);
       if (text) return ok({ text, source: "llm", profilePatch: local.profilePatch });
-    } catch {
-      /* segue para o cérebro local */
+    } catch (e) {
+      aviso = cfg.proprio ? avisoDoErro(e) : undefined; // sem a chave do usuário, cai para o cérebro local em silêncio
     }
   }
-  return ok({ text: local.text, source: "local", profilePatch: local.profilePatch });
+  return ok({ text: local.text, source: "local", profilePatch: local.profilePatch, ...(aviso ? { aviso } : {}) });
 }
 
-function ok(data: { text: string; source: "llm" | "local"; flag?: string; profilePatch?: unknown }) {
+function ok(data: { text: string; source: "llm" | "local"; flag?: string; profilePatch?: unknown; aviso?: string }) {
   return NextResponse.json(data, { headers: NO_STORE });
 }
 
@@ -43,14 +47,14 @@ export const DELETE = GET;
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
-async function chatOnce(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number): Promise<string> {
-  const res = await fetch(`${BASE}/chat/completions`, {
+async function chatOnce(c: Cfg, messages: Msg[], signal: AbortSignal, maxTokens: number): Promise<string> {
+  const res = await fetch(`${c.base}/chat/completions`, {
     method: "POST",
     signal,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model: MODEL, max_tokens: maxTokens, temperature: 0.6, messages }),
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` },
+    body: JSON.stringify({ model: c.model, max_tokens: c.proprio ? maxTokens * 2 : maxTokens, temperature: 0.6, messages }),
   });
-  if (!res.ok) throw new Error(`upstream ${res.status}`);
+  if (!res.ok) throw new ErroProvedor(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const text = data.choices?.[0]?.message?.content;
   return typeof text === "string" ? text.slice(0, 4000).trim() : "";
@@ -60,17 +64,18 @@ async function chatOnce(key: string, messages: Msg[], signal: AbortSignal, maxTo
  * Raciocínio em duas etapas: o modelo escreve um rascunho, critica o próprio rascunho
  * (conta, realismo, segurança) e entrega a versão final. Se a revisão falhar, vale o rascunho.
  */
-async function askModel(key: string, body: ReturnType<typeof sanitizeRequest>): Promise<string> {
+async function askModel(cfg: Cfg, body: ReturnType<typeof sanitizeRequest>): Promise<string> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 45_000);
   try {
     const ultima = body.messages[body.messages.length - 1]?.content ?? "";
     const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
     const base: Msg[] = [{ role: "system", content: sistema }, ...body.messages];
-    const draft = await chatOnce(key, base, ctrl.signal, 700);
+    const draft = await chatOnce(cfg, base, ctrl.signal, 700);
     if (!draft) return "";
+    if (draft.length < 450) return draft; // rascunho curto já é a resposta
     try {
-      const final = await chatOnce(key, [...base, { role: "assistant", content: draft }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, 600);
+      const final = await chatOnce(cfg, [...base, { role: "assistant", content: draft }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, 600);
       return final || draft;
     } catch {
       return draft;

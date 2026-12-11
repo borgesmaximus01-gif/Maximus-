@@ -1,6 +1,6 @@
 # MAXIMUS
 
-Inteligência pessoal no estilo JARVIS que atua como **treinador de vida**: treino, nutrição, sono, mente, fé, estudos, finanças, carreira e rotina em um painel com **modelos 3D** que mudam a cada modo, uma **torre de agentes** que trabalha por você e um **modo câmera** que lê a sua mão.
+Inteligência pessoal no estilo JARVIS que atua como **treinador de vida**: treino, nutrição, sono, mente, fé, estudos, finanças, carreira e rotina em um painel com **modelos 3D** que mudam a cada modo, uma **torre de agentes** que trabalha por você e um **modo câmera** que lê a sua mão. O fundo da Central é uma ilha flutuante em pixel art (voxels), com cruz de ouro, cachoeira, luas e cristais.
 
 ## Visual
 
@@ -133,6 +133,15 @@ A aba **Cérebro** (comando: "cérebro", "rede neural", "memória") roda redes n
 - **Memória no chat** (desligada por padrão): se você marcar a opção, até 3 trechos dos *seus* documentos/páginas relevantes à pergunta vão junto com ela, dentro de um bloco que o prompt marca como dado não confiável.
 
 **Limites honestos.** Não existe "engenharia reversa" dos modelos fechados mais avançados: os pesos não são públicos. O que foi feito é implementar, do zero, ideias publicadas (retropropagação, Adam, skip-gram, BM25, ativação em cascata) e usá-las de verdade. As redes são **pequenas**: o roteador acerta cerca de 70–75% de frases que nunca viu (conjunto de validação separado, medido no teste), os embeddings têm dezenas de milhares de parâmetros, não bilhões. E o app **não lê "toda a internet"**: lê o que você manda ler, uma página por vez, mais a busca na Wikipédia. A busca na Wikipédia foi testada só contra respostas simuladas (o ambiente de desenvolvimento não alcançava a Wikipédia); a leitura de página foi testada ao vivo. Desligue a leitura da web com `MAXIMUS_WEB=0`; ajuste o limite com `MAXIMUS_RATE_WEB` (padrão 12/min por IP).
+
+## Cérebro de IA: responder qualquer pergunta
+
+O núcleo local do MAXIMUS (planos, contas, métodos, rotina) **não é uma IA de uso geral**: não existe jeito honesto de um código fixo responder "qualquer pergunta". Quem faz isso é um **modelo de linguagem**. Há dois caminhos, nenhum exige cartão de crédito da sua parte com o MAXIMUS:
+
+1. **Cérebro de IA próprio (Conexões → Cérebro de IA).** Crie uma chave **grátis** no [Groq](https://console.groq.com/keys), no [Google AI Studio (Gemini)](https://aistudio.google.com/apikey) ou no [OpenRouter](https://openrouter.ai/keys) (só uma conta), cole a chave, escolha o modelo e toque em *Salvar e testar*. A chave fica **só no navegador** (`maximus.cerebro.v1`; fora do backup e do cofre, apagada em "limpar tudo") e vai ao servidor do MAXIMUS em cabeçalhos de cada conversa (`x-maximus-ia`, `x-maximus-modelo`, `x-maximus-chave`), que a repassa ao provedor e **não a guarda nem registra**. O provedor é escolhido por nome numa lista fixa (`src/lib/cerebroia.ts`): o navegador nunca envia um endereço, então não há como apontar o servidor para outro lugar. Os planos grátis têm limite de uso e os nomes de modelo mudam com o tempo: o campo de modelo é editável e o *Testar* mostra o erro real do provedor (chave recusada, modelo inexistente, limite).
+2. **Chave do servidor** (`AI_GATEWAY_API_KEY`, opcional, para quem publica o site): vale para todos os visitantes. O AI Gateway da Vercel pede cartão para liberar o crédito grátis.
+
+A chave do usuário tem prioridade sobre a do servidor. Com um modelo conectado, o MAXIMUS responde qualquer assunto (matemática, ciência, código, texto, o que for) e raciocina passo a passo; sem modelo, ele **diz que precisa de um** em vez de fingir (antes, respondia com a apresentação padrão). Contas ditas em português ("8 vezes 7", "15% de 200", "raiz quadrada de 144", "dois mais três vezes quatro") são resolvidas com exatidão por uma calculadora local própria (`src/lib/matematica.ts`, sem `eval`), com ou sem modelo; ela só responde quando a mensagem **inteira** é uma conta. Rascunhos curtos pulam a etapa de revisão, o que economiza tempo e o limite grátis.
 
 ## Como o "pensamento" funciona
 

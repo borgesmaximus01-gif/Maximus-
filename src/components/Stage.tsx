@@ -194,16 +194,21 @@ function Rig({ longe }: { longe: boolean }) {
 export default function Stage(props: Props) {
   const cidade = props.mode === "imperio";
   const [dpr, setDpr] = useState(2); // só desce (nunca volta), para não piscar redimensionando; nunca abaixo de 1,25 (menos que isso serrilha)
+  // Estilo pixel art: a cena é desenhada em baixa resolução e ampliada sem suavizar (CSS image-rendering: pixelated).
+  // O Estúdio 3D e o Atlas do laboratório ficam em alta resolução, porque ali você precisa ver o detalhe.
+  const pix = props.mode !== "estudio" && !(props.mode === "lab" && props.atlas);
+  const [pixDpr] = useState(() => (typeof window !== "undefined" && window.innerWidth < 700 ? 0.42 : 0.3));
   return (
     <Canvas
-      dpr={[Math.min(1.5, dpr), dpr]}
+      key={pix ? "pixel" : "nitido"}
+      dpr={pix ? pixDpr : [Math.min(1.5, dpr), dpr]}
       camera={{ fov: 42, near: 0.1, far: 60, position: [0, 0.6, 7.4] }}
-      gl={{ antialias: true, powerPreference: "high-performance" }}
+      gl={{ antialias: !pix, powerPreference: "high-performance" }}
       aria-label="Modelo 3D interativo do modo atual. Arraste para girar; passe o mouse nas peças para identificá-las."
       role="img"
     >
       {/* se o aparelho não acompanha, baixa a resolução em vez de travar */}
-      <PerformanceMonitor onDecline={() => setDpr(1.25)} />
+      {!pix && <PerformanceMonitor onDecline={() => setDpr(1.25)} />}
       <color attach="background" args={["#050506"]} />
       <fog attach="fog" args={["#050506", cidade ? 12 : 9, cidade ? 30 : 24]} />
       <ambientLight intensity={0.3} />
@@ -242,7 +247,7 @@ export default function Stage(props: Props) {
         autoRotate={!props.reduced}
         autoRotateSpeed={cidade ? 0.25 : 0.5}
       />
-      <EffectComposer multisampling={8}>
+      <EffectComposer multisampling={pix ? 0 : 8}>
         <Bloom intensity={0.7} luminanceThreshold={0.3} luminanceSmoothing={0.35} mipmapBlur />
         <Vignette eskil={false} offset={0.25} darkness={0.85} />
       </EffectComposer>

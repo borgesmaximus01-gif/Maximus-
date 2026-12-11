@@ -360,6 +360,7 @@ export default function Shell() {
         );
         reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source, ...(data.source === "llm" && pensou() ? { pensamento: pensou() } : {}) };
         setLink(data.source);
+        if (data.aviso) setToast({ msg: data.aviso });
         if (data.profilePatch) setState((s) => ({ ...s, profile: mergeProfile(s.profile, data.profilePatch!) }));
       } catch {
         // Sem servidor? O cérebro local roda no próprio navegador.

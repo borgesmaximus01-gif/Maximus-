@@ -1,7 +1,8 @@
 import { CRITIQUE_PROMPT, buildSystemPrompt } from "@/lib/modes";
 import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
-import { conversarEmFluxo } from "@/lib/llmstream";
+import { conversarEmFluxo, llmConfig } from "@/lib/llmstream";
+import { avisoDoErro, cerebroDosCabecalhos } from "@/lib/cerebroia";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,12 +13,15 @@ export const dynamic = "force-dynamic";
  *   {"t":"r","s":"…"}                    raciocínio enviado pelo provedor (só se ele enviar)
  *   {"t":"d","s":"…"}                    texto do rascunho (aparece no painel "Como pensei")
  *   {"t":"a","s":"…"}                    texto da resposta final, aos poucos
- *   {"t":"fim","text":"…","source":"llm"|"local","flag"?,"profilePatch"?}   sempre o último evento
+ *   {"t":"fim","text":"…","source":"llm"|"local","flag"?,"aviso"?,"profilePatch"?}   sempre o último evento
+ *   "aviso": por que o modelo não respondeu (chave recusada, limite grátis, modelo inexistente); nunca inclui a chave.
  * Mesma porta de entrada do /api/chat (origem, taxa, tamanho, schema, filtro de crise e injeção).
  */
 
 const MAX_RASCUNHO = 3000;
 const MAX_FINAL = 4000;
+/** Rascunho curto já é a resposta: pular a revisão economiza tempo e o limite grátis do provedor. */
+const CURTO = 450;
 
 type Evento = Record<string, unknown>;
 
@@ -26,7 +30,12 @@ export async function POST(req: Request) {
   if ("res" in pre) return pre.res;
   const { body, local } = pre;
 
-  const key = process.env.AI_GATEWAY_API_KEY;
+  // Cérebro próprio do usuário (chave grátis colada em Conexões) tem prioridade sobre a chave do servidor.
+  const proprio = cerebroDosCabecalhos(req.headers);
+  const key = proprio && proprio !== "invalido" ? proprio.key : process.env.AI_GATEWAY_API_KEY;
+  const cfg = proprio && proprio !== "invalido" ? { base: proprio.base, model: proprio.model } : llmConfig();
+  // Modelos com "pensamento" gastam parte do teto em raciocínio: no cérebro próprio o teto é maior.
+  const teto = (n: number) => (proprio && proprio !== "invalido" ? n * 2 : n);
   const enc = new TextEncoder();
   const ctrl = new AbortController(); // se o navegador fechar a conexão, a chamada ao modelo é cancelada
   const stream = new ReadableStream<Uint8Array>({
@@ -41,9 +50,11 @@ export async function POST(req: Request) {
           /* conexão já fechada */
         }
       };
-      const fimLocal = () => emit({ t: "fim", text: local.text, source: "local", ...(local.flag ? { flag: local.flag } : {}), profilePatch: local.profilePatch });
+      const fimLocal = (aviso?: string) => emit({ t: "fim", text: local.text, source: "local", ...(local.flag ? { flag: local.flag } : {}), ...(aviso ? { aviso } : {}), profilePatch: local.profilePatch });
       try {
-        if (local.flag || !key) return fimLocal();
+        if (local.flag || local.exato) return fimLocal(); // crise ou conta exata: o cérebro local responde
+        if (proprio === "invalido") return fimLocal("A configuração do Cérebro de IA está fora do formato. Salve de novo em Conexões.");
+        if (!key) return fimLocal();
 
         const timer = setTimeout(() => ctrl.abort(), 45_000);
         try {
@@ -54,7 +65,7 @@ export async function POST(req: Request) {
           // Etapa 1: rascunho (vai para o painel de raciocínio).
           emit({ t: "e", n: "rascunho" });
           let rascunho = "";
-          for await (const p of conversarEmFluxo(key, base, ctrl.signal, 700)) {
+          for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(700), cfg)) {
             if (p.k === "r") emit({ t: "r", s: p.s.slice(0, 600) });
             else if (rascunho.length < MAX_RASCUNHO) {
               const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
@@ -63,13 +74,19 @@ export async function POST(req: Request) {
             }
           }
           rascunho = rascunho.trim();
-          if (!rascunho) return fimLocal();
+          if (!rascunho) return fimLocal(proprio ? "O modelo respondeu vazio. Tente outro modelo em Conexões." : undefined);
+
+          // Rascunho curto: é a resposta, sem segunda chamada.
+          if (rascunho.length < CURTO) {
+            emit({ t: "a", s: rascunho });
+            return emit({ t: "fim", text: rascunho, source: "llm", profilePatch: local.profilePatch });
+          }
 
           // Etapa 2: o modelo critica o rascunho e entrega a versão final, que é transmitida como a resposta.
           emit({ t: "e", n: "revisao" });
           let final = "";
           try {
-            for await (const p of conversarEmFluxo(key, [...base, { role: "assistant", content: rascunho }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, 600)) {
+            for await (const p of conversarEmFluxo(key, [...base, { role: "assistant", content: rascunho }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, teto(600), cfg)) {
               if (p.k === "r") emit({ t: "r", s: p.s.slice(0, 600) });
               else if (final.length < MAX_FINAL) {
                 const s = p.s.slice(0, MAX_FINAL - final.length);
@@ -82,8 +99,8 @@ export async function POST(req: Request) {
           }
           const texto = (final.trim() || rascunho).slice(0, MAX_FINAL);
           emit({ t: "fim", text: texto, source: "llm", profilePatch: local.profilePatch });
-        } catch {
-          fimLocal();
+        } catch (e) {
+          fimLocal(avisoDoErro(e));
         } finally {
           clearTimeout(timer);
         }

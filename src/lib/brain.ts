@@ -1,3 +1,4 @@
+import { resolverMatematica } from "./matematica";
 import * as calc from "./calc";
 import { CODIGO, lerMetodo, type Metodo } from "./codigo";
 import { dossieLocal, isResearch } from "./research";
@@ -11,7 +12,7 @@ import type { Goal, ModeId, Profile } from "./security";
 
 export type Turn = { role: "user" | "assistant"; content: string };
 export type BrainInput = { mode: ModeId; profile?: Profile; messages: Turn[]; goals?: Goal[] };
-export type BrainOutput = { text: string; profilePatch?: Partial<Profile>; flag?: "crise" | "injecao" };
+export type BrainOutput = { text: string; profilePatch?: Partial<Profile>; flag?: "crise" | "injecao"; /** conta resolvida com exatidão: dispensa o modelo */ exato?: boolean };
 
 /* ----------------------------------------------------------------- detectores */
 const CRISE =
@@ -450,8 +451,15 @@ function jarvis(t: string, p: Profile, goals: Goal[] = []): string {
       "Defina para cada uma a próxima ação física, com dia e hora.",
     ]) + "\n\n**Próximo passo:** me mande a lista despejada e eu faço a triagem completa.";
   }
+  if (PERGUNTA_GERAL.test(t.trim())) {
+    return `${nome}essa pergunta pede um modelo de linguagem, e agora o MAXIMUS está sem um conectado. Sozinho eu só sei o que foi programado em mim: contas, planos, métodos e rotina. Para eu pensar e responder qualquer assunto, abra **Conexões → Cérebro de IA** e cole uma chave grátis (Groq, Google Gemini ou OpenRouter, sem cartão de crédito).\n\nEnquanto isso, contas eu resolvo na hora: tente "15% de 200" ou "raiz de 144".`;
+  }
   return `${nome}sou o MAXIMUS. Cuido do corpo, da mente, da fé, do dinheiro e da rotina como um só sistema, e não estou aqui para concordar com tudo: estou aqui para você vencer.\n\n**Ordem do dia:** me diga o seu **objetivo principal para os próximos 90 dias** e o que mais está travando hoje. Ou comece por "faça meu briefing de hoje". Métodos rápidos: /plano, /decidir, /depurar, /revisao, /exame.`;
 }
+
+/** Parece uma pergunta ou pedido sobre qualquer assunto (e não um "oi"). */
+const PERGUNTA_GERAL =
+  /\?|^(?:como|o que|oque|qual|quais|quem|quando|onde|por ?que|porque|quanto|quantos|quantas|explique|explica|me explique|defina|resolva|calcule|escreva|traduza|resuma|ensine|me ensine|crie|fa[cç]a|mostre|conte|fale|descreva|compare|liste|diga|me diga|prove|demonstre)\b/i;
 
 /* ------------------------------------------------- métodos, veredito e missões */
 /** Uma habilidade chamada com barra: segue o roteiro do método sobre o assunto dado. */
@@ -528,6 +536,9 @@ function pensar({ mode, profile, messages, goals }: BrainInput): BrainOutput {
       flag: "injecao",
     };
   }
+
+  const conta = resolverMatematica(ultima);
+  if (conta) return { text: conta, exato: true };
 
   if (isResearch(ultima)) return { text: dossieLocal(ultima) };
 

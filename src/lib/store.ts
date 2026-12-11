@@ -164,6 +164,7 @@ export function wipe() {
   try {
     localStorage.removeItem(CHATS_KEY);
     localStorage.removeItem(KEY);
+    localStorage.removeItem("maximus.cerebro.v1");
   } catch {
     /* ignore */
   }

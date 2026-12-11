@@ -54,7 +54,7 @@ describe("caminho do LLM (/api/chat com chave configurada)", () => {
     let call = 0;
     const fetchMock = vi.fn(async () => {
       call++;
-      return new Response(JSON.stringify({ choices: [{ message: { content: call === 1 ? "RASCUNHO" : "VERSÃO FINAL" } }] }), { status: 200 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: call === 1 ? "RASCUNHO" + "z".repeat(460) : "VERSÃO FINAL" } }] }), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
     const route = await load({ AI_GATEWAY_API_KEY: "k" });
@@ -63,7 +63,7 @@ describe("caminho do LLM (/api/chat com chave configurada)", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const second = JSON.parse((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body as string);
     const tail = second.messages.slice(-2);
-    expect(tail[0]).toEqual({ role: "assistant", content: "RASCUNHO" });
+    expect(tail[0]).toEqual({ role: "assistant", content: "RASCUNHO" + "z".repeat(460) });
     expect(tail[1].role).toBe("user");
     expect(tail[1].content).toContain("Revise sua resposta");
     const first = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);

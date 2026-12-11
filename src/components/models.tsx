@@ -7,6 +7,7 @@ import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { SceneId } from "@/lib/scenes";
 import CerebroModel from "./CerebroModel";
 import Imperio from "./Imperio";
+import Ilha from "./Ilha";
 
 type P = { color: string; streak: number; progress: number };
 
@@ -31,63 +32,6 @@ function Frame({ size, color, opacity = 0.9 }: { size: [number, number, number];
     <lineSegments geometry={geo}>
       <lineBasicMaterial color={color} transparent opacity={opacity} toneMapped={false} />
     </lineSegments>
-  );
-}
-
-/* --------------------------------------------------------------- Central */
-function Reactor({ color, progress }: P) {
-  const a = useRef<THREE.Group>(null!);
-  const b = useRef<THREE.Group>(null!);
-  const c = useRef<THREE.Group>(null!);
-  const core = useRef<THREE.Mesh>(null!);
-  useFrame((s, dt) => {
-    a.current.rotation.z += dt * 0.5;
-    b.current.rotation.z -= dt * 0.32;
-    c.current.rotation.z += dt * 0.12;
-    c.current.rotation.x = Math.sin(s.clock.elapsedTime * 0.4) * 0.25;
-    const pulse = 1 + Math.sin(s.clock.elapsedTime * 2.2) * 0.06 + progress * 0.12;
-    core.current.scale.setScalar(pulse);
-  });
-  const coils = useMemo(() => Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2), []);
-  return (
-    <group>
-      <mesh ref={core}>
-        <sphereGeometry args={[0.32, 32, 32]} />
-        <meshBasicMaterial color="#ffffff" toneMapped={false} />
-      </mesh>
-      <mesh>
-        <icosahedronGeometry args={[0.62, 1]} />
-        <Glow color={color} wire />
-      </mesh>
-      <group ref={a}>
-        <mesh>
-          <torusGeometry args={[1.05, 0.035, 14, 128]} />
-          <Glow color={color} />
-        </mesh>
-        {coils.map((r, i) => (
-          <mesh key={i} position={[Math.cos(r) * 1.45, Math.sin(r) * 1.45, 0]} rotation={[0, 0, r]}>
-            <boxGeometry args={[0.34, 0.14, 0.14]} />
-            <Glow color={color} opacity={0.85} />
-          </mesh>
-        ))}
-      </group>
-      <group ref={b}>
-        <mesh>
-          <torusGeometry args={[1.8, 0.015, 14, 12 * 8]} />
-          <Glow color={GOLD} opacity={0.9} />
-        </mesh>
-        <mesh>
-          <torusGeometry args={[1.8, 0.05, 14, 24]} />
-          <Glow color={color} opacity={0.25} wire />
-        </mesh>
-      </group>
-      <group ref={c}>
-        <mesh rotation={[Math.PI / 2, 0, 0]}>
-          <torusGeometry args={[2.25, 0.01, 14, 160, Math.PI * 1.4]} />
-          <Glow color={color} opacity={0.6} />
-        </mesh>
-      </group>
-    </group>
   );
 }
 
@@ -1272,7 +1216,7 @@ function Blockchain({ color, progress }: P) {
 }
 
 export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
-  jarvis: Reactor,
+  jarvis: Ilha,
   treino: Body,
   nutricao: Nutrition,
   sono: Sleep,
