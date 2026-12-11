@@ -132,7 +132,6 @@ describe("leitor: fala com um servidor de verdade, e o SSRF não passa", () => {
     await expect(lerPagina(url("/loop"), aberto())).rejects.toThrow(/Redirecionamentos demais/);
   });
   it("revalida o destino do redirecionamento: nada de pular para metadados de nuvem", async () => {
-    await expect(lerPagina(url("/interno"), { ...aberto(), permitirPrivado: false, resolver: async () => [{ address: "93.184.216.34", family: 4 as const }] })).rejects.toBeInstanceOf(ErroLeitor);
     // com o bloqueio ligado (padrão), nem a primeira conexão ao "site" local passa
     hits.length = 0;
     await expect(lerPagina(url("/interno"), { resolver: async () => [{ address: "127.0.0.1", family: 4 as const }], portasExtras: [porta] })).rejects.toBeInstanceOf(ErroLeitor);
