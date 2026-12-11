@@ -362,3 +362,9 @@ O MAXIMUS é um projeto **cristão católico**, por decisão do autor. O prompt 
 2. Em *Settings → Environment Variables*, adicione `AI_GATEWAY_API_KEY` (e, se quiser, `MAXIMUS_MODEL`).
 3. Ative o **Vercel Firewall** com rate limiting para `/api/chat`, que dá o limite global que o contador em memória não dá.
 4. O workflow `.github/workflows/ci.yml` roda tipos, testes, auditoria, build e a sonda de segurança a cada push.
+
+## Aulas de nível universitário
+
+**Aprendizado › Aula.** Cinco aulas de graduação escritas à mão e conferidas por contas (Cálculo I, Álgebra Linear, Probabilidade e Estatística, Algoritmos e Estruturas de Dados, Física I), cada passo com explicação falada, lousa com fórmulas, **exemplo resolvido passo a passo** e pergunta de verificação (`src/lib/aulaUni.ts`). O professor fala com a voz do navegador (Web Speech, custo zero, ligada por padrão, com pausar/pular/desligar); a legenda acompanha a fala. A sala 3D agora é limpa (lousa e atril, sem carteiras) e renderizada em alta resolução.
+
+**Aula sob medida:** escreva o que quer aprender (“integrais por partes, nível faculdade, 30 minutos, com exercícios”). O pedido é interpretado (tema, nível, duração, foco) e, havendo modelo de IA configurado em Conexões → Conselho de IAs, a rota `/api/aula` pede a aula em JSON, valida com zod e a guarda neste navegador. Sem IA, abre a aula pronta mais próxima e avisa. Aulas geradas por IA podem conter erros e são marcadas como tal.

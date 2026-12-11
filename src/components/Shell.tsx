@@ -121,6 +121,7 @@ export default function Shell() {
   const [timer, setTimer] = useState<{ fim: number } | null>(null);
   const [resta, setResta] = useState(0);
   const [cursoCmd, setCursoCmd] = useState<string | undefined>();
+  const [pedidoAula, setPedidoAula] = useState<string | undefined>();
   const [atlas, setAtlas] = useState<string | null>(null);
   const [peca, setPeca] = useState<string | null>(null);
   const [img, setImg] = useState<EstadoImagem | null>(null);
@@ -503,9 +504,12 @@ export default function Shell() {
         return ok("", false);
       case "aula": {
         const c = buscarCurso(a.q);
-        if (!c) return null;
-        setCursoCmd(c.id);
         setTab("aula");
+        if (!c) {
+          setPedidoAula(a.q);
+          return ok(`Vou preparar uma aula sobre “${a.q}”.`, false);
+        }
+        setCursoCmd(c.id);
         return ok(`Aula: ${c.titulo}.`, false);
       }
       case "estAdd": {
@@ -898,7 +902,7 @@ export default function Shell() {
 
           {tab === "camera" && <Camera />}
 
-          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} speak={state.voice ? speech.speak : undefined} />}
+          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} pedidoInicial={pedidoAula} />}
 
           {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} onGerar={gerarEstudio} />}
 

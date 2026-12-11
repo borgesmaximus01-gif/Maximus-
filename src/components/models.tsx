@@ -915,66 +915,43 @@ function Today({ color, progress }: P) {
 }
 
 /* ------------------------------------------------------------ Sala de aula */
+/** Sala limpa: só uma lousa ampla com moldura e um atril. Sem carteiras, sem cadeiras, sem objetos soltos. */
 function Classroom({ color }: P) {
-  const chalk = useRef<THREE.Group>(null!);
+  const luz = useRef<THREE.Mesh>(null!);
   useFrame((st) => {
-    const t = st.clock.elapsedTime;
-    chalk.current.children.forEach((c, i) => {
-      c.position.y = 0.2 + Math.sin(t * 0.9 + i * 1.7) * 0.08;
-      c.rotation.z = Math.sin(t * 0.6 + i) * 0.12;
-    });
+    (luz.current.material as THREE.MeshBasicMaterial).opacity = 0.05 + Math.sin(st.clock.elapsedTime * 0.8) * 0.012;
   });
+  const linhas = [0.62, 0.3, -0.02, -0.34];
   return (
-    <group position={[0, -0.2, 0]} rotation={[-0.12, 0, 0]}>
-      <mesh position={[0, 1.15, -1.5]}>
-        <planeGeometry args={[4.2, 2.2]} />
-        <meshBasicMaterial color={color} transparent opacity={0.07} toneMapped={false} side={THREE.DoubleSide} depthWrite={false} />
+    <group position={[0, -0.15, 0]}>
+      {/* lousa */}
+      <mesh position={[0, 1.2, -1.2]}>
+        <boxGeometry args={[4.6, 2.5, 0.08]} />
+        <meshPhysicalMaterial color="#0a0a0b" metalness={0.2} roughness={0.55} clearcoat={0.4} />
       </mesh>
-      <group position={[0, 1.15, -1.5]}>
-        <Frame size={[4.2, 2.2, 0.03]} color={color} />
+      <mesh ref={luz} position={[0, 1.2, -1.15]}>
+        <planeGeometry args={[4.4, 2.3]} />
+        <meshBasicMaterial color={color} transparent opacity={0.05} toneMapped={false} depthWrite={false} />
+      </mesh>
+      <group position={[0, 1.2, -1.14]}>
+        <Frame size={[4.6, 2.5, 0.05]} color={GOLD} />
       </group>
-      {[0.55, 0.15, -0.25].map((y, i) => (
-        <mesh key={i} position={[-0.9 + i * 0.15, 1.15 + y, -1.47]}>
-          <boxGeometry args={[1.8 - i * 0.35, 0.025, 0.01]} />
-          <Glow color={i === 1 ? GOLD : "#ffffff"} opacity={0.85} />
+      {linhas.map((y, i) => (
+        <mesh key={i} position={[-1.1 + (i % 2) * 0.1, 1.2 + y, -1.12]}>
+          <boxGeometry args={[i === 1 ? 1.2 : 1.9 - i * 0.2, 0.03, 0.01]} />
+          <Glow color={i === 1 ? GOLD : "#ffffff"} opacity={0.8} />
         </mesh>
       ))}
-      <mesh position={[1.25, 1.2, -1.47]}>
-        <ringGeometry args={[0.38, 0.4, 48]} />
-        <Glow color={GOLD} />
-      </mesh>
-      <group position={[0, 0, -0.6]}>
-        <mesh position={[0, 0.35, 0]}>
-          <boxGeometry args={[0.9, 0.7, 0.45]} />
-          <Glow color={GOLD} opacity={0.18} />
+      {/* atril do professor */}
+      <group position={[1.55, 0, 0.2]}>
+        <mesh position={[0, 0.55, 0]}>
+          <boxGeometry args={[0.55, 1.1, 0.4]} />
+          <meshPhysicalMaterial color="#0d0c0a" metalness={0.6} roughness={0.35} clearcoat={0.8} />
         </mesh>
-        <group position={[0, 0.35, 0]}>
-          <Frame size={[0.9, 0.7, 0.45]} color={GOLD} />
-        </group>
-      </group>
-      {[-1, 0, 1].map((r) =>
-        [0, 1].map((c) => (
-          <group key={`${r}-${c}`} position={[r * 1.35, 0, 0.7 + c * 1.1]}>
-            <mesh position={[0, 0.28, 0]}>
-              <boxGeometry args={[0.8, 0.04, 0.5]} />
-              <Glow color={color} opacity={0.85} />
-            </mesh>
-            {[[-0.34, -0.2], [0.34, -0.2], [-0.34, 0.2], [0.34, 0.2]].map(([x, z], k) => (
-              <mesh key={k} position={[x, 0.14, z]}>
-                <boxGeometry args={[0.03, 0.28, 0.03]} />
-                <Glow color={color} opacity={0.6} />
-              </mesh>
-            ))}
-          </group>
-        )),
-      )}
-      <group ref={chalk}>
-        {["?", "∑", "π"].map((_, i) => (
-          <mesh key={i} position={[-1.4 + i * 1.4, 0.2, -0.9]}>
-            <octahedronGeometry args={[0.13, 0]} />
-            <Glow color={i === 1 ? GOLD : color} />
-          </mesh>
-        ))}
+        <mesh position={[0, 1.12, 0]} rotation={[-0.25, 0, 0]}>
+          <boxGeometry args={[0.62, 0.04, 0.46]} />
+          <meshPhysicalMaterial color={GOLD} metalness={0.9} roughness={0.25} />
+        </mesh>
       </group>
     </group>
   );

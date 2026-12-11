@@ -195,8 +195,8 @@ export default function Stage(props: Props) {
   const cidade = props.mode === "imperio";
   const [dpr, setDpr] = useState(2); // só desce (nunca volta), para não piscar redimensionando; nunca abaixo de 1,25 (menos que isso serrilha)
   // Estilo pixel art: a cena é desenhada em baixa resolução e ampliada sem suavizar (CSS image-rendering: pixelated).
-  // O Estúdio 3D e o Atlas do laboratório ficam em alta resolução, porque ali você precisa ver o detalhe.
-  const pix = props.mode !== "estudio" && !(props.mode === "lab" && props.atlas);
+  // O Estúdio 3D, a Sala de aula e o Atlas do laboratório ficam em alta resolução, porque ali você precisa ver o detalhe.
+  const pix = props.mode !== "estudio" && props.mode !== "aula" && !(props.mode === "lab" && props.atlas);
   const [pixDpr] = useState(() => (typeof window !== "undefined" && window.innerWidth < 700 ? 0.42 : 0.3));
   return (
     <Canvas
