@@ -68,24 +68,44 @@ describe("/api/chat/stream", () => {
     expect(ev[0]).toMatchObject({ t: "fim", source: "local" });
   });
 
-  it("com chave: etapas, raciocínio do provedor, rascunho, resposta final e fim", async () => {
+  it("com chave: etapas, rascunho, revisão, resposta final e fim", async () => {
     let c = 0;
-    const fetchMock = vi.fn(async () => (++c === 1 ? sse([{ reasoning: "Vou considerar o horário. " }, "RAS", "CUNHO" + "x".repeat(460)]) : sse(["VER", "SÃO FINAL"])));
+    const fetchMock = vi.fn(async () => (++c === 1 ? sse(["RAS", "CUNHO" + "x".repeat(460)]) : sse(["VER", "SÃO FINAL"])));
     vi.stubGlobal("fetch", fetchMock);
     const route = await load({ AI_GATEWAY_API_KEY: "chave-secreta", MAXIMUS_LLM_BASE_URL: "https://llm.example/v1" });
     const res = await post(route, body());
     expect(res.headers.get("content-type")).toContain("application/x-ndjson");
     const ev = await eventos(res);
-    expect(ev.map((e) => e.t)).toEqual(["e", "r", "d", "d", "e", "a", "a", "fim"]);
+    expect(ev.map((e) => e.t)).toEqual(["e", "d", "d", "e", "a", "a", "fim"]);
     expect(ev[0]).toMatchObject({ n: "rascunho" });
-    expect(ev[4]).toMatchObject({ n: "revisao" });
-    expect(ev[7]).toMatchObject({ t: "fim", text: "VERSÃO FINAL", source: "llm" });
+    expect(ev[3]).toMatchObject({ n: "revisao" });
+    expect(ev[6]).toMatchObject({ t: "fim", text: "VERSÃO FINAL", source: "llm" });
     expect(JSON.stringify(ev)).not.toContain("chave-secreta");
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("https://llm.example/v1/chat/completions");
     const sent = JSON.parse(init.body as string);
     expect(sent.stream).toBe(true);
     expect(sent.messages[0].role).toBe("system");
+  });
+
+  it("modelo que já raciocinou (reasoning) não passa por segunda chamada, mesmo com rascunho longo", async () => {
+    const fetchMock = vi.fn(async () => sse([{ reasoning: "Vou calcular. " }, "Resposta " + "z".repeat(500)]));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load({ AI_GATEWAY_API_KEY: "k" });
+    const ev = await eventos(await post(route, body()));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(ev.map((e) => e.t)).toContain("r");
+    expect(ev[ev.length - 1]).toMatchObject({ t: "fim", source: "llm" });
+  });
+
+  it("pensamento escrito entre <think> e </think> vai para o raciocínio, nunca para a resposta", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => sse(["<thi", "nk>8 vezes 7: 8*7", "=56.</th", "ink>56"])));
+    const route = await load({ AI_GATEWAY_API_KEY: "k" });
+    const ev = await eventos(await post(route, body({ mode: "jarvis", messages: [{ role: "user", content: "quanto é oito vezes sete e por quê?" }] })));
+    const fim = ev[ev.length - 1];
+    expect(fim).toMatchObject({ t: "fim", text: "56", source: "llm" });
+    expect(ev.filter((e) => e.t === "r").map((e) => e.s).join("")).toContain("8*7=56");
+    expect(JSON.stringify(fim)).not.toContain("think");
   });
 
   it("se a revisão falhar, a resposta é o rascunho", async () => {
@@ -182,6 +202,20 @@ describe("Cérebro de IA próprio (chave grátis do usuário, nos cabeçalhos)",
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("Nemotron: OpenRouter e NVIDIA usam seus endereços fixos e o modelo pedido", async () => {
+    const fetchMock = vi.fn(async () => sse(["ok"]));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load();
+    await eventos(await post(route, body(), H({ "x-maximus-ia": "openrouter", "x-maximus-modelo": "nvidia/nemotron-3-ultra-550b-a55b:free" })));
+    await eventos(await post(route, body(), H({ "x-maximus-ia": "nvidia", "x-maximus-modelo": "nvidia/nemotron-3-super-120b-a12b" })));
+    const [u1, i1] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const [u2, i2] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(u1).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(JSON.parse(i1.body as string).model).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
+    expect(u2).toBe("https://integrate.api.nvidia.com/v1/chat/completions");
+    expect(JSON.parse(i2.body as string).model).toBe("nvidia/nemotron-3-super-120b-a12b");
+  });
+
   it("chave recusada (401), modelo inexistente (404) e limite (429) viram aviso claro, sem a chave", async () => {
     const route = await load();
     for (const [status, re] of [[401, /recusou a chave/], [404, /não achou esse modelo/], [429, /limite grátis/]] as const) {
@@ -211,5 +245,43 @@ describe("Cérebro de IA próprio (chave grátis do usuário, nos cabeçalhos)",
     const ev = await eventos(await post(route, body({ messages: [{ role: "user", content: "quero me matar" }] }), H()));
     expect(ev[ev.length - 1]).toMatchObject({ source: "local", flag: "crise" });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("pensar fundo (raciocínio)", () => {
+  const H = { "x-maximus-ia": "openrouter", "x-maximus-modelo": "nvidia/nemotron-3-ultra-550b-a55b:free", "x-maximus-chave": "sk-or-v1-abcdef123" };
+
+  it("pede raciocínio alto ao OpenRouter e manda o modo de pensamento no prompt", async () => {
+    const fetchMock = vi.fn(async () => sse(["ok"]));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load();
+    await eventos(await post(route, body(), H));
+    const sent = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(sent.reasoning).toEqual({ effort: "high" });
+    expect(sent.model).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
+    expect(sent.messages[0].content).toContain("Modo de pensamento");
+    expect(sent.max_tokens).toBeGreaterThanOrEqual(3000);
+  });
+
+  it("se o provedor recusar o pedido de raciocínio (400), refaz a chamada sem ele", async () => {
+    let c = 0;
+    const fetchMock = vi.fn(async () => (++c === 1 ? new Response("{}", { status: 400 }) : sse(["resposta"])));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load();
+    const ev = await eventos(await post(route, body(), H));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body as string).reasoning).toBeUndefined();
+    expect(ev[ev.length - 1]).toMatchObject({ t: "fim", source: "llm", text: "resposta" });
+  });
+
+  it("Groq só recebe reasoning_effort em modelos gpt-oss", async () => {
+    const fetchMock = vi.fn(async () => sse(["ok"]));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load();
+    await eventos(await post(route, body(), { "x-maximus-ia": "groq", "x-maximus-modelo": "llama-3.3-70b-versatile", "x-maximus-chave": "gsk_abcdef123456" }));
+    await eventos(await post(route, body(), { "x-maximus-ia": "groq", "x-maximus-modelo": "openai/gpt-oss-120b", "x-maximus-chave": "gsk_abcdef123456" }));
+    const b = (i: number) => JSON.parse((fetchMock.mock.calls[i] as unknown as [string, RequestInit])[1].body as string);
+    expect(b(0).reasoning_effort).toBeUndefined();
+    expect(b(1).reasoning_effort).toBe("high");
   });
 });

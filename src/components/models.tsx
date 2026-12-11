@@ -35,6 +35,52 @@ function Frame({ size, color, opacity = 0.9 }: { size: [number, number, number];
   );
 }
 
+/* ----------------------------------------------------------------- Fábrica */
+/** Funil de vidro com moedas de ouro caindo e uma pilha de livros ao lado: ideia entra, produto sai. */
+function Fabrica({ color }: P) {
+  const gotas = useRef<THREE.Group>(null!);
+  useFrame((s) => {
+    const t = s.clock.elapsedTime;
+    gotas.current.children.forEach((g, i) => {
+      const k = (t * 0.32 + i / 7) % 1;
+      g.position.set(Math.sin(i * 2.1) * (1 - k) * 0.95, 1.55 - k * 3.2, Math.cos(i * 2.1) * (1 - k) * 0.6);
+      g.scale.setScalar(0.6 + (1 - k) * 0.6);
+    });
+  });
+  return (
+    <group position={[-0.4, 0.1, 0]}>
+      <mesh position={[0, 0.55, 0]}>
+        <cylinderGeometry args={[1.35, 0.28, 1.5, 48, 1, true]} />
+        <Glow color={color} opacity={0.3} />
+      </mesh>
+      <mesh position={[0, 0.55, 0]}>
+        <cylinderGeometry args={[1.36, 0.29, 1.5, 24, 5, true]} />
+        <Glow color={color} wire opacity={0.65} />
+      </mesh>
+      <mesh position={[0, -0.55, 0]}>
+        <cylinderGeometry args={[0.28, 0.28, 0.75, 32, 1, true]} />
+        <Glow color={GOLD} opacity={0.5} />
+      </mesh>
+      <group ref={gotas}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <mesh key={i}>
+            <sphereGeometry args={[0.12, 20, 20]} />
+            <Glow color={i % 2 ? GOLD : "#ffffff"} />
+          </mesh>
+        ))}
+      </group>
+      <group position={[2.1, -1.2, 0]}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} position={[(i - 1) * 0.05, i * 0.27, 0]} rotation={[0, i * 0.28 - 0.2, 0]}>
+            <boxGeometry args={[1.25 - i * 0.14, 0.22, 0.9]} />
+            <Glow color={i === 1 ? GOLD : color} />
+          </mesh>
+        ))}
+      </group>
+    </group>
+  );
+}
+
 /* ----------------------------------------------------------------- Treino */
 const BODY: { p: [number, number, number]; r: [number, number, number]; s: [number, number]; sc?: [number, number, number] }[] = [
   { p: [0, 0.75, 0], r: [0, 0, 0], s: [0.36, 0.7], sc: [1.15, 1, 0.68] }, // tronco
@@ -1239,4 +1285,5 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   pesquisa: Research,
   biblioteca: Library,
   cripto: Blockchain,
+  fabrica: Fabrica,
 };

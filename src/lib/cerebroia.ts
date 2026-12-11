@@ -10,35 +10,76 @@ export const H_PROV = "x-maximus-ia";
 export const H_MODELO = "x-maximus-modelo";
 export const H_CHAVE = "x-maximus-chave";
 
+type Sugestao = { id: string; rotulo: string; params: string; principal?: boolean };
 export const PROVEDORES = {
+  openrouter: {
+    nome: "OpenRouter (grátis, com Nemotron)",
+    base: "https://openrouter.ai/api/v1",
+    modelo: "nvidia/nemotron-3-ultra-550b-a55b:free",
+    sugestoes: [
+      { id: "nvidia/nemotron-3-ultra-550b-a55b:free", rotulo: "Nemotron 3 Ultra", params: "550B (55B ativos)", principal: true },
+      { id: "nvidia/nemotron-3-super-120b-a12b:free", rotulo: "Nemotron 3 Super", params: "120B (12B ativos)" },
+      { id: "inclusionai/ling-2.6-1t:free", rotulo: "Ling 2.6", params: "1T (1 trilhão)" },
+      { id: "moonshotai/kimi-k2:free", rotulo: "Kimi K2", params: "1T (32B ativos)" },
+      { id: "moonshotai/kimi-k2-thinking", rotulo: "Kimi K2 Thinking (pago, centavos)", params: "1T (32B ativos), raciocina" },
+      { id: "moonshotai/kimi-k3", rotulo: "Kimi K3 (pago, centavos)", params: "2,8T (2,8 trilhões), o maior aberto" },
+      { id: "deepseek/deepseek-v4-pro-0813", rotulo: "DeepSeek V4 Pro (pago, centavos)", params: "cerca de 1,6T" },
+      { id: "nvidia/nemotron-3.5-lightning:free", rotulo: "Nemotron 3.5 Lightning", params: "30B (3B ativos), rápido" },
+      { id: "openrouter/free", rotulo: "Qualquer modelo grátis do momento", params: "varia" },
+    ] as Sugestao[],
+    onde: "https://openrouter.ai/keys",
+  },
+  nvidia: {
+    nome: "NVIDIA (Nemotron e Kimi direto)",
+    base: "https://integrate.api.nvidia.com/v1",
+    modelo: "nvidia/nemotron-3-ultra-550b-a55b",
+    sugestoes: [
+      { id: "nvidia/nemotron-3-ultra-550b-a55b", rotulo: "Nemotron 3 Ultra", params: "550B (55B ativos)", principal: true },
+      { id: "nvidia/nemotron-3-super-120b-a12b", rotulo: "Nemotron 3 Super", params: "120B (12B ativos)" },
+      { id: "deepseek-ai/deepseek-v4-pro-0813", rotulo: "DeepSeek V4 Pro", params: "cerca de 1,6T (pode travar no plano grátis)" },
+      { id: "moonshotai/kimi-k3", rotulo: "Kimi K3", params: "2,8T (a NVIDIA avisa que pode sair do ar)" },
+      { id: "moonshotai/kimi-k2-thinking", rotulo: "Kimi K2 Thinking", params: "1T (32B ativos), raciocina" },
+      { id: "nvidia/nemotron-3-nano-30b-a3b", rotulo: "Nemotron 3 Nano", params: "30B (3B ativos)" },
+    ] as Sugestao[],
+    onde: "https://build.nvidia.com/settings/api-keys",
+  },
   groq: {
-    nome: "Groq",
+    nome: "Groq (muito rápido)",
     base: "https://api.groq.com/openai/v1",
-    modelo: "openai/gpt-oss-20b",
-    sugestoes: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile"],
+    modelo: "openai/gpt-oss-120b",
+    sugestoes: [
+      { id: "openai/gpt-oss-120b", rotulo: "GPT-OSS", params: "120B, raciocina", principal: true },
+      { id: "openai/gpt-oss-20b", rotulo: "GPT-OSS", params: "20B, rápido" },
+      { id: "llama-3.3-70b-versatile", rotulo: "Llama 3.3", params: "70B" },
+    ] as Sugestao[],
     onde: "https://console.groq.com/keys",
   },
   gemini: {
     nome: "Google Gemini",
     base: "https://generativelanguage.googleapis.com/v1beta/openai",
     modelo: "gemini-flash-latest",
-    sugestoes: ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
+    sugestoes: [
+      { id: "gemini-flash-latest", rotulo: "Gemini Flash", params: "o mais novo", principal: true },
+      { id: "gemini-2.5-flash", rotulo: "Gemini 2.5 Flash", params: "raciocina" },
+      { id: "gemini-2.5-flash-lite", rotulo: "Gemini 2.5 Flash-Lite", params: "leve" },
+    ] as Sugestao[],
     onde: "https://aistudio.google.com/apikey",
   },
-  openrouter: {
-    nome: "OpenRouter",
-    base: "https://openrouter.ai/api/v1",
-    modelo: "openrouter/free",
-    sugestoes: ["openrouter/free", "meta-llama/llama-3.3-70b-instruct:free"],
-    onde: "https://openrouter.ai/keys",
-  },
 } as const;
+
+/** Pedido de "pensar fundo" no formato de cada provedor. Se o provedor recusar, a chamada é refeita sem isso. */
+export function extraRaciocinio(prov: keyof typeof PROVEDORES, modelo: string): Record<string, unknown> {
+  if (prov === "openrouter") return { reasoning: { effort: "high" } };
+  if (prov === "groq") return /gpt-oss/.test(modelo) ? { reasoning_effort: "high" } : {};
+  if (prov === "gemini") return { reasoning_effort: "high" };
+  return {};
+}
 export type ProvedorId = keyof typeof PROVEDORES;
 export const ehProvedor = (x: unknown): x is ProvedorId => typeof x === "string" && Object.hasOwn(PROVEDORES, x);
 
 const modelo = z.string().regex(/^[A-Za-z0-9._:/-]{1,80}$/);
 const chave = z.string().regex(/^[\x21-\x7e]{8,200}$/); // ASCII visível, sem espaço
-export const Cerebro = z.object({ provedor: z.enum(["groq", "gemini", "openrouter"]), modelo, chave }).strict();
+export const Cerebro = z.object({ provedor: z.enum(["openrouter", "nvidia", "groq", "gemini"]), modelo, chave }).strict();
 export type Cerebro = z.infer<typeof Cerebro>;
 
 /* ------------------------------------------------------------ armazenamento (navegador) */
@@ -74,7 +115,7 @@ export function cabecalhosCerebro(): Record<string, string> {
 }
 
 /* ------------------------------------------------------------ servidor */
-export type CerebroServidor = { base: string; model: string; key: string; proprio: boolean };
+export type CerebroServidor = { base: string; model: string; key: string; proprio: boolean; extra: Record<string, unknown> };
 
 /**
  * Lê o cérebro do usuário dos cabeçalhos. `null`: não enviou. `"invalido"`: enviou algo fora do formato.
@@ -87,7 +128,7 @@ export function cerebroDosCabecalhos(h: Headers): CerebroServidor | null | "inva
   if (prov === null && mod === null && key === null) return null;
   const p = Cerebro.safeParse({ provedor: prov, modelo: mod, chave: key });
   if (!p.success) return "invalido";
-  return { base: PROVEDORES[p.data.provedor].base, model: p.data.modelo, key: p.data.chave, proprio: true };
+  return { base: PROVEDORES[p.data.provedor].base, model: p.data.modelo, key: p.data.chave, proprio: true, extra: extraRaciocinio(p.data.provedor, p.data.modelo) };
 }
 
 /** Erro do provedor, com o status HTTP, para a resposta poder explicar o que houve. */
@@ -100,9 +141,9 @@ export class ErroProvedor extends Error {
 /** Aviso curto, em português, para quando o modelo do usuário não respondeu. Nunca inclui a chave. */
 export function avisoDoErro(e: unknown): string {
   const s = e instanceof ErroProvedor ? e.status : 0;
-  if (s === 401 || s === 403) return "O provedor recusou a chave do Cérebro de IA. Confira em Conexões.";
-  if (s === 404) return "O provedor não achou esse modelo. Troque o nome do modelo em Conexões.";
-  if (s === 400) return "O provedor não aceitou o pedido (o modelo pode não existir mais). Confira o modelo em Conexões.";
+  if (s === 401 || s === 403) return "O provedor recusou a chave. Confira em Conexões → Conselho de IAs.";
+  if (s === 404) return "O provedor não achou esse modelo. Troque o modelo em Conexões → Conselho de IAs.";
+  if (s === 400) return "O provedor não aceitou o pedido (o modelo pode não existir mais). Confira o modelo em Conselho de IAs.";
   if (s === 429) return "O limite grátis do provedor acabou por agora. Tente de novo em instantes.";
   if (s >= 500) return "O provedor de IA está fora do ar no momento.";
   return "Não consegui falar com o provedor de IA.";

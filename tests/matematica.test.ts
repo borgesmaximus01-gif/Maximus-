@@ -52,9 +52,9 @@ describe("cérebro local: conta e honestidade", () => {
     expect(o.text).toContain("56");
     expect(o.exato).toBe(true);
   });
-  it("pergunta geral sem modelo: admite o limite e aponta o Cérebro de IA, sem a apresentação genérica", () => {
+  it("pergunta geral sem modelo: admite o limite e aponta o Conselho de IAs, sem a apresentação genérica", () => {
     const o = msg("Por que o céu é azul?");
-    expect(o.text).toMatch(/Cérebro de IA/);
+    expect(o.text).toMatch(/Conselho de IAs/);
     expect(o.text).not.toMatch(/Cuido do corpo/);
   });
   it("saudação continua recebendo a apresentação", () => {

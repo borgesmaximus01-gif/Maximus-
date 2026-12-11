@@ -54,3 +54,18 @@ describe("Cérebro de IA (servidor)", () => {
     expect(avisoDoErro(new Error("x"))).toMatch(/Não consegui/);
   });
 });
+
+describe("catálogo de modelos", () => {
+  it("o Nemotron 3 Ultra é o principal e o padrão do OpenRouter e da NVIDIA; há modelos de 1T", async () => {
+    const { PROVEDORES } = await import("@/lib/cerebroia");
+    expect(PROVEDORES.openrouter.modelo).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
+    expect(PROVEDORES.nvidia.modelo).toBe("nvidia/nemotron-3-ultra-550b-a55b");
+    for (const p of Object.values(PROVEDORES)) {
+      expect(p.sugestoes.filter((s) => "principal" in s && s.principal)).toHaveLength(1);
+      expect(p.sugestoes[0].id).toBe(p.modelo);
+      for (const s of p.sugestoes) expect(s.id).toMatch(/^[A-Za-z0-9._:/-]{1,80}$/);
+    }
+    const todos = [...PROVEDORES.openrouter.sugestoes, ...PROVEDORES.nvidia.sugestoes];
+    expect(todos.some((s) => /^1T/.test(s.params))).toBe(true);
+  });
+});

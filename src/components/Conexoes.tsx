@@ -6,10 +6,15 @@ import { criarCofre, entrarCofre, enviarCofre, puxarCofre, recuperarCofre, sairC
 import { fraseValida } from "@/lib/cofre";
 import * as sp from "@/lib/spotify";
 import * as yt from "@/lib/google";
-import { PROVEDORES, ehProvedor, lerCerebro, removerCerebro, salvarCerebro, type ProvedorId } from "@/lib/cerebroia";
-import { conversarEmFluxo } from "@/lib/chatclient";
 import { MODELOS_LOCAIS, MODELO_LOCAL_PADRAO, apagarModelo, descarregarLocal, gerarLocal, lerLocal, modeloBaixado, removerLocal, salvarLocal, webgpuSuportado, type ModeloLocalId } from "@/lib/llmlocal";
+import ConselhoIA from "./ConselhoIA";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
+import { cofreParaZip, montarCofre } from "@/lib/obsidian/cofre";
+import { lerCofrePasta } from "@/lib/obsidian/importar";
+import { DOC_LIMITS, limparTexto, listarDocs, nomeSeguro, novoId, salvarDoc } from "@/lib/docs";
+import { carregarProjeto } from "@/lib/fabrica/projeto";
+import { load } from "@/lib/store";
+import { baixar } from "./fabrica/ui";
 
 /**
  * Conexões: cofre (PC e celular iguais), Spotify, YouTube e o seu computador.
@@ -31,11 +36,12 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
     <section className="panel conexoes" role="tabpanel" aria-label="Conexões">
       <p className="lead">Ligue o MAXIMUS ao que você usa. As chaves ficam só neste aparelho; o cofre leva os seus dados ao celular cifrados.</p>
       <IANavegador onToast={onToast} />
-      <CerebroIA onToast={onToast} />
+      <ConselhoIA onToast={onToast} />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />
       <YouTube c={c} retorno={retorno} mudou={recarregar} />
       <SeuPC c={c} mudou={recarregar} />
+      <Obsidian c={c} onToast={onToast} />
       <Instalar />
       <ul className="ledger planejado">
         <li>
@@ -166,106 +172,6 @@ function IANavegador({ onToast }: { onToast: (m: string) => void }) {
         </>
       )}
       {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
-    </Cartao>
-  );
-}
-
-/* ------------------------------------------------------------------ cérebro de IA */
-function CerebroIA({ onToast }: { onToast: (m: string) => void }) {
-  const [atual, setAtual] = useState<ReturnType<typeof lerCerebro>>(null);
-  const [prov, setProv] = useState<ProvedorId>("groq");
-  const [modelo, setModelo] = useState<string>(PROVEDORES.groq.modelo);
-  const [chave, setChave] = useState("");
-  const [msg, setMsg] = useState("");
-  const [ok, setOk] = useState(false);
-  const [testando, setTestando] = useState(false);
-  useEffect(() => {
-    const c = lerCerebro();
-    setAtual(c);
-    if (c) {
-      setProv(c.provedor);
-      setModelo(c.modelo);
-    }
-  }, []);
-  const P = PROVEDORES[prov];
-
-  const testar = async () => {
-    setTestando(true);
-    setMsg("");
-    setOk(false);
-    try {
-      const r = await conversarEmFluxo({ mode: "jarvis", messages: [{ role: "user", content: "Quanto é 8 vezes 7? Responda só com o número." }] }, {});
-      if (r.source === "llm") {
-        setOk(true);
-        setMsg(`Funcionou. O modelo respondeu: “${r.text.slice(0, 80)}”.`);
-      } else setMsg(r.aviso ?? "O modelo não respondeu. Confira a chave e o nome do modelo.");
-    } catch {
-      setMsg("Não consegui falar com o servidor do MAXIMUS.");
-    }
-    setTestando(false);
-  };
-
-  return (
-    <Cartao titulo="Cérebro de IA" estado={atual ? "ligado" : "desligado"}>
-      <p>
-        {atual
-          ? <>Usando <b>{PROVEDORES[atual.provedor].nome}</b>, modelo <code>{atual.modelo}</code>. O MAXIMUS agora raciocina e responde qualquer pergunta.</>
-          : "Sem um modelo de linguagem, o MAXIMUS só sabe o que foi programado nele (contas, planos, métodos). Para responder qualquer pergunta, conecte um modelo, sem cartão de crédito."}
-      </p>
-      {!atual && (
-        <ol className="passos">
-          <li>
-            Crie uma chave grátis no <a href={P.onde} target="_blank" rel="noopener noreferrer">{P.nome}</a> (só uma conta, sem cartão).
-          </li>
-          <li>Cole a chave abaixo e toque em “Salvar e testar”.</li>
-        </ol>
-      )}
-      <form
-        className="linha-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const chaveFinal = chave.trim() || atual?.chave || "";
-          if (!salvarCerebro({ provedor: prov, modelo: modelo.trim(), chave: chaveFinal })) return setMsg("Dados fora do formato: confira a chave e o nome do modelo.");
-          setAtual(lerCerebro());
-          setChave("");
-          onToast("Cérebro de IA salvo neste aparelho.");
-          void testar();
-        }}
-      >
-        <select
-          aria-label="Provedor de IA"
-          value={prov}
-          onChange={(e) => {
-            if (!ehProvedor(e.target.value)) return;
-            setProv(e.target.value);
-            setModelo(PROVEDORES[e.target.value].modelo);
-          }}
-        >
-          {(Object.keys(PROVEDORES) as ProvedorId[]).map((id) => (
-            <option key={id} value={id}>{PROVEDORES[id].nome}</option>
-          ))}
-        </select>
-        <input value={modelo} onChange={(e) => setModelo(e.target.value)} list="modelos-ia" placeholder="Modelo" aria-label="Nome do modelo" pattern="[A-Za-z0-9._:\/\-]{1,80}" required autoComplete="off" spellCheck={false} />
-        <datalist id="modelos-ia">{P.sugestoes.map((m) => <option key={m} value={m} />)}</datalist>
-        <input type="password" value={chave} onChange={(e) => setChave(e.target.value)} placeholder={atual ? "Chave salva (cole outra para trocar)" : "Chave da API"} aria-label="Chave da API do provedor" required={!atual} autoComplete="off" spellCheck={false} />
-        <button className="ask" disabled={testando}>{testando ? "Testando…" : "Salvar e testar"}</button>
-        {atual && (
-          <button
-            type="button"
-            className="ask"
-            onClick={() => {
-              removerCerebro();
-              setAtual(null);
-              setMsg("");
-              onToast("Cérebro de IA removido deste aparelho.");
-            }}
-          >
-            Remover
-          </button>
-        )}
-      </form>
-      {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
-      <p className="note">A chave fica só neste navegador: não entra no backup nem no cofre, e o servidor do MAXIMUS só a repassa ao {P.nome}, sem guardar. Os nomes de modelo dos planos grátis mudam; se der erro de modelo, escolha outro da lista ou veja o nome atual no site do provedor.</p>
     </Cartao>
   );
 }
@@ -703,6 +609,107 @@ function SeuPC({ c, mudou }: { c: C; mudou: () => void }) {
       </div>
       {saida && <pre className="saida">{saida}</pre>}
       {msg && <p className="erro" role="alert">{msg}</p>}
+    </Cartao>
+  );
+}
+
+/* ---------------------------------------------------------------- obsidian */
+function Obsidian({ c, onToast }: { c: C; onToast: (m: string) => void }) {
+  const [pastas, setPastas] = useState<string[]>([]);
+  const [pasta, setPasta] = useState("");
+  const [msg, setMsg] = useState("");
+  const [lendo, setLendo] = useState(false);
+  useEffect(() => {
+    if (!c.pc) return setPastas([]);
+    estadoPC().then((e) => setPastas(e.pastas)).catch(() => setPastas([]));
+  }, [c.pc]);
+
+  const baixarCofre = () => {
+    const s = load();
+    const arquivos = montarCofre({ goals: s.goals, tarefas: s.tarefas, projeto: carregarProjeto(), agora: new Date() });
+    const d = new Date();
+    baixar(`maximus-obsidian-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}.zip`, cofreParaZip(arquivos), "application/zip");
+    setMsg(`Cofre gerado com ${arquivos.length} arquivos. Descompacte e, no Obsidian, use “Abrir pasta como cofre”.`);
+  };
+
+  const guardar = async (nome: string, texto: string, total: number) => {
+    if (total >= DOC_LIMITS.maxDocs) return false;
+    await salvarDoc({ id: novoId(), nome: nomeSeguro(nome), tipo: "md", texto: limparTexto(texto), criado: Date.now() });
+    return true;
+  };
+
+  const importarArquivos = async (arquivos: File[]) => {
+    setLendo(true);
+    setMsg("");
+    try {
+      let total = (await listarDocs()).length;
+      let ok = 0;
+      for (const f of arquivos.slice(0, 100)) {
+        if (!/\.md$/i.test(f.name) || f.size === 0 || f.size > DOC_LIMITS.textBytes) continue;
+        const { obsidianParaTexto } = await import("@/lib/obsidian/importar");
+        const t = obsidianParaTexto(await f.text());
+        if (t.length < 20) continue;
+        if (!(await guardar(f.name, t, total))) break;
+        total++;
+        ok++;
+      }
+      setMsg(ok ? `${ok} nota${ok > 1 ? "s" : ""} no Obsidian agora fazem parte da memória do MAXIMUS (Aprendizado > Biblioteca > Meus documentos).` : "Não encontrei notas .md com texto para importar.");
+      if (ok) onToast(`${ok} notas importadas.`);
+    } catch {
+      setMsg("Não consegui guardar as notas neste navegador (armazenamento bloqueado ou cheio).");
+    } finally {
+      setLendo(false);
+    }
+  };
+
+  const lerPelaPonte = async () => {
+    setLendo(true);
+    setMsg("");
+    try {
+      let total = (await listarDocs()).length;
+      const r = await lerCofrePasta(
+        pasta,
+        { listar: async (p, cam) => (await acaoPC({ acao: "listar", pasta: p, caminho: cam })).itens ?? [], ler: async (p, cam) => (await acaoPC({ acao: "ler", pasta: p, caminho: cam })).texto },
+        {},
+      );
+      let ok = 0;
+      for (const n of r.notas) {
+        if (!(await guardar(`obsidian/${n.caminho}`, n.texto, total))) break;
+        total++;
+        ok++;
+      }
+      setMsg(`${ok} nota${ok === 1 ? "" : "s"} lida${ok === 1 ? "" : "s"} da pasta “${pasta}”${r.pulados ? `; ${r.pulados} pulada${r.pulados > 1 ? "s" : ""}` : ""}${r.truncadas ? `; ${r.truncadas} cortada${r.truncadas > 1 ? "s" : ""} no limite de leitura da ponte` : ""}.`);
+      if (ok) onToast(`${ok} notas lidas do Obsidian.`);
+    } catch (e) {
+      setMsg((e as Error).message || "Não consegui ler a pasta pela ponte.");
+    } finally {
+      setLendo(false);
+    }
+  };
+
+  return (
+    <Cartao titulo="Segundo cérebro (Obsidian)" estado="ligado">
+      <p>O cofre do Obsidian leva para um só lugar o que o MAXIMUS sabe: agentes e como pensam, áreas da vida, acervo, método de canais, seus estudos, e-books, cursos, metas e tarefas, tudo ligado por links. Não leva chaves, contatos de clientes nem o seu perfil.</p>
+      <div className="botoes">
+        <button className="ask" onClick={baixarCofre}>Baixar o cofre (.zip)</button>
+        <label className="ask fraco arquivo">
+          Importar notas (.md)
+          <input type="file" accept=".md,text/markdown" multiple className="sr" aria-label="Importar notas do Obsidian" disabled={lendo} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void importarArquivos(f); }} />
+        </label>
+      </div>
+      {c.pc && pastas.length > 0 && (
+        <div className="linha-form">
+          <select value={pasta} onChange={(e) => setPasta(e.target.value)} aria-label="Pasta do Obsidian no PC">
+            <option value="">Pasta do cofre no PC…</option>
+            {pastas.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+          <button className="ask fraco" disabled={!pasta || lendo} onClick={() => void lerPelaPonte()}>{lendo ? "Lendo…" : "Ler o cofre pela ponte"}</button>
+        </div>
+      )}
+      {!c.pc && <p className="note">Para ler um cofre que já está no seu PC de uma vez, pareie a Ponte do PC (cartão acima) apontando para a pasta do cofre. A ponte só lê; não escreve no seu computador.</p>}
+      {msg && <p className="note" role="status">{msg}</p>}
     </Cartao>
   );
 }

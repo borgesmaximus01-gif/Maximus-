@@ -8,7 +8,7 @@ import { CORES, type Alvo, type Dir, type Forma } from "./studio";
  * (adicione, abra, agende, conclua...). Todo o resto vai para a conversa normalmente.
  */
 
-export type TabId = "chat" | "hoje" | "imperio" | "conexoes" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "perfil";
+export type TabId = "chat" | "hoje" | "imperio" | "conexoes" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "fabrica" | "perfil";
 
 export type Action =
   | { kind: "addTask"; texto: string; data: string; hora?: string; dur?: number; prio?: 1 | 2 | 3 }
@@ -194,6 +194,7 @@ const ABAS: [RegExp, TabId][] = [
   [/\b(imperio|torre|escritorio|agentes)\b/, "imperio"],
   [/\b(camera|webcam|gestos?)\b/, "camera"],
   [/\b(conexoes|conexao|integracoes|spotify|youtube|cofre|sincronizacao|ponte do pc|meu pc|computador)\b/, "conexoes"],
+  [/\b(fabrica|e-?book|marketing|vendas|funil|roteiro|criacao de produtos?|canal dark|canais dark|canal de historia|canais de historia|canal sem rosto|canais sem rosto)\b/, "fabrica"],
   [/\b(aula|sala de aula|curso)\b/, "aula"],
   [/\b(estudio|cena 3d|modelagem)\b/, "estudio"],
   [/\b(midia|editor de video|editar video|editar audio|editor de audio)\b/, "midia"],

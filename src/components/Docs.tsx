@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { obsidianParaTexto } from "@/lib/obsidian/importar";
 import { DOC_LIMITS, apagarDoc, buscarTrechos, limparTexto, listarDocs, nomeSeguro, novoId, partes, pdfParaTexto, salvarDoc, tipoDe, validarArquivo, type Doc } from "@/lib/docs";
 import type { ModeId } from "@/lib/security";
 
@@ -42,7 +43,7 @@ export default function Docs({ onAsk }: { onAsk: (mode: ModeId, text: string) =>
           const r = await pdfParaTexto(await f.arrayBuffer());
           texto = r.texto;
           paginas = r.paginas;
-        } else texto = limparTexto(await f.text());
+        } else texto = limparTexto(tipo === "md" ? obsidianParaTexto(await f.text()) : await f.text());
         if (texto.trim().length < 20) {
           msgs.push(`${nomeSeguro(f.name)}: não encontrei texto${tipo === "pdf" ? " (PDF de imagem escaneada não tem texto para ler)" : ""}.`);
           continue;

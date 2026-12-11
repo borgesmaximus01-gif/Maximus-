@@ -1,17 +1,21 @@
-import { CRITIQUE_PROMPT, buildSystemPrompt } from "@/lib/modes";
+import { CRITIQUE_PROMPT, PENSAR_PRIMEIRO, buildSystemPrompt } from "@/lib/modes";
 import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { conversarEmFluxo, llmConfig } from "@/lib/llmstream";
-import { avisoDoErro, cerebroDosCabecalhos } from "@/lib/cerebroia";
+import { avisoDoErro } from "@/lib/cerebroia";
+import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, reunirVozes } from "@/lib/conselho";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Modelos que pensam fundo (Nemotron Ultra, Kimi) levam bem mais de 45 s.
+export const maxDuration = 120;
 
 /*
  * Conversa em fluxo (NDJSON, uma linha JSON por evento):
  *   {"t":"e","n":"rascunho"|"revisao"}   etapa que começou
  *   {"t":"r","s":"…"}                    raciocínio enviado pelo provedor (só se ele enviar)
  *   {"t":"d","s":"…"}                    texto do rascunho (aparece no painel "Como pensei")
+ *   {"t":"v","n":"Nome","s":"…"}         resposta de um modelo do conselho de IAs (painel "Como pensei")
  *   {"t":"a","s":"…"}                    texto da resposta final, aos poucos
  *   {"t":"fim","text":"…","source":"llm"|"local","flag"?,"aviso"?,"profilePatch"?}   sempre o último evento
  *   "aviso": por que o modelo não respondeu (chave recusada, limite grátis, modelo inexistente); nunca inclui a chave.
@@ -30,12 +34,15 @@ export async function POST(req: Request) {
   if ("res" in pre) return pre.res;
   const { body, local } = pre;
 
-  // Cérebro próprio do usuário (chave grátis colada em Conexões) tem prioridade sobre a chave do servidor.
-  const proprio = cerebroDosCabecalhos(req.headers);
-  const key = proprio && proprio !== "invalido" ? proprio.key : process.env.AI_GATEWAY_API_KEY;
-  const cfg = proprio && proprio !== "invalido" ? { base: proprio.base, model: proprio.model } : llmConfig();
-  // Modelos com "pensamento" gastam parte do teto em raciocínio: no cérebro próprio o teto é maior.
-  const teto = (n: number) => (proprio && proprio !== "invalido" ? n * 2 : n);
+  // O conselho de IAs (várias chaves grátis) ou o cérebro de um modelo só do usuário têm prioridade sobre a chave do servidor.
+  const un = cerebroUnico(req.headers);
+  const proprio = un === "invalido" ? ("invalido" as const) : un?.proprio ? un : null;
+  const key = un && un !== "invalido" ? un.key : undefined;
+  const cfg = un && un !== "invalido" ? un.cfg : llmConfig();
+  const cons = conselhoDosCabecalhos(req.headers);
+  const conselho = cons && cons !== "invalido" ? cons : null;
+  // Modelos que pensam (Nemotron, GPT-OSS, Gemini) gastam parte do teto em raciocínio: no cérebro próprio o teto é maior.
+  const teto = (n: number) => (proprio && proprio !== "invalido" ? n * 3 : n);
   const enc = new TextEncoder();
   const ctrl = new AbortController(); // se o navegador fechar a conexão, a chamada ao modelo é cancelada
   const stream = new ReadableStream<Uint8Array>({
@@ -53,31 +60,70 @@ export async function POST(req: Request) {
       const fimLocal = (aviso?: string) => emit({ t: "fim", text: local.text, source: "local", ...(local.flag ? { flag: local.flag } : {}), ...(aviso ? { aviso } : {}), profilePatch: local.profilePatch });
       try {
         if (local.flag || local.exato) return fimLocal(); // crise ou conta exata: o cérebro local responde
-        if (proprio === "invalido") return fimLocal("A configuração do Cérebro de IA está fora do formato. Salve de novo em Conexões.");
+        if (proprio === "invalido") return fimLocal("A configuração da IA está fora do formato. Salve de novo em Conexões → Conselho de IAs.");
         if (!key) return fimLocal();
 
-        const timer = setTimeout(() => ctrl.abort(), 45_000);
+        const timer = setTimeout(() => ctrl.abort(), 110_000);
         try {
           const ultima = body.messages[body.messages.length - 1]?.content ?? "";
-          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
+          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}`;
           const base = [{ role: "system" as const, content: sistema }, ...body.messages];
+
+          // Conselho: vários modelos respondem juntos e o juiz escreve a resposta final.
+          if (conselho && deveReunir(conselho, ultima)) {
+            emit({ t: "e", n: "conselho" });
+            // Com debate, a primeira rodada tem menos tempo para sobrar à segunda e à síntese.
+            const r1 = await reunirVozes(conselho, base, ctrl.signal, teto(1000), (r) => emit({ t: "v", n: r.rotulo, s: r.texto.slice(0, 1500) }), conselho.debate ? 45_000 : 65_000);
+            const erros = r1.erros;
+            let respostas = r1.respostas;
+            if (!respostas.length) return fimLocal(avisoDoErro(erros[0]));
+            if (conselho.debate && respostas.length > 1) {
+              emit({ t: "e", n: "debate" });
+              respostas = await debaterVozes(conselho, base, respostas, ctrl.signal, teto(800), (r) => emit({ t: "v", n: `${r.rotulo} (revisão)`, s: r.texto.slice(0, 1500) }), 30_000);
+            }
+            const aviso = respostas.length < conselho.vozes.length ? `${respostas.length} de ${conselho.vozes.length} IAs do conselho responderam.` : undefined;
+            let texto = respostas[0].texto; // se a síntese falhar, vale a voz do juiz (ou a primeira que respondeu)
+            if (respostas.length > 1) {
+              emit({ t: "e", n: "sintese" });
+              let final = "";
+              try {
+                for await (const p of conversarEmFluxo(conselho.juiz.key, mensagensSintese(base, respostas), ctrl.signal, teto(900), conselho.juiz.cfg)) {
+                  if (p.k === "r") emit({ t: "r", s: p.s.slice(0, 600) });
+                  else if (final.length < MAX_FINAL) {
+                    const s = p.s.slice(0, MAX_FINAL - final.length);
+                    final += s;
+                    emit({ t: "a", s });
+                  }
+                }
+              } catch {
+                /* o juiz falhou: vale a melhor resposta individual */
+              }
+              if (final.trim()) texto = final.trim();
+              else emit({ t: "a", s: texto });
+            } else emit({ t: "a", s: texto });
+            return emit({ t: "fim", text: texto.slice(0, MAX_FINAL), source: "llm", ...(aviso ? { aviso } : {}), profilePatch: local.profilePatch });
+          }
 
           // Etapa 1: rascunho (vai para o painel de raciocínio).
           emit({ t: "e", n: "rascunho" });
           let rascunho = "";
-          for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(700), cfg)) {
-            if (p.k === "r") emit({ t: "r", s: p.s.slice(0, 600) });
-            else if (rascunho.length < MAX_RASCUNHO) {
+          let pensouAntes = false;
+          for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(1000), cfg)) {
+            if (p.k === "r") {
+              pensouAntes = true;
+              emit({ t: "r", s: p.s.slice(0, 600) });
+            } else if (rascunho.length < MAX_RASCUNHO) {
               const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
               rascunho += s;
               emit({ t: "d", s });
             }
           }
           rascunho = rascunho.trim();
-          if (!rascunho) return fimLocal(proprio ? "O modelo respondeu vazio. Tente outro modelo em Conexões." : undefined);
+          if (!rascunho) return fimLocal(proprio ? "O modelo respondeu vazio. Tente outro modelo em Conexões → Conselho de IAs." : undefined);
 
-          // Rascunho curto: é a resposta, sem segunda chamada.
-          if (rascunho.length < CURTO) {
+          // Rascunho curto, ou de um modelo que já raciocinou antes de responder: é a resposta, sem segunda chamada
+          // (poupa tempo e o limite grátis do provedor, e não arrisca estragar uma resposta que já foi pensada).
+          if (rascunho.length < CURTO || pensouAntes) {
             emit({ t: "a", s: rascunho });
             return emit({ t: "fim", text: rascunho, source: "llm", profilePatch: local.profilePatch });
           }

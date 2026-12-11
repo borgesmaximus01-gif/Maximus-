@@ -1,8 +1,10 @@
 import { AGENTS } from "./agents";
+import { cabecalhosIA } from "./conselho";
 import { doDia, horarioLivre, semana, toMin } from "./agenda";
 import { think } from "./brain";
 import { somaDias } from "./calc";
 import { METODOS } from "./codigo";
+import { blocoDoMetodo } from "./agentesMetodo";
 import { relatedTo } from "./library";
 import type { Proposta } from "./operacao";
 import type { ModeId } from "./security";
@@ -32,7 +34,7 @@ export const modoDoAgente = (id: string): ModeId => MODO_DO_AGENTE[id] ?? "jarvi
 
 /** Texto enviado ao modelo: pede trabalho pronto, não um plano de como fazer. */
 export const pedidoParaIA = (agente: string, pedido: string) =>
-  `Ordem para você, ${AGENTS[agente]?.name ?? "agente"}: ${pedido}\n\nEntregue o trabalho pronto, não um plano de como fazer: o resultado, os próximos passos com dia e o que depende de mim. Seja direto e firme.`;
+  `Ordem para você, ${AGENTS[agente]?.name ?? "agente"}: ${pedido}\n\nEntregue o trabalho pronto, não um plano de como fazer: o resultado, os próximos passos com dia e o que depende de mim. Se faltar informação, assuma o padrão mais seguro, diga a suposição em uma linha e entregue; não me devolva perguntas que você mesmo resolve. Seja direto e firme.`;
 
 const limpa = (s: string) => s.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
 const curto = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -139,7 +141,7 @@ export function entregaLocal(agente: string, pedido: string, s: State, hojeIso: 
       return auditoria(s, hojeIso, pedido);
     default: {
       const texto = think({ mode: modoDoAgente(agente), messages: [{ role: "user", content: pedido }], goals: s.goals.filter((g) => !g.feito).slice(0, 5) }).text;
-      return { texto, propostas: [{ kind: "nova", texto: `${AGENTS[agente]?.name ?? "Agente"}: ${curto(limpa(pedido), 60)}`, data: somaDias(hojeIso, 1), hora: horarioLivre(s, somaDias(hojeIso, 1), 30, 9 * 60) ?? undefined, dur: 30 }] };
+      return { texto: `${texto}\n\n${blocoDoMetodo(agente)}`.trim(), propostas: [{ kind: "nova", texto: `${AGENTS[agente]?.name ?? "Agente"}: ${curto(limpa(pedido), 60)}`, data: somaDias(hojeIso, 1), hora: horarioLivre(s, somaDias(hojeIso, 1), 30, 9 * 60) ?? undefined, dur: 30 }] };
     }
   }
 }
@@ -155,7 +157,7 @@ export async function cumprirOrdem(agente: string, pedido: string, s: State, hoj
   try {
     const r = await fetch("/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cabecalhosIA() },
       credentials: "same-origin",
       body: JSON.stringify({
         mode: modoDoAgente(agente),

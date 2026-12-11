@@ -12,6 +12,7 @@ const Conexoes = z
   .object({
     spotify: z.object({ clientId, access: token.optional(), refresh: token.optional(), expira: z.number().int().optional() }).strict().optional(),
     google: z.object({ clientId, access: token.optional(), expira: z.number().int().optional() }).strict().optional(),
+    youtube: z.object({ chave: z.string().regex(/^[A-Za-z0-9_-]{20,80}$/) }).strict().optional(),
     pc: z.object({ token: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/), porta: z.number().int().min(1024).max(65535) }).strict().optional(),
     cofre: z
       .object({

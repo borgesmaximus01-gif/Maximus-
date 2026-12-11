@@ -54,6 +54,7 @@ import { garantirRoteador, memoriaParaChat, type TrechoChat } from "@/lib/neural
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import Aula from "./Aula";
 import Cripto from "./Cripto";
+import Fabrica from "./Fabrica";
 import Hoje from "./Hoje";
 import { TabIcon } from "./icons";
 import Trilho from "./Trilho";
@@ -67,6 +68,7 @@ import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
 import { Emblema } from "./Emblema";
 import { conversarEmFluxo } from "@/lib/chatclient";
+import { cabecalhosIA } from "@/lib/conselho";
 import { estilo } from "@/lib/estilo";
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
@@ -123,6 +125,7 @@ export default function Shell() {
   const [peca, setPeca] = useState<string | null>(null);
   const [img, setImg] = useState<EstadoImagem | null>(null);
   const [pedidoVideo, setPedidoVideo] = useState<{ texto: string; n: number } | undefined>();
+  const [legendasPedido, setLegendasPedido] = useState<{ linhas: string[]; n: number } | undefined>();
   const [pedidoCerebro, setPedidoCerebro] = useState<PedidoCerebro | undefined>();
   const [sugestao, setSugestao] = useState<{ modo: ModeId; conf: number } | null>(null);
   const [autoSearch, setAutoSearch] = useState({ q: "", n: 0 });
@@ -137,6 +140,10 @@ export default function Shell() {
   const [ultimaFerramenta, setUltimaFerramenta] = useState<Tab | null>(null);
   useEffect(() => {
     if (isTool(tab)) setUltimaFerramenta(tab);
+  }, [tab]);
+  // o roteiro enviado pela Fábrica vale só para a próxima visita ao editor de vídeo
+  useEffect(() => {
+    if (tab !== "midia") setLegendasPedido(undefined);
   }, [tab]);
   const abasConsole: [Tab, string][] = [
     ["chat", "Conversa"],
@@ -334,8 +341,10 @@ export default function Shell() {
       let raz = "";
       let rasc = "";
       let resp = "";
+      let conselho = "";
+      let vozes = 0;
       const pensou = () =>
-        [raz && `**Raciocínio do modelo**\n${raz}`, rasc && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
+        [conselho && `**Conselho de IAs**\n${conselho}`, raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
       const mostra = () => {
         const m: Msg = { role: "assistant", content: resp.slice(0, 4000), tag: "llm", ...(pensou() ? { pensamento: pensou() } : {}) };
         setChats((c) => {
@@ -355,6 +364,12 @@ export default function Shell() {
           {
             raciocinio: (t) => ((raz += t), mostra()),
             rascunho: (t) => ((rasc += t), mostra()),
+            voz: (n, t) => ((conselho += `**${n}:** ${t.slice(0, 600)}\n\n`), (vozes += 1), setToast({ msg: `Conselho de IAs: ${vozes} ${vozes === 1 ? "respondeu" : "responderam"}…` }), mostra()),
+            etapa: (e) => {
+              if (e === "debate") setToast({ msg: "Os modelos estão lendo uns aos outros e revisando…" });
+              else if (e === "sintese") setToast({ msg: "O juiz está escrevendo a resposta final…" });
+              else if (e === "conselho") setToast({ msg: "Consultando o conselho de IAs…" });
+            },
             resposta: (t) => ((resp += t), mostra()),
             carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },
@@ -642,7 +657,7 @@ export default function Shell() {
   /** Estúdio 3D por IA: manda a descrição ao servidor e troca (ou acrescenta à) a cena. Devolve a mensagem para o usuário. */
   const gerarEstudio = async (desc: string, manter: boolean): Promise<string> => {
     try {
-      const res = await fetch("/api/estudio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descricao: desc.trim().slice(0, 200) }), credentials: "same-origin" });
+      const res = await fetch("/api/estudio", { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhosIA() }, body: JSON.stringify({ descricao: desc.trim().slice(0, 200) }), credentials: "same-origin" });
       const j = (await res.json().catch(() => ({}))) as { objetos?: unknown; error?: string };
       if (!res.ok) return j.error ?? "Não consegui gerar o modelo agora.";
       const novos = CenaSchema.safeParse(j.objetos);
@@ -877,6 +892,7 @@ export default function Shell() {
                 setState((s) => ({ ...s, agente: id }));
                 setTab("chat");
               }}
+              onAbrirFabrica={() => setTab("fabrica")}
             />
           )}
 
@@ -907,7 +923,16 @@ export default function Shell() {
             />
           )}
 
-          {tab === "midia" && <Midia pedidoVideo={pedidoVideo} />}
+          {tab === "midia" && <Midia pedidoVideo={pedidoVideo} legendasPedido={legendasPedido} />}
+
+          {tab === "fabrica" && (
+            <Fabrica
+              onEditarVideo={(linhas) => {
+                setLegendasPedido((x) => ({ linhas, n: (x?.n ?? 0) + 1 }));
+                setTab("midia");
+              }}
+            />
+          )}
 
           {tab === "cerebro" && <Cerebro pedido={pedidoCerebro} onAsk={ask} modoAtual={mode} onMode={setMode} />}
 
