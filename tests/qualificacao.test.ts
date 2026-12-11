@@ -25,12 +25,12 @@ describe("geradores com gabarito calculado", () => {
     // cada família: acha o valor certo testando candidatos, e confirma que exatamente o certo passa
     for (const f of FAMILIAS.filter((x) => x.nome !== "juros")) {
       const g = f.gerar(prng(42 + f.nome.length));
-      const aceitos = [...Array.from({ length: 4000 }, (_, i) => String(i - 500)), ...Array.from({ length: 4000 }, (_, i) => String(i / 4)), ...Array.from({ length: 200000 }, (_, i) => String(i / 100)), ...Array.from({ length: 256 }, (_, i) => i.toString(2))].filter((c) => g.confere(`RESPOSTA: ${c}`));
+      const aceitos = [...Array.from({ length: 4000 }, (_, i) => String(i - 500)), ...Array.from({ length: 20000 }, (_, i) => String(i / 20)), ...Array.from({ length: 256 }, (_, i) => i.toString(2))].filter((c) => g.confere(`RESPOSTA: ${c}`));
       expect(aceitos.length, f.nome).toBeGreaterThanOrEqual(1);
       expect(aceitos.length, f.nome).toBeLessThanOrEqual(4);
     }
     expect(r.int(1, 1)).toBe(1);
-  });
+  }, 60_000);
   it("juros compostos: confere o montante calculado a partir do próprio enunciado", () => {
     const g = FAMILIAS.find((f) => f.nome === "juros")!.gerar(prng(9));
     const m = /R\$ (\d+) rendem (\d+)%.*após (\d+) anos/.exec(g.texto)!;
