@@ -22,7 +22,7 @@ export const GRUPOS_MENU: Grupo[] = [
   { id: "rotina", nome: "Rotina", lema: "Hoje, hábitos e planejamento", itens: [aba("hoje", "Hoje"), modo("habitos", "Hábitos"), modo("planejador", "Planejamento")] },
   { id: "aprendizado", nome: "Aprendizado", lema: "Aula, estudos, biblioteca, pesquisa e criptografia", itens: [aba("aula", "Aula"), modo("estudos", "Estudos"), aba("biblioteca", "Biblioteca"), aba("pesquisa", "Pesquisa"), aba("cripto", "Criptografia")] },
   { id: "imperio", nome: "Império", lema: "Agentes, fábrica de produtos, notícias e conexões", itens: [aba("imperio", "Sede e agentes"), aba("fabrica", "Fábrica"), aba("conexoes", "Conexões")] },
-  { id: "oficina", nome: "Oficina", lema: "Estúdio, mídia, câmera, lab e cérebro", itens: [aba("estudio", "Estúdio 3D"), aba("midia", "Mídia"), aba("camera", "Câmera"), aba("lab", "Laboratório"), aba("cerebro", "Cérebro")] },
+  { id: "oficina", nome: "Oficina", lema: "Agente, estúdio, mídia, câmera, lab e cérebro", itens: [aba("agente", "Agente"), aba("estudio", "Estúdio 3D"), aba("midia", "Mídia"), aba("camera", "Câmera"), aba("lab", "Laboratório"), aba("cerebro", "Cérebro")] },
 ];
 
 export const MENU: Grupo[] = [...PILARES_MENU, ...GRUPOS_MENU];

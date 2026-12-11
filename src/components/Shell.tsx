@@ -63,6 +63,7 @@ import Conexoes from "./Conexoes";
 import Lab from "./Lab";
 import Library, { LIB_DEFAULT, type LibFilter } from "./Library";
 import Research from "./Research";
+import Agente from "./Agente";
 import { Ring } from "./charts";
 import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
@@ -903,6 +904,8 @@ export default function Shell() {
           {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} onGerar={gerarEstudio} />}
 
           {tab === "lab" && <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} atlas={atlas} onAtlas={setAtlasStable} hover={peca} />}
+
+          {tab === "agente" && <Agente />}
 
           {tab === "pesquisa" && (
             <Research

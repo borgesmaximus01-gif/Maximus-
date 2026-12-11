@@ -68,7 +68,7 @@ export default function Icon({ id, size = 20 }: { id: ModeId; size?: number }) {
   );
 }
 
-export type TabIconId = "chat" | "hoje" | "imperio" | "conexoes" | "camera" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "fabrica" | "perfil";
+export type TabIconId = "chat" | "hoje" | "imperio" | "conexoes" | "camera" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "fabrica" | "agente" | "perfil";
 
 const T: Record<TabIconId, React.ReactNode> = {
   chat: <path d="M4.4 17.6V6.4c0-1 .8-1.8 1.8-1.8h11.6c1 0 1.8.8 1.8 1.8v8c0 1-.8 1.8-1.8 1.8H9l-4.6 3.4zM8.4 9.4h7.2M8.4 12.4h4.6" />,
@@ -134,6 +134,13 @@ const T: Record<TabIconId, React.ReactNode> = {
     <>
       <path d="M3.5 4.4h17l-6.6 7.6v5.6l-3.8 2v-7.6Z" />
       <path d="M8 2.2v.01M12 1.6v.01M16 2.2v.01" />
+    </>
+  ),
+  agente: (
+    <>
+      <rect x="4.2" y="7.4" width="15.6" height="11.2" rx="2.2" />
+      <path d="M12 7.4V4.2M9 12.4h.01M15 12.4h.01M9.4 15.6h5.2" />
+      <circle cx="12" cy="3.4" r="0.9" />
     </>
   ),
   perfil: (

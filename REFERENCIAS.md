@@ -17,6 +17,22 @@ Este arquivo diz, sem enfeite, de onde vem cada coisa do MAXIMUS e o que **não*
 
 **Reescritas simplificadas** (a partir da ideia, sem copiar código): streaming com raciocínio visível, Studio 3D por IA e geração de imagem agora existem aqui (`/api/chat/stream`, `/api/estudio`, `/api/imagem`), mas só foram testados contra um provedor simulado, não contra um modelo real. O raciocínio mostrado é o rascunho da primeira etapa mais o campo de raciocínio que o provedor enviar. O modo Jarvis daqui usa a voz do navegador; não analisa o áudio do microfone.
 
+## Funções dos repositórios de agentes e código: o que entrou no Max e o que não entrou
+
+Painel **Oficina → Agente** e rota `/api/agente`. As licenças abaixo são de memória e **não foram conferidas nesta sessão** (o ambiente não alcançava a API do GitHub para esses repositórios); confira antes de copiar código de qualquer um. Nenhum código deles foi copiado: o que entrou é reimplementação própria da função.
+
+| Repositório / ideia | Valor real para o Max | Decisão e onde está |
+|---|---|---|
+| **CodeGraph** e **Serena** (análise de código, símbolos, referências) | Saber quem chama quem e o que quebra ao mudar um arquivo | **Reimplementado, versão leve**: `src/lib/agente/grafo.ts` lê TS/JS/Python por padrões de texto (símbolos, chamadores, dependências, impacto, ciclos, exportados sem uso). É aproximado, não é árvore sintática nem servidor de linguagem; o Serena de verdade (LSP, Python, MCP) **não foi integrado**: exige servidores de linguagem rodando no seu PC |
+| **Superpowers** (habilidades que o agente segue) | Método: explorar antes de criar, planejar, testar primeiro, depurar pela causa, verificar | **Texto próprio**: `src/lib/agente/skills.ts` (8 habilidades, escolhidas por gatilho ou à mão). São instruções no prompt, sem execução automática |
+| **smolagents**, **LangGraph**, OpenAI Agents SDK, AG2, CrewAI, Pydantic AI, Agno, LlamaIndex, MetaGPT, Google ADK | Laço de agente que escolhe ferramenta, observa e decide | **Laço próprio e pequeno** (`src/lib/agente/motor.ts`, estilo ReAct em JSON, funciona com qualquer modelo de chat). Nenhum framework foi adicionado: são quase todos Python, e o servidor aqui é Next.js sem processo longo; adicionar um seria redundante |
+| **MarkItDown** (Microsoft) | Documentos viram Markdown para o modelo ler | **Subconjunto próprio**: `src/lib/agente/markdown.ts` converte HTML, CSV/TSV, JSON, XML e texto. **Não converte PDF, DOCX, XLSX nem imagem com OCR** (o PDF segue sendo lido pelo pdf.js da Biblioteca) |
+| **Context7** (documentação de bibliotecas atual) | Evitar respostas com API desatualizada | **Não integrado**. Em seu lugar, as ferramentas `npm_pacote` (versão, licença e dependências pelo registro oficial) e `github_ler`/`github_listar` (README e código de repositórios públicos). Não é o mesmo que o Context7 |
+| **OpenJarvis** (Stanford) | Assistente local-first | Continua só como referência de ideia (ver abaixo). Integrar o código real exige Python e processo longo, fora do que a Vercel roda |
+| **Playwright** | Testar a interface em navegador de verdade | Já usado nos testes de navegador do projeto (`scripts/browser-security.mjs`). O agente **não** dirige um navegador: isso exigiria um navegador no servidor |
+
+Segurança do agente: as ferramentas só leem e calculam (não escrevem, não executam comandos); os hosts de rede são fixos (Wikipédia, registro npm, GitHub público) e páginas arbitrárias passam pelo leitor com proteção contra rede interna; o resultado de cada ferramenta volta ao modelo marcado como dado não confiável, com limite de passos, de tempo e bloqueio de chamada repetida. Foi testado contra um **provedor simulado** (`tests/agente.test.ts`) e contra GitHub e npm de verdade para as ferramentas de leitura; **não foi medido com um modelo real**, então a qualidade das escolhas de ferramenta de cada modelo ainda é desconhecida.
+
 ## Segurança (padrões seguidos)
 
 Seguidos de memória, não consultados durante esta sessão: OWASP Cheat Sheet Series (Content Security Policy, CSRF Prevention, Input Validation, REST Security, Logging), OWASP ASVS (validação de entrada, tratamento de erros, cabeçalhos HTTP), OWASP Top 10 for LLM Applications (injeção de prompt, tratamento inseguro de saída, divulgação de dados). Cada defesa tem teste em `tests/`, `scripts/security-probe.mjs` ou `scripts/browser-security.mjs`.

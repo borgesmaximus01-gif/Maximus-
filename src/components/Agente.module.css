@@ -1,0 +1,16 @@
+.painel { display: grid; gap: 14px; }
+.linha { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.texto { width: 100%; min-height: 110px; resize: vertical; background: rgba(0, 0, 0, 0.5); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; color: inherit; font: inherit; }
+.texto:focus, .sel:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+.sel { background: rgba(0, 0, 0, 0.5); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; min-height: 42px; color: inherit; font: inherit; }
+.sel option { background: var(--panel-solid); }
+.ferrs { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+.ferrs li { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 0.78rem; color: var(--dim); }
+.passos { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.passo { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: rgba(0, 0, 0, 0.35); }
+.passo summary { cursor: pointer; font-weight: 600; font-size: 0.9rem; }
+.passo pre { white-space: pre-wrap; word-break: break-word; font-size: 0.78rem; color: var(--dim); max-height: 260px; overflow: auto; margin: 8px 0 0; }
+.falhou { border-color: #b4574f; }
+.resposta { border: 1px solid var(--accent); border-radius: 12px; padding: 14px 16px; background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.aviso { color: #e0a39c; font-size: 0.88rem; }
+.arqs { font-size: 0.82rem; color: var(--dim); }
