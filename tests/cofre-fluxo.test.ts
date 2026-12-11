@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { validateMnemonic } from "@scure/bip39";
+import { wordlist } from "@scure/bip39/wordlists/portuguese.js";
 
 /**
  * Fluxo completo do cofre v2, de ponta a ponta: o cliente (cofreCliente) fala com a rota real (/api/cofre)
@@ -119,7 +121,8 @@ describe("cofre v2 — fluxo completo", () => {
     const { frase } = await cli.criarCofre("Ana", SENHA, "dados", true);
     memoria.clear();
     const trocada = frase.split(" ");
-    trocada[3] = trocada[3] === "abaixo" ? "zumbi" : "abaixo";
+    // trocar uma palavra deixa o checksum (8 bits) válido por acaso em 1 de 256 casos; escolhe uma troca que o invalida
+    trocada[3] = wordlist.find((w) => w !== trocada[3] && !validateMnemonic([...trocada.slice(0, 3), w, ...trocada.slice(4)].join(" "), wordlist))!;
     await expect(cli.recuperarCofre(trocada.join(" "), "Ana", NOVA, false)).rejects.toThrow(/não confere/);
     await expect(cli.recuperarCofre(frase, "Ana", "curta", false)).rejects.toThrow(/pelo menos/);
     expect(conf.lerConexoes().cofre).toBeUndefined();
