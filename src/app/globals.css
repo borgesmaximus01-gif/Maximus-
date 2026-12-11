@@ -1324,7 +1324,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .prof header button { font-size: 0.74rem; padding: 3px 8px; }
 
 /* ===== Camada JARVIS: retículo, telemetria e acabamento dos painéis ===== */
-.hud-jarvis { position: absolute; inset: 0 var(--console) 0 var(--rail); z-index: 1; pointer-events: none; color: var(--gold); }
+.hud-jarvis { overflow: hidden; position: absolute; inset: 0 var(--console) 0 var(--rail); z-index: 1; pointer-events: none; color: var(--gold); }
 .hud-reticulo { position: absolute; top: 50%; left: 50%; width: min(78vh, 70%); transform: translate(-50%, -54%); opacity: 0.16; animation: hud-gira 90s linear infinite; }
 .hud-telemetria { position: absolute; top: 14px; right: 26px; display: grid; gap: 4px; font: 500 0.64rem var(--display); letter-spacing: 0.16em; text-transform: uppercase; text-align: right; margin: 0; }
 .hud-telemetria div { display: flex; gap: 10px; justify-content: flex-end; }
