@@ -122,7 +122,10 @@ describe("cofre v2 — prova de trabalho (mineração)", () => {
     const prova = await minerar(H, 8);
     expect(await provaValida(H, prova, Date.now(), 8)).toBe(true);
     // nonce adulterado não serve
-    expect(await provaValida(H, { ...prova, n: prova.n + 1 }, Date.now(), 8)).toBe(false);
+    // (com 8 bits, 1 em 256 nonces vizinhos também vale por acaso: testa os vizinhos até achar um inválido, em vez de supor que n+1 falha)
+    const invalidos: boolean[] = [];
+    for (let k = 1; k <= 16; k++) invalidos.push(await provaValida(H, { ...prova, n: prova.n + k }, Date.now(), 8));
+    expect(invalidos.filter((v) => !v).length).toBeGreaterThanOrEqual(15);
     // outro endereço não serve
     expect(await provaValida("b".repeat(64), prova, Date.now(), 8)).toBe(false);
     // balde de tempo velho não serve
