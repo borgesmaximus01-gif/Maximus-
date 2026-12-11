@@ -8,6 +8,7 @@ import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
 import { estilo } from "@/lib/estilo";
+import AulaUni from "./AulaUni";
 
 type Props = {
   state: State;
@@ -31,6 +32,9 @@ export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, sp
   if (!curso) {
     return (
       <div className="panel" role="tabpanel">
+        <h3 className="sec first">Aula universitária (IA)</h3>
+        <AulaUni onAsk={onAsk} />
+        <h3 className="sec">Aulas prontas</h3>
         <p className="lead">Aulas curtas, ao vivo: o professor fala, o quadro mostra os pontos e você responde antes de seguir. Cada aula leva de 10 a 15 minutos.</p>
         <ul className="ledger cursos">
           {CURSOS.map((c) => {

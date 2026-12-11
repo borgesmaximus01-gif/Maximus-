@@ -12,7 +12,8 @@
     "security:audit": "npm audit --omit=dev --audit-level=high",
     "security:probe": "node scripts/security-probe.mjs",
     "predev": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
-    "prebuild": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs"
+    "prebuild": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
+    "avaliar": "vitest run --config vitest.avaliar.config.mts"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",

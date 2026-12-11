@@ -915,67 +915,100 @@ function Today({ color, progress }: P) {
 }
 
 /* ------------------------------------------------------------ Sala de aula */
+/** Só a lousa e o professor: sem carteiras. Lousa grande de moldura dourada, giz na bandeja, estante de apoio e o texto sendo escrito. */
 function Classroom({ color }: P) {
-  const chalk = useRef<THREE.Group>(null!);
+  const linhas = useRef<THREE.Group>(null!);
+  const giz = useRef<THREE.Group>(null!);
+  const ponteiro = useRef<THREE.Mesh>(null!);
   useFrame((st) => {
     const t = st.clock.elapsedTime;
-    chalk.current.children.forEach((c, i) => {
-      c.position.y = 0.2 + Math.sin(t * 0.9 + i * 1.7) * 0.08;
-      c.rotation.z = Math.sin(t * 0.6 + i) * 0.12;
+    // as linhas do quadro vão sendo "escritas" em ciclo, uma depois da outra
+    linhas.current.children.forEach((c, i) => {
+      const fase = (t * 0.28 - i * 0.16) % 1.6;
+      const k = Math.min(1, Math.max(0.001, fase * 1.6));
+      c.scale.x = k;
+      c.position.x = -1.45 + (c.userData.w as number) * k * 0.5;
     });
+    giz.current.children.forEach((c, i) => {
+      c.position.y = 0.08 + Math.sin(t * 0.9 + i * 1.7) * 0.05;
+      c.rotation.z = Math.sin(t * 0.6 + i) * 0.1;
+    });
+    ponteiro.current.position.x = 0.9 + Math.sin(t * 0.5) * 0.35;
   });
+  const larguras = [2.6, 2.1, 2.9, 1.6, 2.3];
   return (
-    <group position={[0, -0.2, 0]} rotation={[-0.12, 0, 0]}>
-      <mesh position={[0, 1.15, -1.5]}>
-        <planeGeometry args={[4.2, 2.2]} />
-        <meshBasicMaterial color={color} transparent opacity={0.07} toneMapped={false} side={THREE.DoubleSide} depthWrite={false} />
+    <group position={[0, -0.35, 0]} rotation={[-0.08, 0, 0]}>
+      {/* lousa */}
+      <mesh position={[0, 1.45, -1.6]}>
+        <planeGeometry args={[4.9, 2.7]} />
+        <meshBasicMaterial color="#0c0b09" transparent opacity={0.92} toneMapped={false} side={THREE.DoubleSide} />
       </mesh>
-      <group position={[0, 1.15, -1.5]}>
-        <Frame size={[4.2, 2.2, 0.03]} color={color} />
+      <group position={[0, 1.45, -1.6]}>
+        <Frame size={[4.9, 2.7, 0.05]} color={GOLD} />
       </group>
-      {[0.55, 0.15, -0.25].map((y, i) => (
-        <mesh key={i} position={[-0.9 + i * 0.15, 1.15 + y, -1.47]}>
-          <boxGeometry args={[1.8 - i * 0.35, 0.025, 0.01]} />
-          <Glow color={i === 1 ? GOLD : "#ffffff"} opacity={0.85} />
-        </mesh>
-      ))}
-      <mesh position={[1.25, 1.2, -1.47]}>
-        <ringGeometry args={[0.38, 0.4, 48]} />
-        <Glow color={GOLD} />
-      </mesh>
-      <group position={[0, 0, -0.6]}>
-        <mesh position={[0, 0.35, 0]}>
-          <boxGeometry args={[0.9, 0.7, 0.45]} />
-          <Glow color={GOLD} opacity={0.18} />
-        </mesh>
-        <group position={[0, 0.35, 0]}>
-          <Frame size={[0.9, 0.7, 0.45]} color={GOLD} />
-        </group>
+      <group position={[0, 1.45, -1.58]}>
+        <Frame size={[4.7, 2.5, 0.01]} color={color} />
       </group>
-      {[-1, 0, 1].map((r) =>
-        [0, 1].map((c) => (
-          <group key={`${r}-${c}`} position={[r * 1.35, 0, 0.7 + c * 1.1]}>
-            <mesh position={[0, 0.28, 0]}>
-              <boxGeometry args={[0.8, 0.04, 0.5]} />
-              <Glow color={color} opacity={0.85} />
-            </mesh>
-            {[[-0.34, -0.2], [0.34, -0.2], [-0.34, 0.2], [0.34, 0.2]].map(([x, z], k) => (
-              <mesh key={k} position={[x, 0.14, z]}>
-                <boxGeometry args={[0.03, 0.28, 0.03]} />
-                <Glow color={color} opacity={0.6} />
-              </mesh>
-            ))}
-          </group>
-        )),
-      )}
-      <group ref={chalk}>
-        {["?", "∑", "π"].map((_, i) => (
-          <mesh key={i} position={[-1.4 + i * 1.4, 0.2, -0.9]}>
-            <octahedronGeometry args={[0.13, 0]} />
-            <Glow color={i === 1 ? GOLD : color} />
+      {/* texto no quadro */}
+      <group ref={linhas} position={[0, 0, 0]}>
+        {larguras.map((w, i) => (
+          <mesh key={i} position={[-1.45 + w * 0.5, 2.25 - i * 0.38, -1.56]} userData={{ w }}>
+            <boxGeometry args={[w, 0.03, 0.005]} />
+            <Glow color={i === 2 ? GOLD : "#f3efe4"} opacity={0.9} />
           </mesh>
         ))}
       </group>
+      {/* gráfico no canto */}
+      <mesh position={[1.55, 1.2, -1.56]}>
+        <ringGeometry args={[0.46, 0.485, 64]} />
+        <Glow color={GOLD} />
+      </mesh>
+      <mesh position={[1.55, 1.2, -1.56]}>
+        <boxGeometry args={[1.0, 0.012, 0.004]} />
+        <Glow color={color} opacity={0.8} />
+      </mesh>
+      <mesh position={[1.55, 1.2, -1.56]}>
+        <boxGeometry args={[0.012, 1.0, 0.004]} />
+        <Glow color={color} opacity={0.8} />
+      </mesh>
+      {/* ponteiro dourado */}
+      <mesh ref={ponteiro} position={[0.9, 0.78, -1.5]} rotation={[0, 0, -0.5]}>
+        <cylinderGeometry args={[0.012, 0.012, 1.1, 8]} />
+        <Glow color={GOLD} />
+      </mesh>
+      {/* bandeja de giz */}
+      <mesh position={[0, 0.08, -1.5]}>
+        <boxGeometry args={[4.9, 0.05, 0.14]} />
+        <Glow color={GOLD} opacity={0.55} />
+      </mesh>
+      <group ref={giz} position={[-1.3, 0, -1.48]}>
+        {[0, 1, 2].map((i) => (
+          <mesh key={i} position={[i * 0.22, 0.08, 0]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.018, 0.018, 0.14, 8]} />
+            <Glow color="#ffffff" opacity={0.9} />
+          </mesh>
+        ))}
+      </group>
+      {/* estante do professor */}
+      <group position={[1.9, 0, -0.5]}>
+        <mesh position={[0, 0.55, 0]}>
+          <boxGeometry args={[0.7, 0.05, 0.5]} />
+          <Glow color={GOLD} opacity={0.7} />
+        </mesh>
+        <mesh position={[0, 0.28, 0]}>
+          <boxGeometry args={[0.08, 0.55, 0.08]} />
+          <Glow color={GOLD} opacity={0.5} />
+        </mesh>
+        <mesh position={[0, 0.62, 0]} rotation={[-0.3, 0, 0]}>
+          <boxGeometry args={[0.5, 0.025, 0.34]} />
+          <Glow color="#ffffff" opacity={0.5} />
+        </mesh>
+      </group>
+      {/* piso: uma única linha de horizonte, sem móveis */}
+      <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[5.6, 3.4]} />
+        <meshBasicMaterial color={color} transparent opacity={0.05} toneMapped={false} depthWrite={false} />
+      </mesh>
     </group>
   );
 }

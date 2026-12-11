@@ -362,3 +362,10 @@ O MAXIMUS é um projeto **cristão católico**, por decisão do autor. O prompt 
 2. Em *Settings → Environment Variables*, adicione `AI_GATEWAY_API_KEY` (e, se quiser, `MAXIMUS_MODEL`).
 3. Ative o **Vercel Firewall** com rate limiting para `/api/chat`, que dá o limite global que o contador em memória não dá.
 4. O workflow `.github/workflows/ci.yml` roda tipos, testes, auditoria, build e a sonda de segurança a cada push.
+
+
+## Aula universitária, IA já ativa e medição real
+
+- **Aula universitária (Aprendizado › Aula).** Digite um tema; o professor (modelo de linguagem) escreve uma aula de nível de faculdade em seções (motivação, definição, dedução, exemplo resolvido, erros comuns), com lousa grande (fórmulas em LaTeX/MathML), voz do professor pelo navegador e exercícios. O gabarito é conferido: um segundo modelo (outro, se houver) resolve os exercícios **sem ver a resposta** e o que divergir é descartado (`src/lib/aulaUni.ts`, `/api/aula`). Sem IA configurada, essa parte avisa e as aulas prontas continuam. A sala 3D da aula agora tem só lousa, giz e estante do professor, sem carteiras.
+- **IA ativa sozinha.** Se o servidor tiver `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY` ou `GEMINI_API_KEY` (todas grátis, sem cartão; veja `.env.example`), o app monta o conselho sem ninguém abrir Conexões: GPT-OSS 120B como juiz, modelo leve (GPT-OSS 20B) para pergunta simples, conselho para as difíceis e cadeia de reserva se um provedor estourar o limite. A configuração do navegador, quando existe, continua mandando mais.
+- **Medir, não afirmar.** `npm run avaliar` roda a bateria ampla (`src/lib/bateriaAmpla.ts`, 36 questões em 10 áreas com conferência por máquina) em cada modelo configurado e no conselho, e grava `avaliacao/resultados/AAAA-MM-DD.{json,md}`. Sem chave, não mede nada e não escreve resultado. Não existe aqui nenhuma nota medida de "nível Claude": isso só sai depois de rodar com chaves reais.

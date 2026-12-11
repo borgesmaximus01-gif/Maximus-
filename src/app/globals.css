@@ -1306,3 +1306,22 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .fabrica details { border-top: 1px solid var(--line); padding: 8px 0; }
 .fabrica details > summary { cursor: pointer; }
 .fabrica details > summary:focus-visible { outline: 2px solid var(--gold, #e6bb5a); outline-offset: 2px; }
+
+/* aula universitária: lousa grande, legível, sem decoração */
+.aulauni, .aulauni-form { display: grid; gap: 14px; }
+.aulauni-form label { display: grid; gap: 6px; font: 500 0.8rem var(--display); color: var(--dim); }
+.aulauni-form input, .aulauni-form select { font: 400 1rem var(--display); color: var(--text); background: rgba(10, 9, 7, 0.7); border: 1px solid var(--line-strong); padding: 11px 13px; }
+.aulauni-linha { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.aulauni-plano { border-left: 3px solid var(--gold); padding: 6px 14px; display: grid; gap: 6px; }
+.aulauni-plano h4, .aulauni-fim h4 { font: 600 0.78rem var(--display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); margin-top: 8px; }
+.aulauni-plano ul, .aulauni-fim ul { padding-left: 1.1em; display: grid; gap: 6px; }
+.lousa { background: linear-gradient(180deg, #121110, #0b0a09); border: 1px solid var(--line-strong); border-bottom: 6px solid #3a2f1c; padding: 20px 24px 22px; min-height: 280px; display: grid; gap: 12px; align-content: start; box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.55); }
+.lousa > header { font: 600 1.35rem var(--serif); color: var(--pale); border-bottom: 1px dashed var(--line-strong); padding-bottom: 8px; }
+.lousa ul { list-style: none; padding: 0; display: grid; gap: 12px; }
+.lousa li { font: 400 1.15rem/1.55 var(--display); color: #f1ece0; animation: rise 0.4s ease-out both; }
+.lousa li::before { content: "›"; color: var(--gold); margin-right: 10px; }
+.lousa li > * { display: inline; }
+.lousa-exemplo { border-top: 1px dashed var(--line); padding-top: 10px; display: grid; gap: 8px; font-size: 1.02rem; line-height: 1.55; }
+.aulauni-nav { display: flex; justify-content: space-between; gap: 10px; }
+.aulauni .opcao > * { display: inline; }
+@media (max-width: 640px) { .aulauni-linha { grid-template-columns: 1fr; } .lousa { padding: 14px 14px 16px; } .lousa li { font-size: 1.05rem; } }

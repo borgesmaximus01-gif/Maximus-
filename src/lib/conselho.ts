@@ -123,14 +123,24 @@ export const temIA = () => lerConselho() !== null || lerCerebro() !== null;
 
 /* ------------------------------------------------------------ servidor */
 export type Voz = { rotulo: string; cfg: Cfg; key: string };
-export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean; /** segunda rodada: cada modelo lê os outros e revisa */ debate: boolean };
+export type ConselhoServidor = {
+  vozes: Voz[];
+  juiz: Voz;
+  sempre: boolean;
+  /** segunda rodada: cada modelo lê os outros e revisa */
+  debate: boolean;
+  /** modelo leve para perguntas simples (poupa o limite grátis dos grandes); só no conselho do ambiente */
+  auxiliar?: Voz;
+  /** "ambiente": montado sozinho a partir das chaves do servidor, sem o usuário configurar nada */
+  origem?: "ambiente";
+};
 
 const voz = (p: ProvedorId, m: string, key: string): Voz => ({ rotulo: rotuloDe(p, m), key, cfg: { base: PROVEDORES[p].base, model: m, extra: extraRaciocinio(p, m) } });
 
 /** `null`: sem cabeçalho. `"invalido"`: fora do formato. Cada voz só recebe a chave do próprio provedor. */
 export function conselhoDosCabecalhos(h: Headers): ConselhoServidor | null | "invalido" {
   const bruto = h.get(H_CONSELHO);
-  if (bruto === null) return null;
+  if (bruto === null) return conselhoDoAmbiente();
   if (bruto.length > 3000) return "invalido";
   let j: unknown;
   try {
@@ -154,6 +164,55 @@ export function conselhoDosCabecalhos(h: Headers): ConselhoServidor | null | "in
   }
   juiz ??= vozes[0];
   return { vozes, juiz, sempre: p.data.s === 1, debate: p.data.d === 1 };
+}
+
+/** Chaves grátis que o dono do app põe UMA vez nas variáveis de ambiente do servidor (Vercel). Nada vai ao navegador. */
+const ENV_CHAVE: Record<ProvedorId, string> = { openrouter: "OPENROUTER_API_KEY", nvidia: "NVIDIA_API_KEY", groq: "GROQ_API_KEY", gemini: "GEMINI_API_KEY" };
+/** Ordem do juiz: GPT-OSS 120B (Groq) primeiro, depois os grandes da NVIDIA/OpenRouter, depois o Gemini. */
+const JUIZ_PREF: Membro[] = [
+  { p: "groq", m: "openai/gpt-oss-120b" },
+  { p: "openrouter", m: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+  { p: "nvidia", m: "nvidia/nemotron-3-ultra-550b-a55b" },
+  { p: "gemini", m: "gemini-flash-latest" },
+];
+const AUX_PREF: Membro[] = [
+  { p: "groq", m: "openai/gpt-oss-20b" },
+  { p: "openrouter", m: "nvidia/nemotron-3.5-lightning:free" },
+  { p: "nvidia", m: "nvidia/nemotron-3-nano-30b-a3b" },
+  { p: "gemini", m: "gemini-2.5-flash-lite" },
+];
+
+/**
+ * O conselho que o servidor monta sozinho com as chaves das variáveis de ambiente: o MAXIMUS já nasce ativo, sem ninguém
+ * configurar em Conexões. Devolve `null` se não houver nenhuma chave (aí vale o cérebro local, e isso é dito ao usuário).
+ * O juiz é o GPT-OSS 120B quando há chave da Groq; o auxiliar leve atende as perguntas simples.
+ */
+export function conselhoDoAmbiente(env: Record<string, string | undefined> = process.env): ConselhoServidor | null {
+  const chaves: Chaves = {};
+  for (const p of Object.keys(ENV_CHAVE) as ProvedorId[]) {
+    const v = env[ENV_CHAVE[p]]?.trim();
+    if (v && chaveRe.test(v)) chaves[p] = v;
+  }
+  const membros = montarCompleto(chaves);
+  const juizM = JUIZ_PREF.find((m) => chaves[m.p]) ?? membros[0];
+  if (!juizM) return null;
+  const vozes = membros.map((m) => voz(m.p, m.m, chaves[m.p]!));
+  let juiz = vozes.find((v) => v.cfg.model === juizM.m && v.cfg.base === PROVEDORES[juizM.p].base);
+  if (!juiz) {
+    juiz = voz(juizM.p, juizM.m, chaves[juizM.p]!);
+    vozes.unshift(juiz);
+  }
+  const auxM = AUX_PREF.find((m) => chaves[m.p]);
+  return { vozes, juiz, sempre: env.MAXIMUS_CONSELHO_SEMPRE === "1", debate: env.MAXIMUS_DEBATE === "1", auxiliar: auxM ? voz(auxM.p, auxM.m, chaves[auxM.p]!) : undefined, origem: "ambiente" };
+}
+
+/**
+ * Roteamento por complexidade: pergunta simples vai ao modelo leve (quando há um), pergunta difícil ao juiz grande
+ * (ou ao conselho). Só age no conselho do ambiente; quem configurou o próprio modelo escolhe o que usa.
+ */
+export function modeloParaPergunta<T extends { key: string; cfg: Cfg }>(base: T, conselho: ConselhoServidor | null, ultima: string): { key: string; cfg: Cfg; leve: boolean } {
+  if (conselho?.origem === "ambiente" && conselho.auxiliar && !perguntaDificil(ultima)) return { key: conselho.auxiliar.key, cfg: conselho.auxiliar.cfg, leve: true };
+  return { key: base.key, cfg: base.cfg, leve: false };
 }
 
 export type CerebroUnico = { key: string; cfg: Cfg; proprio: boolean };
