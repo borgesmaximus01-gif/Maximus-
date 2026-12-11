@@ -4,7 +4,7 @@ Inteligência pessoal no estilo JARVIS que atua como **treinador de vida**: trei
 
 ## Visual
 
-Preto profundo e ouro envelhecido, sem azul; vinho só em alertas e gravação. Títulos em Cormorant Garamond e texto em Jost leve. À esquerda, **um menu só**, com poucos itens à vista e muita coisa dentro: **Central**, os quatro pilares (**I Mente, II Espiritualidade, III Saúde** com treino, nutrição e sono, **IV Prosperidade** com finanças e carreira) e quatro grupos de ferramentas (**Rotina**: hoje, hábitos, planejamento; **Aprendizado**: aula, estudos, biblioteca, pesquisa; **Império**: sede e agentes, conexões; **Oficina**: estúdio 3D, mídia, câmera, laboratório, cérebro). À direita, o console tem só três abas: **Conversa**, a ferramenta aberta e **Perfil**. Os botões de voz, ditado e enviar são esferas de metal com brilho e soltam faíscas ao toque. Sem cantoneiras nem losangos de "interface de IA"; só um grão leve de filme no fundo. Os modelos 3D usam metal polido com verniz, reflexos de um ambiente procedural, sombras de contato e antialiasing.
+Preto profundo e ouro envelhecido, sem azul; vinho só em alertas e gravação. Títulos em Cormorant Garamond e texto em Jost leve. À esquerda, **um menu só**, com poucos itens à vista e muita coisa dentro: **Central**, os quatro pilares (**I Mente, II Espiritualidade, III Saúde** com treino, nutrição e sono, **IV Prosperidade** com finanças e carreira) e quatro grupos de ferramentas (**Rotina**: hoje, hábitos, planejamento; **Aprendizado**: aula, estudos, biblioteca, pesquisa, criptografia; **Império**: sede e agentes, conexões; **Oficina**: estúdio 3D, mídia, câmera, laboratório, cérebro). À direita, o console tem só três abas: **Conversa**, a ferramenta aberta e **Perfil**. Os botões de voz, ditado e enviar são esferas de metal com brilho e soltam faíscas ao toque. Sem cantoneiras nem losangos de "interface de IA"; só um grão leve de filme no fundo. Os modelos 3D usam metal polido com verniz, reflexos de um ambiente procedural, sombras de contato e antialiasing.
 
 ## Como rodar
 
@@ -63,13 +63,24 @@ A aba **Câmera** liga a webcam (só quando você aperta *Ligar*) e usa o **Medi
 
 Na tela **Império › Conexões**:
 
-- **Cofre (conta do MAXIMUS, PC e celular sincronizados)**: você escolhe um nome e uma frase-senha (12+ caracteres). O navegador deriva as chaves (PBKDF2-SHA-512, 210 mil voltas, depois HKDF) e **cifra** perfil, metas, agenda e conversas com AES-GCM antes de enviar. O servidor (`/api/cofre`) só guarda texto cifrado num Vercel Blob **privado** e o hash da prova de posse; não vê nada do conteúdo e não tem como recuperar a senha (se esquecer, o cofre não abre). Com "sincronizar sozinho", o app envia 20 s depois de cada mudança e, ao abrir, traz o que o outro aparelho gravou (versão otimista: conflito traz a versão mais nova antes de gravar).
+- **Cofre (conta do MAXIMUS, PC e celular sincronizados)**: ao criar, o navegador sorteia uma **semente de 256 bits** e mostra uma **frase de recuperação de 24 palavras** (padrão BIP39 em português, com dígito verificador). Da semente saem, por HKDF, o endereço do cofre e a chave AES-GCM 256 que **cifra** perfil, metas, agenda e conversas antes de enviar. A senha (12+ caracteres) passa por **Argon2id** (64 MiB de memória, 3 passagens) e só serve para abrir um pequeno *índice* que guarda a semente cifrada; quem tem a frase reabre o cofre mesmo sem a senha e pode definir uma senha nova. Toda chamada a `/api/cofre` carrega uma **prova de trabalho** (SHA-256 com 18 bits zero à frente, amarrada ao endereço e a uma janela de 5 minutos). O servidor só guarda texto cifrado num Vercel Blob **privado** e o SHA-256 das provas de posse; não vê a senha, a frase nem os dados. Cofres antigos (PBKDF2) são migrados sozinhos no primeiro acesso com a senha. Com "sincronizar sozinho", o app envia 20 s depois de cada mudança e, ao abrir, traz o que o outro aparelho gravou (versão otimista: conflito traz a versão mais nova antes de gravar).
 - **Spotify**: login com PKCE (sem segredo no site), mostra o que está tocando, toca, pausa, pula, busca músicas e abre as suas playlists. Controlar a reprodução exige **Spotify Premium** e um aparelho com o Spotify aberto. Você cria um app grátis no painel de desenvolvedor do Spotify, cadastra o endereço de retorno `https://SEU-SITE/conectar` e cola o Client ID (ou define `NEXT_PUBLIC_SPOTIFY_CLIENT_ID`).
 - **YouTube (conta Google)**: busca vídeos, lista os seus curtidos e toca no player sem cookies (`youtube-nocookie.com`). Permissão só de leitura; o acesso do Google dura 1 hora e depois pede para entrar de novo. Client ID do Google Cloud (OAuth, aplicativo da Web, origem e retorno cadastrados) ou `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
 - **Seu PC (ponte local)**: um site não consegue mexer no seu computador sozinho, então o MAXIMUS usa uma ponte que **você** roda: baixe `maximus_ponte.py` (só Python, sem dependências) e rode `python3 maximus_ponte.py`. Ela escuta só em `127.0.0.1:47800`, aceita apenas a origem do MAXIMUS e um token que ela imprime, e oferece: abrir sites e apps, teclas de mídia e volume, bloquear a tela, suspender e desligar (com confirmação no terminal), comandos que você cadastrou, ler arquivos das pastas que você liberou e **Wake-on-LAN**. Para **acesso total** (qualquer comando), rode com `--total`: cada comando ainda pede "Permitir? [s/N]" no terminal. O Chrome pode pedir permissão de "rede local" na primeira vez; Safari pode bloquear a ponte.
 - **Instalar o MAXIMUS** (PWA) no computador ou no celular. WhatsApp, ligações e e-mail seguem planejados.
 
 As credenciais dessas conexões ficam só neste aparelho e **nunca** vão para o backup nem para o cofre.
+
+## Criptografia (Aprendizado)
+
+Um painel para entender, mexendo, a matemática que protege o Bitcoin e o seu cofre. Tudo roda no navegador:
+
+- **Hash e efeito avalanche**: digite qualquer texto e veja o SHA-256; o painel troca o último caractere e destaca quantos dos 64 dígitos mudaram.
+- **Mineração (prova de trabalho)**: escolha a dificuldade (8 a 22 bits zero) e minere um bloco de verdade, com contador de tentativas, tempo e hashes por segundo do seu aparelho.
+- **Senha e frase de recuperação**: meça quanto custa uma tentativa de Argon2id no seu aparelho (64 MiB) e veja uma frase de 24 palavras de exemplo.
+- **Onde o MAXIMUS vai além do Bitcoin**: a frase do Bitcoin é protegida por PBKDF2 com 2048 voltas; aqui a senha passa por Argon2id com uso intenso de memória, e a rota do cofre exige prova de trabalho.
+
+O painel não gera chaves, endereços nem assinaturas de Bitcoin: é uma aula, não uma carteira.
 
 ## Escreva e o MAXIMUS faz
 
@@ -121,7 +132,7 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 
 - **Sem banco de dados, sem senha no servidor, sem cookies.** Perfil, missões e XP ficam no `localStorage` do navegador e são revalidados com Zod ao carregar. O cofre de sincronização é opcional e guarda só texto cifrado no navegador (o servidor nunca recebe a senha nem a chave).
 - **Conexões na CSP**: `connect-src` só libera a própria origem, as contas e a API do Spotify, a API do Google e a ponte em `http://127.0.0.1:47800`; `frame-src` só o player do `youtube-nocookie.com`; imagens só dos CDNs do Spotify e do YouTube. Tiramos `upgrade-insecure-requests`, que transformaria a chamada à ponte local em https; o site continua só em HTTPS pelo HSTS com preload.
-- **API `/api/cofre`**: mesma porta de entrada das outras (POST, JSON, origem, taxa, 3 MB), schema estrito, prova de posse comparada em tempo constante, versão otimista (409 em conflito) e Blob privado.
+- **API `/api/cofre`**: mesma porta de entrada das outras (POST, JSON, origem, taxa, 3 MB), schema estrito (`ler`, `gravar`, `apagar`), **prova de trabalho obrigatória** (428 se faltar ou expirar), prova de posse comparada em tempo constante, versão otimista (409 em conflito) e Blob privado.
 - **Ponte do PC**: escuta só em loopback, confere `Host` (contra DNS rebinding), `Origin`, token de 256 bits e responde ao preflight de rede privada; sem shell, exceto no modo `--total`, que pede confirmação no terminal a cada comando; leitura de arquivos só dentro das pastas liberadas (resolve links e `..`); 60 ações por minuto. Testes em `tests/test_ponte.py`.
 - **CSP com nonce por requisição** (`src/proxy.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'` e `style-src 'self' 'nonce-…'`, sem `unsafe-inline`/`unsafe-eval` e com `style-src-attr 'none'` (o app aplica estilos dinâmicos pelo CSSOM, `src/lib/estilo.ts`, e o HTML não tem nenhum `style=""`); **Trusted Types** obrigatórios (`require-trusted-types-for 'script'; trusted-types default`): `innerHTML`, `eval` e `script.src`/`Worker` de outra origem são recusados, e a única política (`default`, no `<head>`) só aceita URLs de script da mesma origem; `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`. Em dev, estilos são relaxados porque o Next injeta `<style>` próprios.
 - HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP, Permissions-Policy (câmera só da própria origem, microfone da própria origem, sem geolocalização), sem `X-Powered-By`.
@@ -136,10 +147,10 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 343 testes (código de honra e métodos, ordens aos agentes, cofre cifrado e conexões, cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 358 testes (código de honra e métodos, ordens aos agentes, cofre v2 — frase, Argon2id, envelope e prova de trabalho — e conexões, cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
-npm run security:probe -- http://localhost:3000     # em outro: 158 verificações reais contra o servidor
+npm run security:probe -- http://localhost:3000     # em outro: 159 verificações reais contra o servidor
 # e, sem a variável, prova que cabeçalhos de IP forjados não burlam o limite:
 npm start   # outro terminal / porta
 npm run security:probe -- http://localhost:3000 --untrusted   # verificações com cabeçalhos de IP forjados
@@ -161,7 +172,7 @@ A sonda (`scripts/security-probe.mjs`) verifica as rotas (`/api/chat`, `/api/cha
 - **Agentes**: sem IA, são regras locais determinísticas; com IA, o texto da entrega vem do modelo, mas as mudanças na agenda continuam vindo do motor local. Não têm consciência. Agem só dentro do app (tarefas e agenda) e só no que é pequeno e reversível, ou quando você aplica.
 - **Inteligência**: o MAXIMUS não treina um modelo do zero (isso custa milhões e meses de computação). O que dá para fazer, e foi feito, é dar a ele personalidade, método e código moral no prompt, autocrítica em duas etapas, memória dos seus documentos, dados reais da sua vida e um núcleo local com testes. O nível de raciocínio, com IA ligada, é o do modelo escolhido em `MAXIMUS_MODEL` no AI Gateway.
 - **Conexões**: Spotify, Google e a ponte foram testados com respostas simuladas e servidor local, não com contas reais (não havia credenciais nesta sessão). Spotify só controla a reprodução com Premium. O token do Google dura 1 hora. A ponte depende do Python no seu PC e de o navegador permitir acesso a `127.0.0.1` a partir de um site HTTPS (Chrome e Edge permitem, com aviso; Safari costuma bloquear).
-- **Cofre**: a senha não tem recuperação. Se dois aparelhos gravarem ao mesmo tempo, o segundo recebe 409 e traz a versão nova antes de tentar de novo; mudanças feitas no intervalo podem ser sobrescritas pela versão do outro aparelho.
+- **Cofre**: quem perder a senha **e** a frase de 24 palavras perde o cofre (ninguém, nem o servidor, consegue recriá-las). A prova de trabalho freia robôs, mas não substitui uma senha longa. Se dois aparelhos gravarem ao mesmo tempo, o segundo recebe 409 e traz a versão nova antes de tentar de novo; mudanças feitas no intervalo podem ser sobrescritas pela versão do outro aparelho.
 - O conteúdo é educativo. Não substitui médico, nutricionista, psicólogo ou consultor financeiro.
 
 ## CLI Máximo (Python)
@@ -194,7 +205,8 @@ src/lib/menu.ts, src/components/Trilho.tsx   menu único (Central, pilares e gru
 src/lib/codigo.ts         código de honra, traços de caráter e métodos (/plano, /decidir...)
 src/lib/ordens.ts, ordemTipos.ts   ordens aos agentes e entregas
 src/lib/conexoes.ts, spotify.ts, google.ts, pc.ts   conexões (credenciais só no aparelho)
-src/lib/cofre.ts, cofreCliente.ts, src/app/api/cofre/   cofre cifrado de sincronização
+src/lib/cofre.ts, cofreCliente.ts, src/app/api/cofre/   cofre v2 (semente + frase de 24 palavras, Argon2id, prova de trabalho, migração do v1)
+src/components/Cripto.tsx   painel de criptografia (hash, mineração, Argon2id, frase)
 src/app/conectar/         retorno dos logins do Spotify e do Google
 src/components/Conexoes.tsx  cofre, Spotify, YouTube, PC e instalação
 src/lib/faisca.ts         faíscas ao tocar nos botões redondos
@@ -231,7 +243,7 @@ src/lib/neural/           redes neurais: mlp (retropropagação, Adam), roteador
 src/lib/web/, src/app/api/web/   leitor da web contra SSRF e busca na Wikipédia
 src/components/Cerebro.tsx, CerebroModel.tsx   aba Cérebro e mapa 3D
 tests/                    vitest
-scripts/security-probe.mjs     ataques ao servidor (158 verificações)
+scripts/security-probe.mjs     ataques ao servidor (159 verificações)
 scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright, 76 verificações)
 ```
 

@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
-import { get, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
 import { SEM_CACHE, criarPorteiro, falha, soPost } from "@/lib/apiguard";
-import { COFRE_LIMITE, PedidoCofre, RegistroCofre, iguais, sha256Hex } from "@/lib/cofre";
+import { COFRE_LIMITE, PedidoCofre, RegistroCofre, cargaDoRegistro, iguais, provaValida, sha256Hex } from "@/lib/cofre";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /*
- * Cofre cifrado: POST { op: "ler" | "gravar", id, auth, ... }.
+ * Cofre cifrado v2: POST { op: "ler" | "gravar" | "apagar", id, auth, pow, ... }.
  * Guarda só texto cifrado no Vercel Blob privado (cofre/<id>.json) e o SHA-256 da prova de posse.
+ * Toda chamada precisa de uma prova de trabalho válida (mineração) amarrada ao id e ao momento.
  * Sem BLOB_READ_WRITE_TOKEN (ou OIDC + BLOB_STORE_ID), responde 503 e o app segue só local.
  */
 const entrada = criarPorteiro(Number(process.env.MAXIMUS_RATE_COFRE) || 20, 200, COFRE_LIMITE + 4_000);
@@ -31,17 +32,25 @@ export async function POST(req: Request) {
   const p = PedidoCofre.safeParse(e.json);
   if (!p.success) return falha(400, "Pedido inválido.");
   const pedido = p.data;
+  if (!(await provaValida(pedido.id, pedido.pow))) return falha(428, "Prova de trabalho inválida ou expirada.");
   const authHash = await sha256Hex(pedido.auth);
   try {
     const atual = await ler(pedido.id);
     if (atual && !iguais(atual.authHash, authHash)) return falha(403, "Nome ou senha do cofre não conferem.");
+
     if (pedido.op === "ler") {
       if (!atual) return NextResponse.json({ vazio: true }, { headers: SEM_CACHE });
-      return NextResponse.json({ iv: atual.iv, dados: atual.dados, versao: atual.versao, atualizado: atual.atualizado }, { headers: SEM_CACHE });
+      return NextResponse.json(cargaDoRegistro(atual), { headers: SEM_CACHE });
     }
+
+    if (pedido.op === "apagar") {
+      if (atual) await del(caminho(pedido.id));
+      return NextResponse.json({ apagado: true }, { headers: SEM_CACHE });
+    }
+
     const versaoAtual = atual?.versao ?? 0;
     if (pedido.versaoAnterior !== versaoAtual) return NextResponse.json({ error: "O cofre mudou em outro aparelho.", versao: versaoAtual }, { status: 409, headers: SEM_CACHE });
-    const novo: RegistroCofre = { v: 1, authHash, iv: pedido.iv, dados: pedido.dados, versao: versaoAtual + 1, atualizado: Date.now() };
+    const novo: RegistroCofre = { v: 2, authHash, iv: pedido.iv, carga: pedido.carga, versao: versaoAtual + 1, atualizado: Date.now() };
     await put(caminho(pedido.id), JSON.stringify(novo), { access: "private", addRandomSuffix: false, allowOverwrite: true, contentType: "application/json", cacheControlMaxAge: 60 });
     return NextResponse.json({ versao: novo.versao, atualizado: novo.atualizado }, { headers: SEM_CACHE });
   } catch {

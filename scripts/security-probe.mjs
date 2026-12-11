@@ -302,8 +302,9 @@ section("API /api/web e /api/web/busca (leitor da web: SSRF)", "trusted");
 section("API /api/cofre (sincronização cifrada)", "trusted");
 {
   const H = "ab".repeat(32);
+  const pow = { p: "AAAAAAAAAAA", b: 1, n: 0 };
   const postC = (obj, h = {}, raw) => req({ method: "POST", path: "/api/cofre", headers: own(h), body: raw ?? JSON.stringify(obj) });
-  const ler = { op: "ler", id: H, auth: H };
+  const ler = { op: "ler", id: H, auth: H, pow };
   await check("/api/cofre: GET → 405 com Allow: POST", async () => {
     const r = await req({ path: "/api/cofre", headers: own() });
     return r.status === 405 && r.headers.allow === "POST";
@@ -313,13 +314,17 @@ section("API /api/cofre (sincronização cifrada)", "trusted");
   await check("/api/cofre: Origin de outro site → 403", async () => (await postC(ler, { origin: "https://evil.example" })).status === 403);
   await check("/api/cofre: Sec-Fetch-Site: cross-site → 403", async () => (await postC(ler, { "sec-fetch-site": "cross-site" })).status === 403);
   await check("/api/cofre: sem cofre ligado responde 503, ou valida o pedido (id malicioso → 400)", async () => {
-    const r = await postC({ op: "ler", id: "../../etc/passwd", auth: H });
+    const r = await postC({ op: "ler", id: "../../etc/passwd", auth: H, pow });
     return r.status === 400 || r.status === 503 || `${r.status}`;
   });
   await check("/api/cofre: campo extra e operação desconhecida → 400 (ou 503 sem cofre)", async () => {
     const a = await postC({ ...ler, extra: 1 });
-    const b = await postC({ op: "apagar", id: H, auth: H });
+    const b = await postC({ op: "xpto", id: H, auth: H, pow });
     return [a.status, b.status].every((x) => x === 400 || x === 503) || `${a.status} ${b.status}`;
+  });
+  await check("/api/cofre: pedido sem prova de trabalho não é aceito (400/428/503, nunca grava)", async () => {
+    const r = await postC({ op: "gravar", id: H, auth: H, iv: "AAAAAAAAAAAAAAAA", carga: "QUJD", versaoAnterior: 0 });
+    return [400, 428, 503].includes(r.status) || `${r.status}`;
   });
   await check("/api/cofre: resposta sem cache e sem vazar token do Blob", async () => {
     const r = await postC(ler);

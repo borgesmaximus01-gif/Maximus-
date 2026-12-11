@@ -38,10 +38,20 @@ Os doze artigos se apoiam nas virtudes cardeais e teologais do **Catecismo da Ig
 - **Spotify Web API**: Authorization Code com PKCE para apps sem servidor, endpoints `/me/player/*`, `/search`, `/me/playlists`. Controlar a reprodução exige Premium.
 - **Google OAuth 2.0 para apps da Web (fluxo implícito)** e **YouTube Data API v3** (`search`, `videos?myRating=like`), escopo `youtube.readonly`; player em `youtube-nocookie.com`.
 - **Vercel Blob privado** (`@vercel/blob` 2.9: `get` com `access: "private"`, `put` com `allowOverwrite`).
-- **Web Crypto**: PBKDF2-SHA-512 com 210 mil iterações (número recomendado pela OWASP para PBKDF2-HMAC-SHA512), HKDF-SHA-256 e AES-GCM de 256 bits.
+- **Web Crypto**: HKDF-SHA-256 e AES-GCM de 256 bits. PBKDF2-SHA-512 com 210 mil iterações ficou só para ler e migrar cofres v1.
 - **Private Network Access** (Chrome): a ponte responde ao preflight com `Access-Control-Allow-Private-Network: true`.
 
 Nada disso foi testado contra contas reais nesta sessão; os testes usam respostas simuladas e servidor local.
+
+## Criptografia do cofre v2 e do painel Criptografia (especificações seguidas, de memória)
+
+A criptografia do Bitcoin é pública e documentada; não houve engenharia reversa. Foram usadas as especificações abertas e bibliotecas auditadas, sem inventar algoritmos próprios:
+
+- **BIP39** (frase mnemônica: 256 bits de entropia + 8 bits de verificação = 24 palavras de 11 bits; lista oficial em português). Implementação: `@scure/bip39`.
+- **Argon2id**, RFC 9106 (função de derivação com uso intenso de memória; parâmetros 64 MiB, 3 passagens, 1 via, próximos da segunda opção recomendada pela RFC e acima do mínimo da OWASP). Implementação em WebAssembly: `hash-wasm`.
+- **HKDF**, RFC 5869, e **SHA-256**, FIPS 180-4 (pela Web Crypto do navegador).
+- **Prova de trabalho**: a ideia do Hashcash (Adam Back, 2002) usada na mineração descrita no artigo do Bitcoin (Satoshi Nakamoto, 2008): achar um nonce cujo SHA-256 tenha N bits zero à frente. Aqui ela só encarece chamadas à API; não há moeda, bloco nem rede.
+- **BIP39 vs. o cofre**: a semente do Bitcoin vira chave por PBKDF2-HMAC-SHA512 com 2048 iterações; no cofre a frase já é a semente de 256 bits (não precisa de alongamento) e é a **senha** que passa por Argon2id.
 
 ## Fontes de dados externas
 
@@ -79,6 +89,8 @@ Implementadas do zero a partir de ideias publicadas; nenhum código ou peso de t
 | postprocessing | Zlib |
 | pdf.js (Mozilla, vendorizado em `public/vendor`, v. 2024) | Apache-2.0 (`public/vendor/PDFJS-LICENSE.txt`) |
 | zod | MIT |
+| @scure/bip39 (e sua dependência @noble/hashes) | MIT |
+| hash-wasm (Argon2id em WebAssembly) | MIT |
 | @fontsource/cormorant-garamond, @fontsource/jost | OFL-1.1 (fontes), autoconfiguradas, sem CDN |
 | @mediapipe/tasks-vision (WebAssembly copiado para `public/mediapipe/wasm` no build) e modelo `gesture_recognizer.task` | Apache-2.0 |
 | vitest, typescript, @types/* | MIT / Apache-2.0 |

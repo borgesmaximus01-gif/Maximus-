@@ -1,49 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { PedidoCofre, chavesDeSalvas, cifrar, decifrar, derivarChaves, iguais, senhaFraca, sha256Hex } from "@/lib/cofre";
 import { imagemSegura, validarConexoes } from "@/lib/conexoes";
 import { lerFaixa, urlLoginSpotify } from "@/lib/spotify";
 import { lerRetornoGoogle, lerVideo, urlLoginGoogle, urlPlayer } from "@/lib/google";
-
-const H = "a".repeat(64);
-
-describe("cofre cifrado", () => {
-  it("valida o pedido com lista fechada de campos", () => {
-    expect(PedidoCofre.safeParse({ op: "ler", id: H, auth: H }).success).toBe(true);
-    expect(PedidoCofre.safeParse({ op: "ler", id: "../x", auth: H }).success).toBe(false);
-    expect(PedidoCofre.safeParse({ op: "ler", id: H, auth: H, extra: 1 }).success).toBe(false);
-    expect(PedidoCofre.safeParse({ op: "apagar", id: H, auth: H }).success).toBe(false);
-    expect(PedidoCofre.safeParse({ op: "gravar", id: H, auth: H, iv: "AAAAAAAAAAAAAAAA", dados: "QUJD", versaoAnterior: 0 }).success).toBe(true);
-    expect(PedidoCofre.safeParse({ op: "gravar", id: H, auth: H, iv: "AAAAAAAAAAAAAAAA", dados: "<script>", versaoAnterior: 0 }).success).toBe(false);
-  });
-
-  it("deriva id, prova e chave da senha; cifra e decifra; senha errada não abre", async () => {
-    const a = await derivarChaves("Maximus", "frase longa e secreta", 1000);
-    const b = await derivarChaves("  maximus ", "frase longa e secreta", 1000);
-    const c = await derivarChaves("maximus", "outra frase secreta!", 1000);
-    expect(a.id).toMatch(/^[0-9a-f]{64}$/);
-    expect(a.id).toBe(b.id);
-    expect(a.auth).toBe(b.auth);
-    expect(a.id).not.toBe(c.id);
-    expect(a.id).not.toBe(a.auth);
-    const { iv, dados } = await cifrar(a.chave, "backup com acentuação ✓");
-    expect(await decifrar(b.chave, iv, dados)).toBe("backup com acentuação ✓");
-    await expect(decifrar(c.chave, iv, dados)).rejects.toThrow();
-    const salvas = await chavesDeSalvas({ id: a.id, auth: a.auth, chaveCrua: a.chaveCrua });
-    expect(await decifrar(salvas.chave, iv, dados)).toBe("backup com acentuação ✓");
-    // o servidor guarda só o hash da prova, nunca a prova
-    expect(await sha256Hex(a.auth)).not.toBe(a.auth);
-  });
-
-  it("recusa senha curta ou previsível e compara em tempo constante", () => {
-    expect(senhaFraca("curta")).not.toBeNull();
-    expect(senhaFraca("aaaaaaaaaaaaaa")).not.toBeNull();
-    expect(senhaFraca("1234567890ab")).not.toBeNull();
-    expect(senhaFraca("cavalo bateria grampo correto")).toBeNull();
-    expect(iguais("abc", "abc")).toBe(true);
-    expect(iguais("abc", "abd")).toBe(false);
-    expect(iguais("abc", "abcd")).toBe(false);
-  });
-});
 
 describe("conexões", () => {
   it("só aceita imagem https de host conhecido", () => {

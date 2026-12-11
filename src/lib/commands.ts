@@ -8,7 +8,7 @@ import { CORES, type Alvo, type Dir, type Forma } from "./studio";
  * (adicione, abra, agende, conclua...). Todo o resto vai para a conversa normalmente.
  */
 
-export type TabId = "chat" | "hoje" | "imperio" | "conexoes" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "perfil";
+export type TabId = "chat" | "hoje" | "imperio" | "conexoes" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "perfil";
 
 export type Action =
   | { kind: "addTask"; texto: string; data: string; hora?: string; dur?: number; prio?: 1 | 2 | 3 }

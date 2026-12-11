@@ -42,6 +42,7 @@ const browser = await chromium.launch({ args: ["--use-angle=swiftshader", "--ena
 
 async function fresh(viewport = { width: 1280, height: 860 }) {
   const ctx = await browser.newContext({ viewport });
+  ctx.setDefaultTimeout(90_000); // WebGL por software (SwiftShader) deixa cada clique lento; o tempo maior evita falso alarme
   const page = await ctx.newPage();
   const problemas = [];
   const externos = [];
@@ -66,6 +67,7 @@ const NO_MENU = {
   Aula: ["Aprendizado", "Aula"],
   Biblioteca: ["Aprendizado", "Biblioteca"],
   Pesquisa: ["Aprendizado", "Pesquisa"],
+  Criptografia: ["Aprendizado", "Criptografia"],
   Estúdio: ["Oficina", "Estúdio 3D"],
   Mídia: ["Oficina", "Mídia"],
   Câmera: ["Oficina", "Câmera"],
@@ -80,7 +82,7 @@ async function abrir(page, nome) {
   if ((await cab.getAttribute("aria-expanded")) === "false") await cab.click();
   await menu.getByRole("button", { name: item, exact: true }).click();
 }
-const TELAS = ["Conversa", "Hoje", "Império", "Conexões", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Câmera", "Cérebro", "Perfil"];
+const TELAS = ["Conversa", "Hoje", "Império", "Conexões", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Criptografia", "Mídia", "Câmera", "Cérebro", "Perfil"];
 
 const vereditoXss = (page) =>
   page.evaluate(() => ({

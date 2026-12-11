@@ -53,6 +53,7 @@ import Cerebro, { type PedidoCerebro } from "./Cerebro";
 import { garantirRoteador, memoriaParaChat, type TrechoChat } from "@/lib/neural/sessao";
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import Aula from "./Aula";
+import Cripto from "./Cripto";
 import Hoje from "./Hoje";
 import { TabIcon } from "./icons";
 import Trilho from "./Trilho";
@@ -838,6 +839,8 @@ export default function Shell() {
           {tab === "biblioteca" && (
             <Library filter={libFilter} onFilter={setLibFilter} favoritos={state.favoritos} onFav={(id) => setState((s) => toggleFavorito(s, id))} onAsk={ask} openId={openBook} auto={autoLib} />
           )}
+
+          {tab === "cripto" && <Cripto />}
 
           {tab === "conexoes" && (
             <Conexoes

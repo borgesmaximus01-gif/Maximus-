@@ -16,8 +16,8 @@ const Conexoes = z
     cofre: z
       .object({
         nome: z.string().min(1).max(80),
-        id: z.string().regex(/^[0-9a-f]{64}$/),
-        auth: z.string().regex(/^[0-9a-f]{64}$/),
+        vid: z.string().regex(/^[0-9a-f]{64}$/),
+        vauth: z.string().regex(/^[0-9a-f]{64}$/),
         chaveCrua: z.string().regex(/^[A-Za-z0-9+/]{43}=$/),
         versao: z.number().int().min(0),
         auto: z.boolean(),

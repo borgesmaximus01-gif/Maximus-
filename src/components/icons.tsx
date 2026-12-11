@@ -68,7 +68,7 @@ export default function Icon({ id, size = 20 }: { id: ModeId; size?: number }) {
   );
 }
 
-export type TabIconId = "chat" | "hoje" | "imperio" | "conexoes" | "camera" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "perfil";
+export type TabIconId = "chat" | "hoje" | "imperio" | "conexoes" | "camera" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "perfil";
 
 const T: Record<TabIconId, React.ReactNode> = {
   chat: <path d="M4.4 17.6V6.4c0-1 .8-1.8 1.8-1.8h11.6c1 0 1.8.8 1.8 1.8v8c0 1-.8 1.8-1.8 1.8H9l-4.6 3.4zM8.4 9.4h7.2M8.4 12.4h4.6" />,
@@ -122,6 +122,14 @@ const T: Record<TabIconId, React.ReactNode> = {
     </>
   ),
   biblioteca: <path d="M4 20.4V4.6h3.2v15.8M7.2 20.4V6.6h3.2v13.8M12.2 20.6 10.6 6.4l3.2-.4 1.6 14.2M16.6 20.4V4.6h3.2v15.8M3 20.4h18" />,
+  cripto: (
+    <>
+      <rect x="5" y="10.4" width="14" height="9.2" rx="1.4" />
+      <path d="M8.2 10.4V7.8a3.8 3.8 0 0 1 7.6 0v2.6" />
+      <circle cx="12" cy="14.4" r="1.5" />
+      <path d="M12 15.9v2" />
+    </>
+  ),
   perfil: (
     <>
       <circle cx="12" cy="8.4" r="3.8" />

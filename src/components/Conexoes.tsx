@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { lerConexoes, mudarConexoes, type Conexoes as C } from "@/lib/conexoes";
-import { entrarCofre, enviarCofre, puxarCofre, sairCofre, Conflito } from "@/lib/cofreCliente";
+import { criarCofre, entrarCofre, enviarCofre, puxarCofre, recuperarCofre, sairCofre, trocarSenha, Conflito } from "@/lib/cofreCliente";
+import { fraseValida } from "@/lib/cofre";
 import * as sp from "@/lib/spotify";
 import * as yt from "@/lib/google";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
@@ -55,11 +56,16 @@ function Cartao({ titulo, estado, children }: { titulo: string; estado: "ligado"
 
 /* ------------------------------------------------------------------ cofre */
 function Cofre({ c, backup, restaurar, onToast, mudou }: { c: C; backup: () => string; restaurar: (t: string) => boolean; onToast: (m: string) => void; mudou: () => void }) {
+  const [aba, setAba] = useState<"criar" | "entrar" | "frase">("criar");
   const [nome, setNome] = useState("");
   const [senha, setSenha] = useState("");
+  const [frase, setFrase] = useState("");
+  const [senhaAtual, setSenhaAtual] = useState("");
+  const [senhaNova, setSenhaNova] = useState("");
   const [auto, setAuto] = useState(true);
   const [ocupado, setOcupado] = useState(false);
   const [msg, setMsg] = useState("");
+  const [novaFrase, setNovaFrase] = useState<string | null>(null);
   const faz = async (f: () => Promise<void>) => {
     setOcupado(true);
     setMsg("");
@@ -72,37 +78,87 @@ function Cofre({ c, backup, restaurar, onToast, mudou }: { c: C; backup: () => s
       mudou();
     }
   };
+
+  // Acabou de criar: mostra a frase de recuperação uma única vez.
+  if (novaFrase)
+    return (
+      <Cartao titulo="Cofre: guarde a frase de recuperação" estado="atencao">
+        <p>Seu cofre está pronto. Estas 24 palavras, <b>nesta ordem</b>, recuperam tudo se você esquecer a senha — são a única forma. Anote em papel e guarde num lugar seguro. Não mostramos de novo, e ninguém, nem nós, consegue recriá-las.</p>
+        <ol className="frase-recup" aria-label="Frase de recuperação de 24 palavras">
+          {novaFrase.split(" ").map((p, i) => (
+            <li key={i}>{p}</li>
+          ))}
+        </ol>
+        <div className="botoes">
+          <button className="ask" onClick={() => navigator.clipboard?.writeText(novaFrase).then(() => onToast("Frase copiada. Cole num lugar seguro e apague depois.")).catch(() => {})}>Copiar a frase</button>
+          <button className="ask fraco" onClick={() => { setNovaFrase(null); onToast("Cofre pronto e sincronizando."); }}>Guardei em segurança</button>
+        </div>
+      </Cartao>
+    );
+
   if (!c.cofre)
     return (
       <Cartao titulo="Cofre: o mesmo MAXIMUS no PC e no celular" estado="desligado">
-        <p>Crie um cofre com um nome e uma senha longa. No outro aparelho, abra com os mesmos dois. Tudo é cifrado aqui antes de subir; o servidor nunca vê a senha nem os dados. Se esquecer a senha, ninguém recupera.</p>
-        <form
-          className="linha-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            faz(async () => {
-              const remoto = await entrarCofre(nome, senha, auto);
-              setSenha("");
-              if (remoto) {
-                if (!restaurar(remoto)) throw new Error("O conteúdo do cofre não é um backup válido. Nada foi alterado.");
-                onToast("Cofre aberto: trouxe os seus dados do outro aparelho.");
-              } else {
-                await enviarCofre(backup());
-                onToast("Cofre criado e os seus dados foram guardados.");
-              }
-            });
-          }}
-        >
-          <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Nome do cofre (ex.: seu e-mail)" aria-label="Nome do cofre" autoComplete="username" required />
-          <input value={senha} onChange={(e) => setSenha(e.target.value)} type="password" minLength={12} maxLength={200} placeholder="Senha (12+ caracteres, uma frase)" aria-label="Senha do cofre" autoComplete="current-password" required />
-          <label className="check">
-            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sincronizar sozinho
-          </label>
-          <button className="ask" disabled={ocupado}>{ocupado ? "Abrindo…" : "Abrir cofre"}</button>
-        </form>
+        <p>Seus dados vão ao celular cifrados de ponta a ponta. A senha passa por Argon2id (uso intenso de memória) e cada acesso faz uma prova de trabalho — chutar senhas em massa fica caríssimo. Você recebe uma frase de 24 palavras para recuperar o cofre se esquecer a senha.</p>
+        <div className="mini-abas" role="tablist" aria-label="Como abrir o cofre">
+          <button role="tab" aria-selected={aba === "criar"} className={aba === "criar" ? "on" : ""} onClick={() => { setAba("criar"); setMsg(""); }}>Criar</button>
+          <button role="tab" aria-selected={aba === "entrar"} className={aba === "entrar" ? "on" : ""} onClick={() => { setAba("entrar"); setMsg(""); }}>Já tenho (senha)</button>
+          <button role="tab" aria-selected={aba === "frase"} className={aba === "frase" ? "on" : ""} onClick={() => { setAba("frase"); setMsg(""); }}>Recuperar (frase)</button>
+        </div>
+        {aba !== "frase" ? (
+          <form
+            className="linha-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              faz(async () => {
+                if (aba === "criar") {
+                  const r = await criarCofre(nome, senha, backup(), auto);
+                  setSenha("");
+                  setNovaFrase(r.frase);
+                } else {
+                  const r = await entrarCofre(nome, senha, auto);
+                  setSenha("");
+                  if (r.texto && !restaurar(r.texto)) throw new Error("O conteúdo do cofre não é um backup válido. Nada foi alterado.");
+                  if (r.fraseNova) setNovaFrase(r.fraseNova); // cofre antigo atualizado: mostra a frase de recuperação nova
+                  else onToast(r.texto ? "Cofre aberto: trouxe os seus dados." : "Cofre aberto neste aparelho.");
+                }
+              });
+            }}
+          >
+            <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Nome do cofre (ex.: seu e-mail)" aria-label="Nome do cofre" autoComplete="username" required />
+            <input value={senha} onChange={(e) => setSenha(e.target.value)} type="password" minLength={12} maxLength={200} placeholder="Senha (12+ caracteres, uma frase)" aria-label="Senha do cofre" autoComplete={aba === "criar" ? "new-password" : "current-password"} required />
+            <label className="check">
+              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sincronizar sozinho
+            </label>
+            <button className="ask" disabled={ocupado}>{ocupado ? "Processando…" : aba === "criar" ? "Criar cofre" : "Abrir cofre"}</button>
+          </form>
+        ) : (
+          <form
+            className="linha-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              faz(async () => {
+                const remoto = await recuperarCofre(frase, nome, senha, auto);
+                setFrase("");
+                setSenha("");
+                if (remoto && !restaurar(remoto)) throw new Error("O conteúdo do cofre não é um backup válido. Nada foi alterado.");
+                onToast(remoto ? "Cofre recuperado pela frase. A senha nova já vale." : "Cofre recuperado (estava vazio). A senha nova já vale.");
+              });
+            }}
+          >
+            <textarea value={frase} onChange={(e) => setFrase(e.target.value)} rows={2} placeholder="As 24 palavras, separadas por espaço" aria-label="Frase de recuperação" required />
+            <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Nome do cofre (o mesmo de antes)" aria-label="Nome do cofre" autoComplete="username" required />
+            <input value={senha} onChange={(e) => setSenha(e.target.value)} type="password" minLength={12} maxLength={200} placeholder="Senha nova (12+ caracteres)" aria-label="Senha nova do cofre" autoComplete="new-password" required />
+            <label className="check">
+              <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sincronizar sozinho
+            </label>
+            <button className="ask" disabled={ocupado || !fraseValida(frase)}>{ocupado ? "Recuperando…" : "Recuperar e definir a senha nova"}</button>
+          </form>
+        )}
         {msg && <p className="erro" role="alert">{msg}</p>}
       </Cartao>
     );
+
   const quando = c.cofre.ultima ? new Date(c.cofre.ultima).toLocaleString("pt-BR") : "nunca";
   return (
     <Cartao titulo="Cofre: o mesmo MAXIMUS no PC e no celular" estado="ligado">
@@ -130,6 +186,25 @@ function Cofre({ c, backup, restaurar, onToast, mudou }: { c: C; backup: () => s
         </label>
         <button className="ask fraco" onClick={() => { sairCofre(); mudou(); }}>Sair do cofre neste aparelho</button>
       </div>
+      <details className="trocar-senha">
+        <summary>Trocar a senha</summary>
+        <form
+          className="linha-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            faz(async () => {
+              await trocarSenha(c.cofre!.nome, senhaAtual, senhaNova);
+              setSenhaAtual("");
+              setSenhaNova("");
+              onToast("Senha trocada. A senha antiga deixou de abrir o cofre; a frase de recuperação continua a mesma.");
+            });
+          }}
+        >
+          <input value={senhaAtual} onChange={(e) => setSenhaAtual(e.target.value)} type="password" maxLength={200} placeholder="Senha atual" aria-label="Senha atual" autoComplete="current-password" required />
+          <input value={senhaNova} onChange={(e) => setSenhaNova(e.target.value)} type="password" minLength={12} maxLength={200} placeholder="Senha nova (12+ caracteres)" aria-label="Senha nova" autoComplete="new-password" required />
+          <button className="ask" disabled={ocupado}>{ocupado ? "Trocando…" : "Trocar senha"}</button>
+        </form>
+      </details>
       {msg && <p className="erro" role="alert">{msg}</p>}
     </Cartao>
   );

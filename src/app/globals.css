@@ -1154,3 +1154,33 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .imp-entregas details summary { cursor: pointer; color: var(--gold); font-size: 0.84rem; margin-top: 6px; }
 .imp-entregas details[open] summary { margin-bottom: 4px; }
 .cartao-conexao .check { border: 0; background: none; padding: 0; box-shadow: none; }
+
+/* ----------------------------------------------------------------- cofre v2: frase, mini-abas, trocar senha */
+.mini-abas { display: flex; gap: 4px; margin: 10px 0 12px; border-bottom: 1px solid var(--line); }
+.mini-abas button { background: none; border: 0; padding: 6px 12px; color: var(--dim); font: 500 0.86rem var(--display); border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; }
+.mini-abas button.on { color: var(--gold); border-bottom-color: var(--gold); }
+.linha-form textarea { background: rgba(0, 0, 0, 0.55); border: 0; border-bottom: 1px solid var(--line-strong); padding: 10px; color: var(--text); font: 400 0.9rem/1.5 var(--body); resize: vertical; flex-basis: 100%; }
+.linha-form textarea:focus { outline: none; border-bottom-color: var(--gold); box-shadow: 0 8px 14px -10px var(--gold); }
+.frase-recup { list-style: none; margin: 12px 0 0; padding: 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 6px 14px; counter-reset: fr; background: rgba(0, 0, 0, 0.4); border: 1px solid var(--line-strong); }
+.frase-recup li { counter-increment: fr; font: 500 0.95rem var(--display); color: var(--text); padding-left: 1.8em; position: relative; }
+.frase-recup li::before { content: counter(fr); position: absolute; left: 0; color: var(--dim); font-size: 0.74rem; width: 1.5em; text-align: right; }
+.trocar-senha { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 8px; }
+.trocar-senha summary { cursor: pointer; color: var(--gold); font-size: 0.86rem; }
+.trocar-senha .linha-form { margin-top: 10px; }
+
+/* ----------------------------------------------------------------- criptografia */
+.panel.cripto { padding-top: 18px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
+.campo-cripto { display: grid; gap: 4px; margin: 10px 0; }
+.campo-cripto span { font: 500 0.82rem var(--display); color: var(--dim); }
+.campo-cripto input[type="text"], .campo-cripto input:not([type]) { background: rgba(0, 0, 0, 0.55); border: 0; border-bottom: 1px solid var(--line-strong); padding: 10px; color: var(--text); min-height: 42px; }
+.campo-cripto input:focus { outline: none; border-bottom-color: var(--gold); box-shadow: 0 8px 14px -10px var(--gold); }
+.campo-cripto input[type="range"] { accent-color: var(--gold); }
+.hash-saida { font: 500 0.98rem/1.5 ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; word-break: break-all; letter-spacing: 0.04em; color: var(--pale); margin: 8px 0; }
+.hash-saida.fraco { color: var(--dim); }
+.hash-saida .muda { color: var(--danger); font-weight: 700; }
+.hash-saida .zero { color: var(--gold); font-weight: 700; }
+.hash-nota { font-size: 0.86rem; color: var(--dim); }
+.hash-nota b, .cripto .contador b { color: var(--gold); font-weight: 600; }
+.cripto .contador { font: 500 0.86rem ui-monospace, Menlo, Consolas, monospace; color: var(--dim); align-self: center; }
+.cripto .cartao-conexao { display: block; }
+.cripto .ledger { display: grid; gap: 10px; }

@@ -1223,6 +1223,54 @@ function Rede({ color }: P) {
   );
 }
 
+/* ------------------------------------------------------- Criptografia (cadeia de blocos) */
+function Blockchain({ color, progress }: P) {
+  const cadeia = useRef<THREE.Group>(null!);
+  const mina = useRef<THREE.Mesh>(null!);
+  const n = 5;
+  useFrame((st, dt) => {
+    cadeia.current.rotation.y += dt * 0.25;
+    const t = st.clock.elapsedTime;
+    cadeia.current.children.forEach((c, i) => {
+      c.position.y = Math.sin(t * 0.8 + i * 0.7) * 0.06;
+    });
+    if (mina.current) {
+      const s = 1 + Math.abs(Math.sin(t * 3)) * 0.12;
+      mina.current.scale.setScalar(s);
+    }
+  });
+  return (
+    <group rotation={[-0.2, 0, 0]}>
+      <group ref={cadeia}>
+        {Array.from({ length: n }, (_, i) => {
+          const x = (i - (n - 1) / 2) * 1.15;
+          const feito = i / n <= progress + 0.01;
+          return (
+            <group key={i} position={[x, 0, 0]}>
+              <mesh>
+                <boxGeometry args={[0.8, 0.8, 0.8]} />
+                <Glow color={feito ? GOLD : color} opacity={feito ? 1 : 0.5} />
+              </mesh>
+              <Frame size={[0.82, 0.82, 0.82]} color={feito ? GOLD : color} opacity={0.85} />
+              {i < n - 1 && (
+                <mesh position={[0.575, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+                  <torusGeometry args={[0.12, 0.03, 10, 24]} />
+                  <Glow color={GOLD} />
+                </mesh>
+              )}
+            </group>
+          );
+        })}
+      </group>
+      {/* bloco sendo minerado, pulsando */}
+      <mesh ref={mina} position={[(n / 2) * 1.15 + 0.2, 0.9, 0]}>
+        <octahedronGeometry args={[0.32, 0]} />
+        <Glow color={CORAL} opacity={0.85} />
+      </mesh>
+    </group>
+  );
+}
+
 export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   jarvis: Reactor,
   treino: Body,
@@ -1246,4 +1294,5 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   lab: Lab,
   pesquisa: Research,
   biblioteca: Library,
+  cripto: Blockchain,
 };
