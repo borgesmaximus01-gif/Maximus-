@@ -16,12 +16,13 @@ type Props = {
   hojeIso: string;
   onChange: (fn: (s: State) => State) => void;
   onFalar: (agente: string) => void;
+  onAbrirFabrica?: () => void;
 };
 
 const ROTULO = { trabalhando: "trabalhando", relatando: "com relatório", aguardando: "disponível" } as const;
 const hora = (ms: number) => new Date(ms).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 
-export default function ImperioPainel({ state, op, hojeIso, onChange, onFalar }: Props) {
+export default function ImperioPainel({ state, op, hojeIso, onChange, onFalar, onAbrirFabrica }: Props) {
   const { selecionado, sobre } = usePonte();
   const [aviso, setAviso] = useState<string | null>(null);
   const disp = new Set(dispensadosDe(state));
@@ -83,6 +84,16 @@ export default function ImperioPainel({ state, op, hojeIso, onChange, onFalar }:
         <h3 className="sec">Relatório do Max</h3>
         <p>{op.resumo}</p>
       </section>
+
+      {onAbrirFabrica && (
+        <section className="imp-fabrica">
+          <h3 className="sec">Fábrica</h3>
+          <p>Vídeo e legendas, e-book em EPUB, curso, calendário de marketing e funil de vendas, com Solis, Colosso, Royal e Courage. Funciona sem IA e fica melhor com o Conselho ligado.</p>
+          <button type="button" className="ask" onClick={onAbrirFabrica}>
+            Abrir a Fábrica
+          </button>
+        </section>
+      )}
 
       <section className="imp-ordem">
         <h3 className="sec">Dar uma ordem</h3>

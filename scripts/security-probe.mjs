@@ -259,6 +259,45 @@ await check("/api/estudio, /api/imagem e /api/video: limite de taxa aciona 429",
   return a.includes(429) && b.includes(429) && c.includes(429);
 });
 
+section("API /api/fabrica (textos da Fábrica do Império, IA sob demanda)", "trusted");
+{
+  const rota = "/api/fabrica";
+  const ok2 = { tarefa: "ideias", dados: { tema: "organização financeira" } };
+  const post = (obj, h = {}, raw) => req({ method: "POST", path: rota, headers: own(h), body: raw ?? JSON.stringify(obj) });
+  await check(`${rota}: GET → 405 com Allow: POST`, async () => {
+    const r = await req({ path: rota, headers: own() });
+    return r.status === 405 && r.headers.allow === "POST";
+  });
+  for (const m of ["PUT", "DELETE", "PATCH"]) await check(`${rota}: ${m} → 405`, async () => (await req({ method: m, path: rota, headers: own(), body: "{}" })).status === 405);
+  await check(`${rota}: Content-Type errado → 415`, async () => (await post(ok2, { "content-type": "text/plain" })).status === 415);
+  await check(`${rota}: Origin de outro site → 403`, async () => (await post(ok2, { origin: "https://evil.example" })).status === 403);
+  await check(`${rota}: Sec-Fetch-Site: cross-site → 403`, async () => (await post(ok2, { "sec-fetch-site": "cross-site" })).status === 403);
+  await check(`${rota}: JSON inválido → 400`, async () => (await post(null, {}, "{nope")).status === 400);
+  await check(`${rota}: tarefa desconhecida, campo extra e poluição de protótipo → 400`, async () => {
+    const a = await post({ tarefa: "apagar-tudo", dados: {} });
+    const b = await post({ ...ok2, extra: 1 });
+    const c = await post(null, {}, '{"tarefa":"ideias","dados":{"tema":"x"},"__proto__":{"admin":true}}');
+    return a.status === 400 && b.status === 400 && c.status === 400;
+  });
+  await check(`${rota}: valor que não é texto, texto gigante ou chaves demais → 400`, async () => {
+    const a = await post({ tarefa: "ideias", dados: { tema: 5 } });
+    const b = await post({ tarefa: "ideias", dados: { tema: "x".repeat(6001) } });
+    const c = await post({ tarefa: "ideias", dados: Object.fromEntries(Array.from({ length: 15 }, (_, i) => ["k" + String.fromCharCode(97 + i), "x"])) });
+    return a.status === 400 && b.status === 400 && c.status === 400;
+  });
+  await check(`${rota}: corpo de 100 KB → 413`, async () => (await post(null, {}, "x".repeat(100_000))).status === 413);
+  await check(`${rota}: resposta sem cache e sem vazar chave`, async () => {
+    const r = await post(ok2);
+    return [200, 502, 503].includes(r.status) && r.headers["cache-control"] === "no-store" && !/AI_GATEWAY|Bearer|sk-/i.test(r.body);
+  });
+  await check(`${rota}: cabeçalho de IA malformado → 400 sem chamar provedor`, async () => (await post(ok2, { "x-maximus-conselho": "{nao e json" })).status === 400);
+  await check(`${rota}: limite de taxa aciona 429`, async () => {
+    const codigos = [];
+    for (let i = 0; i < 12; i++) codigos.push((await req({ method: "POST", path: rota, headers: { ...own(), "x-real-ip": "10.78.0.1" }, body: JSON.stringify(ok2) })).status);
+    return codigos.includes(429);
+  });
+}
+
 section("API /api/web e /api/web/busca (leitor da web: SSRF)", "trusted");
 {
   const postWeb = (obj, h = {}, raw) => req({ method: "POST", path: "/api/web", headers: own(h), body: raw ?? JSON.stringify(obj) });

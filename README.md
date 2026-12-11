@@ -49,6 +49,21 @@ O que eles fazem sozinhos roda no navegador, sem IA paga (`src/lib/operacao.ts`)
 - **Autonomia**: "Só sugerir" (padrão) ou "Agir no que é pequeno": aplica sozinho uma proposta pequena por vez, avisa e oferece **Desfazer**. Tudo fica no **Registro**.
 - **Mundo**: manchetes de fontes fixas (BBC Brasil, g1, Agência Brasil, DW, Vatican News) lidas pelo servidor, com o lembrete de separar fato de opinião.
 
+## Fábrica: do vídeo à venda
+
+**Império › Fábrica** (comando: "fábrica", "e-book", "marketing", "vendas", "roteiro") junta seis ferramentas que levam uma ideia até o produto à venda. Tudo funciona **sem IA**, com modelos prontos e contas feitas no navegador; com o [Conselho de IAs](#conselho-de-ias-todos-os-modelos-juntos) ligado, cada ferramenta ganha um botão que pede o texto aos seus modelos (rota `/api/fabrica`, que usa o juiz do conselho ou o cérebro único, com a sua chave, e nunca guarda nada no servidor).
+
+- **Ideias**: ganchos para os 3 primeiros segundos, 30 pautas de conteúdo (mito, passo a passo, erro comum, desafio…), seis produtos digitais do checklist ao curso, nomes. Repetíveis (mesma entrada, mesmo resultado) e com "outras ideias"; cada pauta vai direto ao roteiro.
+- **Vídeo**: roteiro com tempo estimado (2,5 palavras por segundo), conferência do gancho e do pedido final, lista de cenas com sugestão de plano, legendas `.srt` e envio ao **editor de vídeo**.
+- **E-book**: estrutura de capítulos com roteiro de escrita, estatísticas (palavras, páginas, leitura), exportação em **EPUB 3** (gerado aqui, sem biblioteca), HTML para PDF e Markdown, e capa em PNG.
+- **Curso**: módulos, aulas, entregas e perguntas de revisão; página de vendas sem promessa de resultado (com o reembolso de 7 dias do Código de Defesa do Consumidor); checklist de lançamento.
+- **Marketing**: calendário de 30 dias em quatro semanas (educar, conectar, provar, vender), textos AIDA, PAS e BAB, sequência de 5 e-mails, bio e hashtags, e a **checagem de honestidade**: aponta promessa de resultado ou de dinheiro, "sem esforço", alegação de saúde, escassez inventada, número sem fonte e superlativo sem prova.
+- **Vendas**: funil de trás para frente (meta → vendas → contatos → visitantes, com taxa, custo por venda e custo por visita, lucro, custo por cliente e retorno), preços em três degraus, pilha de valor, roteiro de conversa, oito objeções com respostas honestas, retomada de contato em quatro mensagens e um funil de contatos com previsão ponderada e "retomar hoje".
+
+O que você escreve fica só neste navegador, numa chave própria (`maximus.fabrica.v1`, apagada pelo "Apagar tudo" e pelo apagar-dados do MAXIMUS) e pode ser baixado como arquivo do projeto. Os testes da parte pura estão em `tests/fabrica.test.ts`.
+
+**Editor de vídeo (Oficina › Mídia).** Além de corte, velocidade, cor, título e fades, agora tem: **formato** do vídeo final (original, vertical 9:16, quadrado 1:1, retrato 4:5, horizontal 16:9) com **zoom** e **enquadramento** horizontal e vertical; **legendas** (digite ou cole o roteiro e toque em "Espalhar no trecho", ou importe um `.srt`; ajuste início, fim e texto de cada uma; baixe o `.srt`) gravadas no vídeo; **prévia final** igual à exportação. WebM sem duração no cabeçalho (como o que o próprio editor exporta) passa a abrir.
+
 ## Código de honra, postura e métodos
 
 O MAXIMUS age como um comandante, não como um bajulador. Diante de uma meta, devolve uma **missão** (objetivo com número e prazo, padrão mínimo diário, marcos, primeira ordem para as próximas 24 horas) e cobra depois. Quando você pede validação ("estou certo?"), ele **examina antes de concordar**: veredito (certo, parcialmente certo ou errado) pelos testes de verdade, justiça, prudência e caridade, com a objeção mais forte contra você. O **código de honra** (`src/lib/codigo.ts`) tem doze artigos com base nas virtudes cardeais e teologais e referências bíblicas e do Catecismo; aparece em Espiritualidade e no prompt da IA. O caráter reúne, como virtudes, o melhor dos modelos que você admira (resistência, disciplina de tropa, formação clássica, rigor e serviço, lealdade de mordomo, antecipação); ele **não imita a voz** de ninguém, não atribui frases a pessoas reais e não toma partido político.
@@ -278,9 +293,12 @@ src/lib/imagem.ts         imagem por IA: filtro de prompt e checagem de PNG/JPEG
 src/lib/audio.ts, audioproc.ts, video.ts   limites, WAV, filtros e formatos do editor de mídia
 src/lib/videoia.ts        vídeo por IA: id seguro, estados, filtro de prompt
 src/components/Midia.tsx, EditorVideo.tsx, EditorAudio.tsx, GerarVideo.tsx
+src/lib/legendas.ts         legendas: SRT, espalhar o roteiro no trecho, legenda de cada instante
+src/lib/fabrica/            Fábrica: ideias, roteiro, e-book (EPUB/zip), curso, marketing, vendas, projeto salvo, pedidos à IA
+src/components/Fabrica.tsx, fabrica/   telas da Fábrica do Império
 src/lib/apiguard.ts, chatguard.ts   portarias compartilhadas das rotas POST
 src/lib/llmstream.ts, chatclient.ts conversa em fluxo (servidor e cliente)
-src/app/api/chat/stream/, estudio/, imagem/, video/   rotas de IA
+src/app/api/chat/stream/, estudio/, fabrica/, imagem/, video/   rotas de IA
 src/lib/atlas.ts          modelos científicos do Atlas 3D (dados puros)
 src/lib/catalogo.ts       135 clássicos (só metadados)
 src/lib/books.ts          consulta ao Internet Archive (validação, mapeamento)

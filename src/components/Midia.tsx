@@ -13,8 +13,8 @@ const ABAS: [Aba, string][] = [
 ];
 
 /** Aba Mídia: três ferramentas num só lugar. As três ficam montadas para não perder o que você estava fazendo ao trocar. */
-export default function Midia({ pedidoVideo }: { pedidoVideo?: { texto: string; n: number } }) {
-  const [aba, setAba] = useState<Aba>(pedidoVideo ? "gerar" : "editar");
+export default function Midia({ pedidoVideo, legendasPedido }: { pedidoVideo?: { texto: string; n: number }; legendasPedido?: { linhas: string[]; n: number } }) {
+  const [aba, setAba] = useState<Aba>(pedidoVideo && !legendasPedido ? "gerar" : "editar");
   const [paraEditar, setParaEditar] = useState<{ blob: Blob; n: number } | null>(null);
   const [vistoPedido, setVistoPedido] = useState(pedidoVideo?.n ?? 0);
   if (pedidoVideo && pedidoVideo.n !== vistoPedido) {
@@ -31,7 +31,7 @@ export default function Midia({ pedidoVideo }: { pedidoVideo?: { texto: string; 
         ))}
       </div>
       <div hidden={aba !== "editar"}>
-        <EditorVideo inicial={paraEditar?.blob} nonce={paraEditar?.n} />
+        <EditorVideo inicial={paraEditar?.blob} nonce={paraEditar?.n} legendasPedido={legendasPedido} />
       </div>
       <div hidden={aba !== "audio"}>
         <EditorAudio />

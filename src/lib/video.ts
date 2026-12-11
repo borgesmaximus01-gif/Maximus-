@@ -10,6 +10,17 @@ export const NOME_FILTRO: Record<FiltroVideo, string> = { nenhum: "Original", pb
 export const POS_TITULO = ["topo", "centro", "base"] as const;
 export type PosTitulo = (typeof POS_TITULO)[number];
 
+export const FORMATOS_VIDEO = ["original", "9:16", "1:1", "4:5", "16:9"] as const;
+export type FormatoVideo = (typeof FORMATOS_VIDEO)[number];
+export const NOME_FORMATO: Record<FormatoVideo, string> = {
+  original: "Original",
+  "9:16": "Vertical 9:16 (Reels, TikTok, Shorts)",
+  "1:1": "Quadrado 1:1 (feed)",
+  "4:5": "Retrato 4:5 (feed)",
+  "16:9": "Horizontal 16:9 (YouTube)",
+};
+const RAZAO_FORMATO: Record<Exclude<FormatoVideo, "original">, number> = { "9:16": 9 / 16, "1:1": 1, "4:5": 4 / 5, "16:9": 16 / 9 };
+
 export type AjustesVideo = {
   ini: number;
   fim: number;
@@ -23,9 +34,13 @@ export type AjustesVideo = {
   posTitulo: PosTitulo;
   fadeIn: number;
   fadeOut: number;
+  formato: FormatoVideo;
+  zoom: number; // 1 a 3
+  focoX: number; // 0 a 1: para onde o enquadramento se desloca quando sobra largura
+  focoY: number; // 0 a 1
 };
 
-export const AJUSTES_VIDEO_PADRAO = (dur: number): AjustesVideo => ({ ini: 0, fim: dur, velocidade: 1, brilho: 1, contraste: 1, saturacao: 1, filtro: "nenhum", volume: 1, titulo: "", posTitulo: "base", fadeIn: 0, fadeOut: 0 });
+export const AJUSTES_VIDEO_PADRAO = (dur: number): AjustesVideo => ({ ini: 0, fim: dur, velocidade: 1, brilho: 1, contraste: 1, saturacao: 1, filtro: "nenhum", volume: 1, titulo: "", posTitulo: "base", fadeIn: 0, fadeOut: 0, formato: "original", zoom: 1, focoX: 0.5, focoY: 0.5 });
 
 const lim = (v: unknown, a: number, b: number, padrao: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : padrao);
 
@@ -54,7 +69,37 @@ export function limparVideo(a: Partial<AjustesVideo>, dur: number): AjustesVideo
     posTitulo: (POS_TITULO as readonly string[]).includes(a.posTitulo as string) ? (a.posTitulo as PosTitulo) : "base",
     fadeIn: lim(a.fadeIn, 0, trecho / 2, 0),
     fadeOut: lim(a.fadeOut, 0, trecho / 2, 0),
+    formato: (FORMATOS_VIDEO as readonly string[]).includes(a.formato as string) ? (a.formato as FormatoVideo) : "original",
+    zoom: lim(a.zoom, 1, 3, 1),
+    focoX: lim(a.focoX, 0, 1, 0.5),
+    focoY: lim(a.focoY, 0, 1, 0.5),
   };
+}
+
+/** Parte do quadro original que entra no vídeo final: [x, y, largura, altura] em pixels da fonte. Respeita formato, zoom e foco. */
+export function recorteDaFonte(vw: number, vh: number, a: Pick<AjustesVideo, "formato" | "zoom" | "focoX" | "focoY">): [number, number, number, number] {
+  if (!(vw > 0) || !(vh > 0)) return [0, 0, vw > 0 ? vw : 0, vh > 0 ? vh : 0];
+  let cw = vw;
+  let ch = vh;
+  if (a.formato !== "original") {
+    const r = RAZAO_FORMATO[a.formato];
+    if (r <= vw / vh) cw = vh * r;
+    else ch = vw / r;
+  }
+  const z = Math.min(3, Math.max(1, a.zoom));
+  const sw = cw / z;
+  const sh = ch / z;
+  // o foco posiciona a janela dentro do que sobra; nunca sai do quadro
+  const x = Math.min(vw - sw, Math.max(0, (vw - sw) * Math.min(1, Math.max(0, a.focoX))));
+  const y = Math.min(vh - sh, Math.max(0, (vh - sh) * Math.min(1, Math.max(0, a.focoY))));
+  return [x, y, sw, sh];
+}
+
+/** Dimensões do vídeo exportado: formato escolhido, no máximo 1280 de lado, sempre pares. */
+export function tamanhoFinal(vw: number, vh: number, a: Pick<AjustesVideo, "formato" | "zoom" | "focoX" | "focoY">): [number, number] {
+  // o zoom não encolhe o arquivo: o recorte é esticado de volta para o tamanho do formato
+  const [, , sw, sh] = recorteDaFonte(vw, vh, { ...a, zoom: 1 });
+  return tamanhoExport(sw, sh);
 }
 
 /** Valor da propriedade `filter` do canvas 2D (sempre montado aqui, nunca vindo do usuário em texto). */
