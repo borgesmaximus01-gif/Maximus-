@@ -73,6 +73,28 @@ A aba **Estudo** da Fábrica aprende com amostras reais do seu nicho, sem promet
 - **Lições** (feitas por contas, sem IA): sinais de título que ficaram mais comuns entre os campeões, duração típica e faixa que mais rendeu, palavras e tags repetidas, vídeos que furaram a bolha dos inscritos. Com menos de 8 vídeos não há conclusão; até 20, só indício. Os números mostram o que anda junto com o sucesso; não provam a causa.
 - **Alimenta a IA:** estudos guardados entram como um bloco delimitado de “referências” nos pedidos de ideias, roteiro, títulos, capítulos, aulas e copy (desligável). Títulos de terceiros são tratados como dado, nunca como instrução, e a IA é orientada a não copiar.
 
+### Canais dark e de história
+
+A aba **Canais** da Fábrica ensina e checa os dois formatos mais copiados do YouTube. “Dark” aqui quer dizer **sem rosto** (voz, mapas, arquivo e animação), e a plataforma e o público premiam trabalho original e verdadeiro, não vídeo repetido em massa.
+
+- **Método** de cada tipo: formatos, estrutura do vídeo com o peso de cada parte, como pesquisar, produção com imagens de licença aberta, riscos e erros comuns.
+- **Ideias** de vídeo e **esqueleto de roteiro** com lacunas `[ ]` por duração (150 palavras por minuto); com IA configurada, o roteiro sai completo seguindo as regras do nicho.
+- **Checagem do roteiro** (sem IA, por regras): citação atribuída sem fonte, “todos os historiadores”, gancho de conspiração, clickbait, acusação a pessoa real, estereótipo sobre povos, temas sensíveis, música e imagem de terceiros, voz ou rosto de pessoa real por IA, datas sem fonte e nada marcado como incerto. Dá uma nota e diz como corrigir. É uma ajuda de revisão, não garante que o conteúdo é verdadeiro nem livre de problemas; a verificação das fontes continua sendo sua.
+
+### Como os agentes pensam e se viram sozinhos
+
+Cada um dos agentes tem um **método** próprio (`src/lib/agentesMetodo.ts`): como raciocina, o que entrega, o que confere antes de entregar e quando para e chama você. Todos seguem a mesma doutrina: decidir o que dá para decidir, assumir o padrão mais seguro e dizer a suposição, dizer o grau de certeza e **parar antes de qualquer coisa irreversível**. O método entra no prompt do especialista, no pedido de cada ordem e no fim das entregas locais. Isso melhora a disciplina e a consistência das respostas; não torna o agente infalível nem “melhor que um humano” em tudo.
+
+## Segundo cérebro no Obsidian
+
+Em **Império › Conexões › Segundo cérebro (Obsidian)**:
+
+- **Baixar o cofre (.zip):** o MAXIMUS monta, no navegador, um cofre pronto para abrir no Obsidian (pasta `MAXIMUS-cofre`): nota inicial, uma nota por agente (com o método e links para os colegas e o modo), por modo, por livro da Biblioteca, os dois playbooks de canal, a Fábrica (estudos, roteiro, e-book, curso), metas, tarefas, diário, modelos (`{{date}}`, `{{title}}`) e a configuração do Obsidian com plugins do núcleo (grafo, backlinks, notas diárias, modelos). Todo `[[link]]` aponta para uma nota que existe. Contatos, leads, chaves e perfil **não** entram.
+- **Importar notas (.md):** notas do Obsidian entram na Biblioteca (“Meus documentos”) e na memória do Cérebro, sem as propriedades, comentários `%% %%` e embeds; `[[links]]` viram texto.
+- **Ler o cofre pela ponte:** com a ponte do PC pareada, escolha a pasta liberada onde está o cofre e o MAXIMUS lê as notas `.md` (até 150, 3 níveis, 20 mil caracteres por nota; `.obsidian` e arquivos ocultos ficam de fora). Só leitura. Para liberar a pasta, adicione-a em `pastas` no arquivo `~/.maximus-ponte.json` (nome → caminho) e reinicie a ponte.
+
+O MAXIMUS não escreve no seu computador: o cofre baixado é um ponto de partida que você move para onde quiser.
+
 ## Código de honra, postura e métodos
 
 O MAXIMUS age como um comandante, não como um bajulador. Diante de uma meta, devolve uma **missão** (objetivo com número e prazo, padrão mínimo diário, marcos, primeira ordem para as próximas 24 horas) e cobra depois. Quando você pede validação ("estou certo?"), ele **examina antes de concordar**: veredito (certo, parcialmente certo ou errado) pelos testes de verdade, justiça, prudência e caridade, com a objeção mais forte contra você. O **código de honra** (`src/lib/codigo.ts`) tem doze artigos com base nas virtudes cardeais e teologais e referências bíblicas e do Catecismo; aparece em Espiritualidade e no prompt da IA. O caráter reúne, como virtudes, o melhor dos modelos que você admira (resistência, disciplina de tropa, formação clássica, rigor e serviço, lealdade de mordomo, antecipação); ele **não imita a voz** de ninguém, não atribui frases a pessoas reais e não toma partido político.
@@ -305,6 +327,9 @@ src/components/Midia.tsx, EditorVideo.tsx, EditorAudio.tsx, GerarVideo.tsx
 src/lib/legendas.ts         legendas: SRT, espalhar o roteiro no trecho, legenda de cada instante
 src/lib/fabrica/            Fábrica: ideias, roteiro, e-book (EPUB/zip), curso, marketing, vendas, projeto salvo, pedidos à IA
 src/lib/estudo/              Estudo de conteúdo: coleta pela API do YouTube, lista importada (TikTok etc.), análise de padrões
+src/lib/fabrica/canais.ts   canais dark e de história: playbooks, ideias, roteiro, checagem
+src/lib/agentesMetodo.ts    método de pensar, conferir e escalar de cada agente
+src/lib/obsidian/           cofre do Obsidian (exportar .zip) e importação de notas
 src/components/Fabrica.tsx, fabrica/   telas da Fábrica do Império
 src/lib/apiguard.ts, chatguard.ts   portarias compartilhadas das rotas POST
 src/lib/llmstream.ts, chatclient.ts conversa em fluxo (servidor e cliente)

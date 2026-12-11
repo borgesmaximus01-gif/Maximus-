@@ -53,6 +53,7 @@ export const ProjetoSchema = z
     marketing: z
       .object({ produto: t(120), publico: t(120), dor: t(240), beneficio: t(240), oferta: t(240), cta: t(120), marca: t(80), rodada: n(0, 9999, 0), texto: t(8_000) })
       .catch({ produto: "", publico: "", dor: "", beneficio: "", oferta: "", cta: "", marca: "", rodada: 0, texto: "" }),
+    canais: z.object({ tipo: z.enum(["dark", "historia"]).catch("historia"), tema: t(120), minutos: n(1, 20, 8), rodada: n(0, 9999, 0) }).catch({ tipo: "historia", tema: "", minutos: 8, rodada: 0 }),
     estudos: z.object({ lista: z.array(EstudoS).max(6).catch([]), usar: z.boolean().catch(true) }).catch({ lista: [], usar: true }),
     vendas: z
       .object({

@@ -124,7 +124,7 @@ export default function Vendas({ d, set, aviso, projeto }: SecaoProps<"vendas">)
         </div>
         {resposta && (
           <>
-            <pre className="fab-texto">{resposta}</pre>
+            <pre className="fab-texto" tabIndex={0}>{resposta}</pre>
             <BotaoCopiar texto={resposta} onAviso={aviso} />
           </>
         )}

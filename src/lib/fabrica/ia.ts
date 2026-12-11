@@ -1,4 +1,5 @@
 import { AGENTS } from "../agents";
+import { metodoDe } from "../agentesMetodo";
 
 /** Pedidos de escrita da Fábrica para o modelo de IA. Os prompts ficam no servidor; o navegador só manda a tarefa e os dados. */
 
@@ -45,9 +46,16 @@ const REGRAS = [
 
 const v = (d: Record<string, string>, k: string, padrao = "não informado") => d[k] || padrao;
 
+const NICHO = (d: Record<string, string>) =>
+  d.nicho === "historia"
+    ? " Estilo: canal de história. Use só fatos que você consegue sustentar; marque entre [colchetes] o que o autor precisa confirmar em fonte; separe fato, debate entre historiadores e lenda; não invente citações nem atribua frases a pessoas reais; evite anacronismo e estereótipos sobre povos."
+    : d.nicho === "dark"
+      ? " Estilo: canal narrado, sem rosto, sobre casos e mistérios. Separe o documentado do boato; não acuse pessoa real além do que consta em decisão ou fonte; não invente detalhes; deixe [lacunas] para fatos e fontes que o autor deve preencher; não imite voz de ninguém."
+      : "";
+
 const PEDIDOS: Record<Tarefa, (d: Record<string, string>) => string> = {
   ideias: (d) => `Dê 15 ideias criativas de conteúdo em vídeo curto sobre "${v(d, "tema")}" para ${v(d, "publico", "iniciantes")}. Cada ideia em uma linha: título forte + (entre parênteses) por que funciona. Misture formatos (mito, passo a passo, erro comum, história, bastidores, desafio). Sem numeração além de "- ".`,
-  roteiro: (d) => `Escreva a narração de um vídeo de ${v(d, "duracao", "60")} segundos para ${v(d, "plataforma", "Reels")} sobre "${v(d, "tema")}", para ${v(d, "publico", "iniciantes")}, em tom ${v(d, "tom", "direto")}. Cerca de ${Math.round(Number(d.duracao || 60) * 2.5)} palavras. Uma ou duas frases por linha, sem numerar cenas, sem rubricas e sem emojis. A primeira linha é um gancho de até 12 palavras. Termine com este pedido: ${v(d, "cta", "salvar e compartilhar")}. Pontos a cobrir: ${v(d, "pontos", "escolha os 3 mais úteis")}.`,
+  roteiro: (d) => `Escreva a narração de um vídeo de ${v(d, "duracao", "60")} segundos para ${v(d, "plataforma", "Reels")} sobre "${v(d, "tema")}", para ${v(d, "publico", "iniciantes")}, em tom ${v(d, "tom", "direto")}. Cerca de ${Math.round(Number(d.duracao || 60) * 2.5)} palavras. Uma ou duas frases por linha, sem numerar cenas, sem rubricas e sem emojis. A primeira linha é um gancho de até 12 palavras. Termine com este pedido: ${v(d, "cta", "salvar e compartilhar")}. Pontos a cobrir: ${v(d, "pontos", "escolha os 3 mais úteis")}.${NICHO(d)}`,
   titulos: (d) => `Proponha ${v(d, "n", "8")} títulos de capítulo para um e-book sobre "${v(d, "tema")}" para ${v(d, "publico", "iniciantes")}${d.promessa ? `, cuja promessa é: ${d.promessa}` : ""}. Do começo ao fim, em ordem lógica (introdução e conclusão incluídas). Um título por linha, sem numeração e sem comentários.`,
   capitulo: (d) => `Escreva o capítulo "${v(d, "capitulo")}" do e-book "${v(d, "titulo")}" para ${v(d, "publico", "iniciantes")}. Objetivo do capítulo: ${v(d, "objetivo", "explicar o assunto com clareza")}. De 700 a 1.100 palavras, em Markdown, com subtítulos "##", um exemplo concreto, um exercício de 10 a 20 minutos e um resumo de 3 linhas. Não repita o título do capítulo. Capítulos do livro, para você manter a coerência: ${v(d, "contexto", "não informado")}.${d.texto ? `\n\nRascunho atual, que você deve melhorar e completar:\n${d.texto}` : ""}`,
   aula: (d) => `Escreva o roteiro de gravação da aula "${v(d, "aula")}" (módulo "${v(d, "modulo")}") do curso "${v(d, "curso")}", para ${v(d, "publico", "iniciantes")}. Duração: ${v(d, "minutos", "10")} minutos (cerca de ${Math.round(Number(d.minutos || 10) * 140)} palavras). Objetivo: ${v(d, "objetivo", "ensinar o conteúdo com clareza")}. Estrutura: abertura com o que a pessoa vai conseguir fazer, desenvolvimento em passos com exemplo, exercício e fechamento. Escreva o que será falado, uma ideia por parágrafo.`,
@@ -66,10 +74,10 @@ export type Msg = { role: "system" | "user"; content: string };
 export function mensagensDaFabrica(tarefa: Tarefa, dados: Record<string, string>): Msg[] {
   const ag = AGENTS[AGENTE_DA_TAREFA[tarefa]];
   return [
-    { role: "system", content: `Você é ${ag?.name ?? "um agente"}, do Império do MAXIMUS. Sua missão: ${ag?.mission ?? ""}\n${REGRAS}` },
+    { role: "system", content: `Você é ${ag?.name ?? "um agente"}, do Império do MAXIMUS. Sua missão: ${ag?.mission ?? ""}\n${REGRAS}\nComo você trabalha: ${(metodoDe(AGENTE_DA_TAREFA[tarefa])?.pensa ?? []).join("; ")}. Antes de entregar, confira: ${(metodoDe(AGENTE_DA_TAREFA[tarefa])?.verifica ?? []).join(" ")}` },
     { role: "user", content: PEDIDOS[tarefa](dados) + (COM_REFERENCIAS.has(tarefa) && dados.referencias ? REFERENCIAS(dados.referencias) : "") },
   ];
 }
 
 /** Tokens pedidos por tarefa: capítulos e páginas precisam de mais espaço que listas curtas. */
-export const TOKENS: Record<Tarefa, number> = { ideias: 1400, roteiro: 1200, titulos: 600, capitulo: 3200, aula: 2200, pagina: 3000, copy: 1400, honesto: 2200, resposta: 500 };
+export const TOKENS: Record<Tarefa, number> = { ideias: 1400, roteiro: 2600, titulos: 600, capitulo: 3200, aula: 2200, pagina: 3000, copy: 1400, honesto: 2200, resposta: 500 };

@@ -6,6 +6,7 @@ import { resumoParaIA } from "@/lib/estudo/analise";
 import { baixar, ReferenciasContext } from "./fabrica/ui";
 import { NOME_SECAO, SECOES, type ChaveProjeto, type Secao } from "./fabrica/tipos";
 import Ideias from "./fabrica/Ideias";
+import Canais from "./fabrica/Canais";
 import Estudo from "./fabrica/Estudo";
 import Roteiro from "./fabrica/Roteiro";
 import Ebook from "./fabrica/Ebook";
@@ -74,6 +75,7 @@ export default function Fabrica({ onEditarVideo }: { onEditarVideo: (linhas: str
 
       {secao === "ideias" && <Ideias d={p.ideias} set={(x) => mudar("ideias", x)} {...comum} />}
       {secao === "estudos" && <Estudo d={p.estudos} set={(x) => mudar("estudos", x)} {...comum} />}
+      {secao === "canais" && <Canais d={p.canais} set={(x) => mudar("canais", x)} {...comum} />}
       {secao === "video" && <Roteiro d={p.roteiro} set={(x) => mudar("roteiro", x)} onEditarVideo={onEditarVideo} {...comum} />}
       {secao === "ebook" && <Ebook d={p.ebook} set={(x) => mudar("ebook", x)} {...comum} />}
       {secao === "curso" && <Curso d={p.curso} set={(x) => mudar("curso", x)} {...comum} />}

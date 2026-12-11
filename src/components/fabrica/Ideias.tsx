@@ -32,7 +32,7 @@ export default function Ideias({ d, set, irPara, mudar }: SecaoProps<"ideias">) 
 
       {daIA && (
         <Bloco titulo="Ideias da IA" acoes={<BotaoCopiar texto={daIA} />}>
-          <pre className="fab-texto">{daIA}</pre>
+          <pre className="fab-texto" tabIndex={0}>{daIA}</pre>
         </Bloco>
       )}
 

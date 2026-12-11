@@ -79,7 +79,7 @@ export default function Marketing({ d, set, aviso }: SecaoProps<"marketing">) {
                 </button>
               ))}
             </div>
-            <pre className="fab-texto">{copy}</pre>
+            <pre className="fab-texto" tabIndex={0}>{copy}</pre>
             <div className="row">
               <BotaoCopiar texto={copy} onAviso={aviso} />
               <button type="button" className="ask peq" onClick={() => set({ texto: copy })}>
@@ -89,7 +89,7 @@ export default function Marketing({ d, set, aviso }: SecaoProps<"marketing">) {
             </div>
             {variacoes && (
               <>
-                <pre className="fab-texto">{variacoes}</pre>
+                <pre className="fab-texto" tabIndex={0}>{variacoes}</pre>
                 <div className="row">
                   <BotaoCopiar texto={variacoes} onAviso={aviso} />
                   <button type="button" className="ask peq" onClick={() => set({ texto: variacoes.slice(0, 8000) })}>
@@ -106,7 +106,7 @@ export default function Marketing({ d, set, aviso }: SecaoProps<"marketing">) {
                 <summary>
                   Dia {e.dia}: {e.assunto}
                 </summary>
-                <pre className="fab-texto">{e.corpo}</pre>
+                <pre className="fab-texto" tabIndex={0}>{e.corpo}</pre>
                 <div className="row">
                   <BotaoCopiar texto={`Assunto: ${e.assunto}\n\n${e.corpo}`} onAviso={aviso} />
                 </div>
