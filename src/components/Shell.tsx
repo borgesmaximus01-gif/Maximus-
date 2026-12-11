@@ -905,7 +905,7 @@ export default function Shell() {
 
           {tab === "camera" && <Camera />}
 
-          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} temaInicial={temaCmd} speak={state.voice ? speech.speak : undefined} />}
+          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} temaInicial={temaCmd} speak={speech.speak} />}
 
           {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} onGerar={gerarEstudio} />}
 

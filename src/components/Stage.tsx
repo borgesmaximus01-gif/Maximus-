@@ -179,9 +179,9 @@ function Rig({ longe, sala }: { longe: boolean; sala?: boolean }) {
     const aspect = size.width / size.height;
     if (sala) {
       // sala de aula: de frente para o quadro, um pouco acima das carteiras
-      const z = aspect < 0.9 ? 12.5 : aspect < 1.4 ? 10 : 8.6;
-      camera.position.set(0, 1.1, z);
-      camera.lookAt(0, 0.3, 0);
+      const z = aspect < 0.9 ? 11 : aspect < 1.4 ? 8.4 : 8;
+      camera.position.set(0, 1.0, z);
+      camera.lookAt(0, 0.55, 0);
       return;
     }
     if (longe) {
@@ -245,7 +245,7 @@ export default function Stage(props: Props) {
       </Tilt>
       <OrbitControls
         key={cidade ? "cidade" : "palco"}
-        target={cidade ? [0, 0.7, 0] : sala ? [0, 0.3, 0] : [0, 0, 0]}
+        target={cidade ? [0, 0.7, 0] : sala ? [0, 0.55, 0] : [0, 0, 0]}
         enablePan={false}
         enableZoom={cidade}
         minDistance={sala ? 6 : 6}

@@ -78,7 +78,7 @@ export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, te
             if (!gerando && tema.trim().length >= 2) void gerar();
           }}
         >
-          <input value={tema} onChange={(e) => setTema(e.target.value)} maxLength={120} placeholder="Ex.: fotossíntese, Revolução Francesa, juros compostos…" aria-label="Tema da aula" disabled={gerando} />
+          <input value={tema} onChange={(e) => setTema(e.target.value)} maxLength={400} placeholder="Ex.: limites e continuidade (cálculo I, nível USP), Revolução Francesa, termodinâmica…" aria-label="Tema da aula" disabled={gerando} />
           <button type="submit" className="ask" disabled={gerando || tema.trim().length < 2}>
             {gerando ? "Preparando a aula…" : "Montar a aula"}
           </button>
@@ -120,6 +120,9 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
   const [acertos, setAcertos] = useState(0);
   const [fim, setFim] = useState(false);
   const [duvida, setDuvida] = useState("");
+  const [voz, setVoz] = useState(true); // o professor fala sozinho; dá para silenciar
+  const vozRef = useRef(true);
+  vozRef.current = voz;
   const [agendado, setAgendado] = useState(false);
   const seed = useRef(Math.floor(Math.random() * 1e6) + 1);
   const passo = curso.passos[i];
@@ -131,7 +134,7 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
     setFala(0);
     setPonto(0);
     setResp(null);
-    if (speak) speak(passo.fala);
+    if (speak && vozRef.current) speak(passo.fala);
     if (reduzido()) {
       setFala(passo.fala.length);
       setPonto(passo.quadro.length);
@@ -153,7 +156,7 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
   useEffect(() => {
     definirPalco({ ativo: true, titulo: passo.titulo, linhas: passo.quadro.slice(0, ponto), falando: !falou && !fim, passo: i, total: curso.passos.length });
   }, [passo, ponto, falou, fim, i, curso.passos.length]);
-  useEffect(() => () => limparPalco(), []);
+  useEffect(() => () => { limparPalco(); window.speechSynthesis?.cancel(); }, []);
   const total = curso.passos.length;
   const nota = notaFinal(acertos, total);
 
@@ -218,6 +221,11 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
         <header>
           <b>{prof}</b>
           <small>{passo.titulo}</small>
+          {speak && (
+            <button className="ghost" aria-pressed={voz} onClick={() => { if (voz) window.speechSynthesis?.cancel(); else speak(passo.fala); setVoz(!voz); }}>
+              {voz ? "Voz ligada" : "Voz desligada"}
+            </button>
+          )}
           {!falou && (
             <button className="ghost" onClick={() => { setFala(passo.fala.length); }}>
               Pular

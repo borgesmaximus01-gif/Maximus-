@@ -8,9 +8,9 @@ import type { Curso, Passo } from "./aula";
  */
 
 const t = (min: number, max: number) => z.string().trim().min(min).max(max);
-const PerguntaS = z.object({ texto: t(5, 220), opcoes: z.array(t(1, 120)).length(3), certa: z.number().int().min(0).max(2), porque: t(0, 400).catch("") });
-const PassoS = z.object({ titulo: t(2, 90), fala: t(20, 700), quadro: z.array(t(2, 140)).min(1).max(5), pergunta: PerguntaS });
-const AulaS = z.object({ titulo: t(2, 100), resumo: t(0, 240).catch(""), passos: z.array(PassoS).min(3).max(8) });
+const PerguntaS = z.object({ texto: t(5, 320), opcoes: z.array(t(1, 120)).length(3), certa: z.number().int().min(0).max(2), porque: t(0, 600).catch("") });
+const PassoS = z.object({ titulo: t(2, 90), fala: t(20, 1500), quadro: z.array(t(2, 160)).min(1).max(6), pergunta: PerguntaS });
+const AulaS = z.object({ titulo: t(2, 100), resumo: t(0, 240).catch(""), passos: z.array(PassoS).min(3).max(10) });
 
 const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /** Id curto e estável por tema (cabe no limite de 30 caracteres das notas guardadas). */
@@ -37,7 +37,7 @@ export function aulaDeJson(texto: string, tema: string): Curso | null {
   if (!p.success) return null;
   const a = p.data;
   const passos: Passo[] = a.passos.map((x) => ({ titulo: x.titulo, fala: x.fala, quadro: x.quadro, pergunta: { texto: x.pergunta.texto, opcoes: x.pergunta.opcoes, certa: x.pergunta.certa, porque: x.pergunta.porque || "Releia o quadro: a resposta está nos pontos desse passo." } }));
-  return { ...cabecalho(tema), titulo: a.titulo, resumo: a.resumo || `Aula sobre ${a.titulo}.`, minutos: Math.max(3, passos.length * 2), passos };
+  return { ...cabecalho(tema), titulo: a.titulo, resumo: a.resumo || `Aula sobre ${a.titulo}.`, minutos: Math.max(5, passos.length * 3), passos };
 }
 
 /* ------------------------------------------------------------ sem IA: a partir da Wikipédia */
@@ -95,14 +95,14 @@ export function aulaDaWikipedia(tema: string, titulo: string, texto: string): Cu
     });
   });
   if (passos.length < 3) return null;
-  return { ...cabecalho(tema), titulo, resumo: `Montada a partir do verbete da Wikipédia, sem IA: ${curto(todas[0], 140)}`, minutos: Math.max(3, passos.length * 2), passos };
+  return { ...cabecalho(tema), titulo, resumo: `Montada a partir do verbete da Wikipédia, sem IA: ${curto(todas[0], 140)}`, minutos: Math.max(5, passos.length * 3), passos };
 }
 
 /* ------------------------------------------------------------ orquestração (navegador) */
 export type AulaPronta = { curso: Curso; origem: "ia" | "wikipedia"; aviso?: string };
 
 export async function montarAula(tema: string, sinal?: AbortSignal): Promise<AulaPronta> {
-  const limpo = tema.replace(/\s+/g, " ").trim().slice(0, 120);
+  const limpo = tema.replace(/\s+/g, " ").trim().slice(0, 400);
   if (limpo.length < 2) throw new Error("Escreva o tema da aula.");
   const { cabecalhosIA, temIA } = await import("./conselho");
   let aviso: string | undefined;
