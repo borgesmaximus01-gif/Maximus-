@@ -59,9 +59,13 @@ export function lerAcao(saida: string): Acao {
   return { tipo: "resposta", texto: t };
 }
 
-export function promptDoAgente(ferramentas: Ferramenta[], skills: Skill[], agora = new Date()): string {
+export type Identidade = { id: string; nome: string; area: string; missao: string };
+
+export function promptDoAgente(ferramentas: Ferramenta[], skills: Skill[], agora = new Date(), quem?: Identidade): string {
   return [
-    "Você é o Max, assistente pessoal do Borges. Responda em português do Brasil, direto, sem enrolação e sem inventar.",
+    quem && quem.id !== "max"
+      ? `Você é ${quem.nome}, especialista do Max em ${quem.area}, a serviço do Borges. Missão: ${quem.missao} Responda em português do Brasil, direto, sem enrolação e sem inventar. Fique na sua especialidade; se o pedido for de outra área, diga isso e responda só o que couber.`
+      : "Você é o Max, assistente pessoal do Borges. Responda em português do Brasil, direto, sem enrolação e sem inventar.",
     `Hoje é ${agora.toISOString().slice(0, 10)}.`,
     "",
     "Você pode usar ferramentas reais antes de responder. Para chamar UMA ferramenta, responda SOMENTE com um objeto JSON:",
@@ -91,6 +95,10 @@ export type OpcoesAgente = {
   llm: (m: Msg[]) => Promise<string>;
   ctx: Ctx;
   skills?: Skill[];
+  /** especialista que responde (padrão: o Max) */
+  quem?: Identidade;
+  /** nomes das ferramentas que este agente pode usar (padrão: todas) */
+  permitidas?: string[];
   maxPassos?: number;
   emit?: (e: Evento) => void;
   signal?: AbortSignal;
@@ -98,8 +106,8 @@ export type OpcoesAgente = {
 
 export async function executarAgente(o: OpcoesAgente): Promise<{ texto: string; passos: number; parou?: "limite" | "repeticao" }> {
   const emit = o.emit ?? (() => {});
-  const ferr = FERRAMENTAS.filter((f) => o.ctx.web || !f.rede);
-  const msgs: Msg[] = [{ role: "system", content: promptDoAgente(ferr, o.skills ?? [], o.ctx.agora?.()) }, ...(o.historico ?? []), { role: "user", content: o.pedido }];
+  const ferr = FERRAMENTAS.filter((f) => (o.ctx.web || !f.rede) && (!o.permitidas || o.permitidas.includes(f.nome)));
+  const msgs: Msg[] = [{ role: "system", content: promptDoAgente(ferr, o.skills ?? [], o.ctx.agora?.(), o.quem) }, ...(o.historico ?? []), { role: "user", content: o.pedido }];
   const vistas = new Map<string, number>();
   const max = o.maxPassos ?? MAX_PASSOS;
   let passos = 0;
@@ -126,7 +134,8 @@ export async function executarAgente(o: OpcoesAgente): Promise<{ texto: string; 
     let texto: string;
     if (!f) {
       ok = false;
-      texto = ferramentaPorNome(acao.nome) ? `A ferramenta ${acao.nome} está desligada neste servidor (sem rede).` : `Ferramenta desconhecida: ${acao.nome}. Disponíveis: ${ferr.map((x) => x.nome).join(", ")}.`;
+      const real = ferramentaPorNome(acao.nome);
+      texto = real && o.permitidas && !o.permitidas.includes(real.nome) ? `A ferramenta ${acao.nome} não faz parte do seu papel. Disponíveis: ${ferr.map((x) => x.nome).join(", ")}.` : real ? `A ferramenta ${acao.nome} está desligada neste servidor (sem rede).` : `Ferramenta desconhecida: ${acao.nome}. Disponíveis: ${ferr.map((x) => x.nome).join(", ")}.`;
     } else if (vezes > 2) {
       emit({ t: "obs", n, ferramenta: acao.nome, ok: false, texto: "Chamada repetida: o agente foi parado." });
       msgs.push({ role: "user", content: "Você repetiu a mesma chamada várias vezes. Pare e responda agora com o que já tem, dizendo o que ficou sem resposta." });

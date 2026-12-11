@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { cabecalhosIA } from "@/lib/conselho";
 import { SKILLS } from "@/lib/agente/skills";
 import { FERRAMENTAS_META } from "@/lib/agente/meta";
-import { exportarMarkdown, lerDiario, limparDiario, registrar, type Entrada } from "@/lib/agente/diario";
+import { ESPECIALISTAS, perfilDe } from "@/lib/agente/especialistas";
+import { exportarJson, exportarMarkdown, lerDiario, limparDiario, registrar, type Entrada } from "@/lib/agente/diario";
 import Markdown from "./Markdown";
 import css from "./Agente.module.css";
 
@@ -19,6 +20,7 @@ const EXEMPLOS = ["Qual a versão mais recente do pacote zod e que licença ele 
 export default function Agente() {
   const [pedido, setPedido] = useState("");
   const [skill, setSkill] = useState("");
+  const [agente, setAgente] = useState("max");
   const [arqs, setArqs] = useState<Arq[]>([]);
   const [passos, setPassos] = useState<Passo[]>([]);
   const [resposta, setResposta] = useState("");
@@ -27,11 +29,18 @@ export default function Agente() {
   const [rodando, setRodando] = useState(false);
   const ctrl = useRef<AbortController | null>(null);
   const [diario, setDiario] = useState<Entrada[]>(() => lerDiario());
-  const baixar = () => {
-    const url = URL.createObjectURL(new Blob([exportarMarkdown(diario)], { type: "text/markdown" }));
+  const trocarAgente = (id: string) => {
+    setAgente(id);
+    setDiario(lerDiario(undefined, id));
+    setPassos([]);
+    setResposta("");
+    setErro("");
+  };
+  const baixar = (json = false) => {
+    const url = URL.createObjectURL(new Blob([json ? exportarJson(diario, agente) : exportarMarkdown(diario)], { type: json ? "application/json" : "text/markdown" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "diario-do-agente.md";
+    a.download = `diario-${agente}.${json ? "json" : "md"}`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -64,7 +73,7 @@ export default function Agente() {
       const res = await fetch("/api/agente", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...cabecalhosIA() },
-        body: JSON.stringify({ pedido: pedido.trim(), ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}) }),
+        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}) }),
         credentials: "same-origin",
         signal: ctrl.current.signal,
       });
@@ -113,7 +122,7 @@ export default function Agente() {
     } catch (e) {
       if ((e as Error).name !== "AbortError") setErro((e as Error).message || "Não consegui falar com o agente.");
     } finally {
-      if (reg.resposta || reg.erro) setDiario(registrar({ id: `${Date.now().toString(36)}`, quando: new Date().toLocaleString("pt-BR"), pedido: pedido.trim(), skill: skill || undefined, ...reg }));
+      if (reg.resposta || reg.erro) setDiario(registrar({ id: `${Date.now().toString(36)}`, quando: new Date().toLocaleString("pt-BR"), pedido: pedido.trim(), skill: skill || undefined, ...reg }, undefined, agente));
       setRodando(false);
     }
   }
@@ -123,8 +132,8 @@ export default function Agente() {
       <p className="lead">
         O Max usa ferramentas de verdade antes de responder: calcula, busca na Wikipédia, lê páginas e repositórios públicos, consulta pacotes do npm, analisa a estrutura de código e converte arquivos em Markdown. Ele só lê e calcula: não altera nada no seu computador. Precisa de uma IA ligada em Conexões.
       </p>
-      <ul className={css.ferrs} aria-label="Ferramentas disponíveis">
-        {FERRAMENTAS_META.map((f) => (
+      <ul className={css.ferrs} aria-label="Ferramentas deste especialista">
+        {FERRAMENTAS_META.filter((f) => perfilDe(agente).ferramentas.includes(f.nome)).map((f) => (
           <li key={f.nome} title={f.descricao}>{f.nome}</li>
         ))}
       </ul>
@@ -140,6 +149,14 @@ export default function Agente() {
       </div>
 
       <div className={css.linha}>
+        <label className="field">
+          Especialista
+          <select className={css.sel} value={agente} onChange={(e) => trocarAgente(e.target.value)}>
+            {ESPECIALISTAS.map((x) => (
+              <option key={x.id} value={x.id}>{x.nome} ({x.area})</option>
+            ))}
+          </select>
+        </label>
         <label className="field">
           Método
           <select className={css.sel} value={skill} onChange={(e) => setSkill(e.target.value)}>
@@ -191,8 +208,9 @@ export default function Agente() {
           <summary>Diário de decisões ({diario.length})</summary>
           <p className={css.arqs}>Cada execução fica registrada só neste navegador: pedido, ferramentas escolhidas, resultado e resposta.</p>
           <div className={css.linha}>
-            <button type="button" onClick={baixar}>Baixar em Markdown</button>
-            <button type="button" onClick={() => (limparDiario(), setDiario([]))}>Apagar diário</button>
+            <button type="button" onClick={() => baixar()}>Baixar em Markdown</button>
+            <button type="button" onClick={() => baixar(true)}>Baixar em JSON</button>
+            <button type="button" onClick={() => (limparDiario(undefined, agente), setDiario([]))}>Apagar diário</button>
           </div>
           <ul className={css.passos}>
             {diario.slice(0, 8).map((d) => (

@@ -362,3 +362,68 @@ describe("diário de decisões", () => {
     expect(exportarMarkdown([])).toContain("(vazio)");
   });
 });
+
+import { ESPECIALISTAS, identidade, perfilDe } from "@/lib/agente/especialistas";
+import { AGENT_IDS } from "@/lib/agents";
+import { chaveDe, exportarJson, lerExportacao } from "@/lib/agente/diario";
+
+describe("especialistas individuais", () => {
+  it("todo agente tem perfil válido e só ferramentas que existem", () => {
+    const nomes = new Set(FERRAMENTAS.map((f) => f.nome));
+    expect(ESPECIALISTAS).toHaveLength(AGENT_IDS.length);
+    for (const id of AGENT_IDS) {
+      const p = perfilDe(id);
+      expect(p.ferramentas.length).toBeGreaterThan(0);
+      for (const f of p.ferramentas) expect(nomes.has(f)).toBe(true);
+      if (p.skill) expect(SKILLS.some((s) => s.id === p.skill)).toBe(true);
+    }
+  });
+  it("perfis diferentes: revisor de segurança não busca na web; engenheiro analisa código; desconhecido cai no Max", () => {
+    expect(perfilDe("sentinela").ferramentas).not.toContain("buscar_web");
+    expect(perfilDe("maestro").ferramentas).toContain("analisar_codigo");
+    expect(perfilDe("rocky").ferramentas).not.toContain("analisar_codigo");
+    expect(identidade("nao-existe").id).toBe("max");
+  });
+  it("o laço usa a identidade e só as ferramentas permitidas", async () => {
+    const r = roteiro(['{"ferramenta":"analisar_codigo","args":{"operacao":"resumo"}}', "ok"]);
+    const ev: Evento[] = [];
+    await executarAgente({ pedido: "x", llm: r.llm, ctx: ctx(), quem: identidade("rocky"), permitidas: perfilDe("rocky").ferramentas, emit: (e) => ev.push(e) });
+    expect(r.vistos[0][0].content).toContain("Você é Rocky, especialista do Max em Assistência pessoal");
+    expect(r.vistos[0][0].content).not.toContain("- analisar_codigo");
+    expect(ev.find((e) => e.t === "obs")).toMatchObject({ ok: false });
+    expect((ev.find((e) => e.t === "obs") as { texto: string }).texto).toContain("não faz parte do seu papel");
+  });
+  it("diário isolado por agente e exportação versionada que volta íntegra", () => {
+    const m = new Map<string, string>();
+    const a = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    const e = { id: "1", quando: "q", pedido: "p", passos: [], resposta: "r" };
+    registrar(e, a, "honor");
+    expect(lerDiario(a, "honor")).toHaveLength(1);
+    expect(lerDiario(a, "rocky")).toHaveLength(0);
+    expect(lerDiario(a)).toHaveLength(0);
+    expect(lerDiario(a, "honor")[0].agente).toBe("honor");
+    expect(chaveDe("max")).toBe("maximus.agente.diario.v1");
+    expect(chaveDe("../x")).toBe("maximus.agente.diario.v1");
+    const ex = exportarJson(lerDiario(a, "honor"), "honor", new Date("2026-12-11T00:00:00Z"));
+    expect(JSON.parse(ex)).toMatchObject({ formato: "maximus-diario-agente", versao: 1, agente: "honor", exportadoEm: "2026-12-11T00:00:00.000Z" });
+    expect(lerExportacao(ex)!.entradas[0].id).toBe("1");
+    expect(lerExportacao('{"formato":"x"}')).toBeNull();
+    expect(lerExportacao(ex.replace('"versao": 1', '"versao": 2'))).toBeNull();
+    expect(lerExportacao("{")).toBeNull();
+  });
+});
+
+describe("/api/agente com especialista", () => {
+  it("aceita só agentes conhecidos e usa a identidade e o método padrão dele", async () => {
+    const f = vi.fn(async () => res({ choices: [{ message: { content: "Resposta." } }] }));
+    vi.stubGlobal("fetch", f);
+    const route = await load({ AI_GATEWAY_API_KEY: "k", MAXIMUS_LLM_BASE_URL: "https://llm.example/v1" });
+    expect((await post(route, { pedido: "oi tudo", agente: "hacker" })).status).toBe(400);
+    const r = await post(route, { pedido: "oi tudo bem", agente: "knight" });
+    expect((await linhas(r)).at(-1)).toMatchObject({ t: "fim", texto: "Resposta." });
+    const sistema = JSON.parse(((f.mock.calls[0] as unknown[])[1] as { body: string }).body).messages[0].content as string;
+    expect(sistema).toContain("Você é Knight");
+    expect(sistema).toContain("Verificar antes de concluir");
+    expect(sistema).not.toContain("- analisar_codigo");
+  });
+});

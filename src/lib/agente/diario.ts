@@ -4,9 +4,11 @@
  * Guarda só o necessário (textos cortados), no máximo 200 entradas. Nada sai do aparelho.
  */
 export type Passo = { ferramenta: string; args: Record<string, unknown>; ok?: boolean; resultado?: string; pensamento?: string };
-export type Entrada = { id: string; quando: string; pedido: string; skill?: string; passos: Passo[]; resposta: string; parou?: string; erro?: string };
+export type Entrada = { id: string; agente?: string; quando: string; pedido: string; skill?: string; passos: Passo[]; resposta: string; parou?: string; erro?: string };
 
-const CHAVE = "maximus.agente.diario.v1";
+const BASE = "maximus.agente.diario.v1";
+/** Memória isolada: cada especialista tem a sua chave. O Max mantém a chave antiga. */
+export const chaveDe = (agente = "max") => (/^[a-z0-9]{2,20}$/.test(agente) && agente !== "max" ? `${BASE}.${agente}` : BASE);
 export const MAX_ENTRADAS = 200;
 type Armazem = Pick<Storage, "getItem" | "setItem">;
 const cortar = (s: unknown, n: number) => String(s ?? "").slice(0, n);
@@ -27,13 +29,13 @@ export function normalizar(x: unknown): Entrada | null {
         return [{ ferramenta: cortar(q.ferramenta, 40), args: argsCurtos(q.args), ok: q.ok === true ? true : q.ok === false ? false : undefined, resultado: q.resultado ? cortar(q.resultado, 400) : undefined, pensamento: q.pensamento ? cortar(q.pensamento, 300) : undefined }];
       })
     : [];
-  return { id: cortar(e.id, 40), quando: cortar(e.quando, 40), pedido: cortar(e.pedido, 600), skill: typeof e.skill === "string" ? cortar(e.skill, 40) : undefined, passos, resposta: cortar(e.resposta, 3000), parou: typeof e.parou === "string" ? cortar(e.parou, 20) : undefined, erro: typeof e.erro === "string" ? cortar(e.erro, 300) : undefined };
+  return { id: cortar(e.id, 40), agente: typeof e.agente === "string" ? cortar(e.agente, 20) : undefined, quando: cortar(e.quando, 40), pedido: cortar(e.pedido, 600), skill: typeof e.skill === "string" ? cortar(e.skill, 40) : undefined, passos, resposta: cortar(e.resposta, 3000), parou: typeof e.parou === "string" ? cortar(e.parou, 20) : undefined, erro: typeof e.erro === "string" ? cortar(e.erro, 300) : undefined };
 }
 
-export function lerDiario(a: Armazem | undefined = typeof localStorage === "undefined" ? undefined : localStorage): Entrada[] {
+export function lerDiario(a: Armazem | undefined = typeof localStorage === "undefined" ? undefined : localStorage, agente = "max"): Entrada[] {
   if (!a) return [];
   try {
-    const j = JSON.parse(a.getItem(CHAVE) ?? "[]");
+    const j = JSON.parse(a.getItem(chaveDe(agente)) ?? "[]");
     return Array.isArray(j) ? j.map(normalizar).filter((x): x is Entrada => !!x).slice(0, MAX_ENTRADAS) : [];
   } catch {
     return [];
@@ -41,19 +43,36 @@ export function lerDiario(a: Armazem | undefined = typeof localStorage === "unde
 }
 
 /** Entrada mais nova primeiro. Devolve a lista salva. */
-export function registrar(e: Entrada, a: Armazem | undefined = typeof localStorage === "undefined" ? undefined : localStorage): Entrada[] {
-  const n = normalizar(e);
+export function registrar(e: Entrada, a: Armazem | undefined = typeof localStorage === "undefined" ? undefined : localStorage, agente = "max"): Entrada[] {
+  const n = normalizar({ ...e, agente });
   if (!a || !n) return [];
-  const lista = [n, ...lerDiario(a).filter((x) => x.id !== n.id)].slice(0, MAX_ENTRADAS);
+  const lista = [n, ...lerDiario(a, agente).filter((x) => x.id !== n.id)].slice(0, MAX_ENTRADAS);
   try {
-    a.setItem(CHAVE, JSON.stringify(lista));
+    a.setItem(chaveDe(agente), JSON.stringify(lista));
   } catch {
     /* sem espaço: segue sem guardar */
   }
   return lista;
 }
 
-export const limparDiario = (a: Pick<Storage, "removeItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage) => a?.removeItem(CHAVE);
+export const limparDiario = (a: Pick<Storage, "removeItem"> | undefined = typeof localStorage === "undefined" ? undefined : localStorage, agente = "max") => a?.removeItem(chaveDe(agente));
+
+/** Formato estável (versão 1) para outras rotinas consumirem: { formato, versao, agente, exportadoEm, entradas }. */
+export const FORMATO_DIARIO = "maximus-diario-agente";
+export function exportarJson(lista: Entrada[], agente = "max", agora = new Date()): string {
+  return JSON.stringify({ formato: FORMATO_DIARIO, versao: 1, agente, exportadoEm: agora.toISOString(), entradas: lista }, null, 2);
+}
+
+/** Lê um arquivo exportado por exportarJson; recusa formato ou versão desconhecidos. */
+export function lerExportacao(texto: string): { agente: string; entradas: Entrada[] } | null {
+  try {
+    const j = JSON.parse(texto) as { formato?: unknown; versao?: unknown; agente?: unknown; entradas?: unknown };
+    if (j.formato !== FORMATO_DIARIO || j.versao !== 1 || typeof j.agente !== "string" || !Array.isArray(j.entradas)) return null;
+    return { agente: cortar(j.agente, 20), entradas: j.entradas.map(normalizar).filter((x): x is Entrada => !!x).slice(0, MAX_ENTRADAS) };
+  } catch {
+    return null;
+  }
+}
 
 export function exportarMarkdown(lista: Entrada[]): string {
   if (!lista.length) return "# Diário do agente\n\n(vazio)\n";

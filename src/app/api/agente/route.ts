@@ -5,6 +5,8 @@ import { cerebroUnico } from "@/lib/conselho";
 import { conversarUmaVez } from "@/lib/llmstream";
 import { executarAgente, type Evento } from "@/lib/agente/motor";
 import { SKILLS, escolherSkills } from "@/lib/agente/skills";
+import { identidade, perfilDe } from "@/lib/agente/especialistas";
+import { AGENT_IDS } from "@/lib/agents";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +27,7 @@ const Arq = z.object({ caminho: z.string().trim().min(1).max(200), fonte: z.stri
 const Corpo = z
   .object({
     pedido: z.string().trim().min(2).max(4000),
+    agente: z.enum(AGENT_IDS as [string, ...string[]]).optional(),
     skill: z.enum(SKILLS.map((s) => s.id) as [string, ...string[]]).optional(),
     arquivos: z.array(Arq).max(30).optional(),
     historico: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) }).strict()).max(10).optional(),
@@ -36,10 +39,12 @@ export async function POST(req: Request) {
   if ("res" in e) return e.res;
   const p = Corpo.safeParse(e.json);
   if (!p.success) return falha(400, "Requisição inválida.");
-  const { pedido, skill, arquivos = [], historico = [] } = p.data;
+  const { pedido, skill: skillManual, agente = "max", arquivos = [], historico = [] } = p.data;
   if (arquivos.reduce((n, a) => n + a.fonte.length, 0) > 240_000) return falha(413, "Arquivos grandes demais (máximo 240 mil caracteres no total).");
   if (arquivos.some((a) => /(^|\/)\.\.(\/|$)/.test(a.caminho))) return falha(400, "Caminho de arquivo inválido.");
 
+  const perfil = perfilDe(agente);
+  const skill = skillManual ?? perfil.skill;
   const un = cerebroUnico(req.headers);
   if (un === "invalido") return falha(400, "A configuração da IA está fora do formato. Salve de novo em Conexões → Conselho de IAs.");
   if (!un) return falha(503, "O agente precisa de uma IA ligada. Cole uma chave grátis em Conexões → Conselho de IAs (ou configure a chave do servidor).");
@@ -64,6 +69,8 @@ export async function POST(req: Request) {
           pedido,
           historico,
           skills: escolherSkills(pedido, skill),
+          quem: identidade(agente),
+          permitidas: perfil.ferramentas,
           signal: ctrl.signal,
           emit,
           ctx: { arquivos, web: process.env.MAXIMUS_WEB !== "0" },
