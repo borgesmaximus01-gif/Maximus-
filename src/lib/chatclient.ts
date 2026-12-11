@@ -1,11 +1,13 @@
 import type { Profile } from "./security";
-import { cabecalhosCerebro, lerCerebro } from "./cerebroia";
+import { cabecalhosIA, temIA } from "./conselho";
 import { lerLocal } from "./llmlocal";
 
 export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; profilePatch?: Partial<Profile> };
 export type Ouvintes = {
   /** rascunho ou revisão começou */
-  etapa?: (n: "rascunho" | "revisao") => void;
+  etapa?: (n: "rascunho" | "revisao" | "conselho" | "sintese") => void;
+  /** conselho de IAs: um modelo terminou a sua resposta */
+  voz?: (nome: string, texto: string) => void;
   /** raciocínio enviado pelo provedor (pode nunca vir) */
   raciocinio?: (s: string) => void;
   /** texto do rascunho */
@@ -22,14 +24,14 @@ export type Ouvintes = {
  */
 export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: AbortSignal): Promise<RespostaChat> {
   // Sem chave de provedor, mas com o modelo do navegador ligado: a conversa nem sai do aparelho.
-  const noNavegador = !lerCerebro() ? lerLocal() : null;
+  const noNavegador = !temIA() ? lerLocal() : null;
   if (noNavegador) {
     const { conversarNoNavegador } = await import("./chatlocal");
     return conversarNoNavegador(payload, noNavegador, on, signal);
   }
   const res = await fetch("/api/chat/stream", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...cabecalhosCerebro() },
+    headers: { "Content-Type": "application/json", ...cabecalhosIA() },
     body: JSON.stringify(payload),
     credentials: "same-origin",
     signal,
@@ -50,7 +52,10 @@ export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: 
     }
     switch (e.t) {
       case "e":
-        if (e.n === "rascunho" || e.n === "revisao") on.etapa?.(e.n);
+        if (e.n === "rascunho" || e.n === "revisao" || e.n === "conselho" || e.n === "sintese") on.etapa?.(e.n);
+        break;
+      case "v":
+        if (typeof e.n === "string" && typeof e.s === "string") on.voz?.(e.n.slice(0, 40), e.s.slice(0, 1500));
         break;
       case "r":
         if (typeof e.s === "string") on.raciocinio?.(e.s);

@@ -1,4 +1,5 @@
 import { AGENTS } from "./agents";
+import { cabecalhosIA } from "./conselho";
 import { doDia, horarioLivre, semana, toMin } from "./agenda";
 import { think } from "./brain";
 import { somaDias } from "./calc";
@@ -155,7 +156,7 @@ export async function cumprirOrdem(agente: string, pedido: string, s: State, hoj
   try {
     const r = await fetch("/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...cabecalhosIA() },
       credentials: "same-origin",
       body: JSON.stringify({
         mode: modoDoAgente(agente),

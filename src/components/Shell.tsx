@@ -67,6 +67,7 @@ import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
 import { Emblema } from "./Emblema";
 import { conversarEmFluxo } from "@/lib/chatclient";
+import { cabecalhosIA } from "@/lib/conselho";
 import { estilo } from "@/lib/estilo";
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
@@ -334,8 +335,9 @@ export default function Shell() {
       let raz = "";
       let rasc = "";
       let resp = "";
+      let conselho = "";
       const pensou = () =>
-        [raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
+        [conselho && `**Conselho de IAs**\n${conselho}`, raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
       const mostra = () => {
         const m: Msg = { role: "assistant", content: resp.slice(0, 4000), tag: "llm", ...(pensou() ? { pensamento: pensou() } : {}) };
         setChats((c) => {
@@ -355,6 +357,7 @@ export default function Shell() {
           {
             raciocinio: (t) => ((raz += t), mostra()),
             rascunho: (t) => ((rasc += t), mostra()),
+            voz: (n, t) => ((conselho += `**${n}:** ${t.slice(0, 600)}\n\n`), mostra()),
             resposta: (t) => ((resp += t), mostra()),
             carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },
@@ -642,7 +645,7 @@ export default function Shell() {
   /** Estúdio 3D por IA: manda a descrição ao servidor e troca (ou acrescenta à) a cena. Devolve a mensagem para o usuário. */
   const gerarEstudio = async (desc: string, manter: boolean): Promise<string> => {
     try {
-      const res = await fetch("/api/estudio", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ descricao: desc.trim().slice(0, 200) }), credentials: "same-origin" });
+      const res = await fetch("/api/estudio", { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhosIA() }, body: JSON.stringify({ descricao: desc.trim().slice(0, 200) }), credentials: "same-origin" });
       const j = (await res.json().catch(() => ({}))) as { objetos?: unknown; error?: string };
       if (!res.ok) return j.error ?? "Não consegui gerar o modelo agora.";
       const novos = CenaSchema.safeParse(j.objetos);

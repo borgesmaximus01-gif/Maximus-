@@ -1216,3 +1216,8 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .chip-modelo.ativo { background: rgba(230, 187, 90, 0.14); border-color: var(--gold); }
 .chip-modelo:hover { border-color: var(--gold); }
 .chip-modelo:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.grupo-conselho { display: grid; gap: 14px; margin: 12px 0; }
+.grupo-conselho section { display: grid; gap: 8px; }
+.rotulo-prov { flex: 1 1 100%; font-size: 0.86rem; color: var(--text); }
+.rotulo-prov a { margin-left: 8px; font-size: 0.78rem; }
+.marca { flex: 1 1 100%; display: flex; gap: 8px; align-items: center; font-size: 0.82rem; color: #b9b2a3; }

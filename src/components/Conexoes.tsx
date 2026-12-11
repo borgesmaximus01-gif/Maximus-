@@ -9,6 +9,7 @@ import * as yt from "@/lib/google";
 import { PROVEDORES, ehProvedor, lerCerebro, removerCerebro, salvarCerebro, type ProvedorId } from "@/lib/cerebroia";
 import { conversarEmFluxo } from "@/lib/chatclient";
 import { MODELOS_LOCAIS, MODELO_LOCAL_PADRAO, apagarModelo, descarregarLocal, gerarLocal, lerLocal, modeloBaixado, removerLocal, salvarLocal, webgpuSuportado, type ModeloLocalId } from "@/lib/llmlocal";
+import ConselhoIA from "./ConselhoIA";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
 
 /**
@@ -31,6 +32,7 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
     <section className="panel conexoes" role="tabpanel" aria-label="Conexões">
       <p className="lead">Ligue o MAXIMUS ao que você usa. As chaves ficam só neste aparelho; o cofre leva os seus dados ao celular cifrados.</p>
       <IANavegador onToast={onToast} />
+      <ConselhoIA onToast={onToast} />
       <CerebroIA onToast={onToast} />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />
