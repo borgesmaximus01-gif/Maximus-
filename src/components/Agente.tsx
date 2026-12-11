@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { cabecalhosIA } from "@/lib/conselho";
 import { SKILLS } from "@/lib/agente/skills";
 import { FERRAMENTAS_META } from "@/lib/agente/meta";
+import { exportarMarkdown, lerDiario, limparDiario, registrar, type Entrada } from "@/lib/agente/diario";
 import Markdown from "./Markdown";
 import css from "./Agente.module.css";
 
@@ -25,6 +26,15 @@ export default function Agente() {
   const [aviso, setAviso] = useState("");
   const [rodando, setRodando] = useState(false);
   const ctrl = useRef<AbortController | null>(null);
+  const [diario, setDiario] = useState<Entrada[]>(() => lerDiario());
+  const baixar = () => {
+    const url = URL.createObjectURL(new Blob([exportarMarkdown(diario)], { type: "text/markdown" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "diario-do-agente.md";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   async function enviarArquivos(lista: FileList | null) {
     if (!lista) return;
@@ -49,6 +59,7 @@ export default function Agente() {
     setResposta("");
     setPassos([]);
     ctrl.current = new AbortController();
+    const reg = { passos: [] as Entrada["passos"], resposta: "", parou: undefined as string | undefined, erro: undefined as string | undefined };
     try {
       const res = await fetch("/api/agente", {
         method: "POST",
@@ -73,15 +84,18 @@ export default function Agente() {
         } catch {
           return;
         }
-        if (e.t === "passo" && typeof e.n === "number" && typeof e.ferramenta === "string") setPassos((p) => [...p, { n: e.n as number, ferramenta: e.ferramenta as string, args: (e.args as Record<string, unknown>) ?? {}, pensamento: typeof e.pensamento === "string" ? e.pensamento : undefined }]);
-        else if (e.t === "obs" && typeof e.n === "number") setPassos((p) => p.map((x) => (x.n === e.n ? { ...x, ok: e.ok === true, resultado: String(e.texto ?? "") } : x)));
+        if (e.t === "passo" && typeof e.n === "number" && typeof e.ferramenta === "string") reg.passos.push({ ferramenta: e.ferramenta as string, args: (e.args as Record<string, unknown>) ?? {}, pensamento: typeof e.pensamento === "string" ? e.pensamento : undefined }), setPassos((p) => [...p, { n: e.n as number, ferramenta: e.ferramenta as string, args: (e.args as Record<string, unknown>) ?? {}, pensamento: typeof e.pensamento === "string" ? e.pensamento : undefined }]);
+        else if (e.t === "obs" && typeof e.n === "number") (Object.assign(reg.passos[(e.n as number) - 1] ?? {}, { ok: e.ok === true, resultado: String(e.texto ?? "") }), setPassos)((p) => p.map((x) => (x.n === e.n ? { ...x, ok: e.ok === true, resultado: String(e.texto ?? "") } : x)));
         else if (e.t === "fim" && typeof e.texto === "string") {
           terminou = true;
           setResposta(e.texto);
+          reg.resposta = e.texto;
+          if (typeof e.parou === "string") reg.parou = e.parou;
           if (e.parou) setAviso(e.parou === "limite" ? "O agente chegou ao limite de passos; a resposta pode estar incompleta." : "O agente ficou repetindo uma ferramenta e foi parado.");
         } else if (e.t === "erro" && typeof e.erro === "string") {
           terminou = true;
           setErro(e.erro);
+          reg.erro = e.erro;
         }
       };
       for (;;) {
@@ -99,6 +113,7 @@ export default function Agente() {
     } catch (e) {
       if ((e as Error).name !== "AbortError") setErro((e as Error).message || "Não consegui falar com o agente.");
     } finally {
+      if (reg.resposta || reg.erro) setDiario(registrar({ id: `${Date.now().toString(36)}`, quando: new Date().toLocaleString("pt-BR"), pedido: pedido.trim(), skill: skill || undefined, ...reg }));
       setRodando(false);
     }
   }
@@ -170,6 +185,23 @@ export default function Agente() {
             </li>
           ))}
         </ol>
+      )}
+      {diario.length > 0 && (
+        <details className={css.passo}>
+          <summary>Diário de decisões ({diario.length})</summary>
+          <p className={css.arqs}>Cada execução fica registrada só neste navegador: pedido, ferramentas escolhidas, resultado e resposta.</p>
+          <div className={css.linha}>
+            <button type="button" onClick={baixar}>Baixar em Markdown</button>
+            <button type="button" onClick={() => (limparDiario(), setDiario([]))}>Apagar diário</button>
+          </div>
+          <ul className={css.passos}>
+            {diario.slice(0, 8).map((d) => (
+              <li key={d.id}>
+                <strong>{d.quando}</strong>: {d.pedido.slice(0, 120)} ({d.passos.length} passo(s){d.erro ? ", erro" : ""})
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
       {resposta && (
         <div className={css.resposta} aria-live="polite">

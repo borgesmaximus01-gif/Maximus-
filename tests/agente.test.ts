@@ -324,3 +324,41 @@ describe("/api/agente", () => {
     expect((await route.GET()).status).toBe(405);
   });
 });
+
+import { MAX_ENTRADAS, exportarMarkdown, lerDiario, limparDiario, normalizar, registrar } from "@/lib/agente/diario";
+describe("diário de decisões", () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), m };
+  };
+  const ent = (id: string) => ({ id, quando: "11/12/2026 21:00", pedido: "quanto é 2+2?", passos: [{ ferramenta: "calcular", args: { expressao: "2+2" }, ok: true, resultado: "2+2 = 4", pensamento: "conta exata" }], resposta: "4" });
+  it("registra, deduplica por id, limita e apaga", () => {
+    const a = mem();
+    registrar(ent("a"), a);
+    registrar(ent("b"), a);
+    expect(registrar(ent("a"), a).map((e) => e.id)).toEqual(["a", "b"]);
+    for (let i = 0; i < MAX_ENTRADAS + 20; i++) registrar(ent(`x${i}`), a);
+    expect(lerDiario(a)).toHaveLength(MAX_ENTRADAS);
+    limparDiario(a);
+    expect(lerDiario(a)).toEqual([]);
+  });
+  it("dados corrompidos ou hostis não quebram e são cortados", () => {
+    const a = mem();
+    a.setItem("maximus.agente.diario.v1", "{lixo");
+    expect(lerDiario(a)).toEqual([]);
+    a.setItem("maximus.agente.diario.v1", JSON.stringify([null, 5, { id: 1 }, ent("ok")]));
+    expect(lerDiario(a).map((e) => e.id)).toEqual(["ok"]);
+    const grande = normalizar({ ...ent("g"), pedido: "x".repeat(5000), passos: [{ ferramenta: "f", args: { a: "y".repeat(5000) } }, ...Array(30).fill({ ferramenta: "f", args: {} })] })!;
+    expect(grande.pedido).toHaveLength(600);
+    expect(grande.passos).toHaveLength(12);
+    expect(JSON.stringify(grande.passos[0].args).length).toBeLessThan(700);
+  });
+  it("exporta em Markdown com decisões e ações", () => {
+    const md = exportarMarkdown([ent("a")]);
+    expect(md).toContain("# Diário do agente");
+    expect(md).toContain("`calcular`");
+    expect(md).toContain("motivo: conta exata");
+    expect(md).toContain("**Resposta:** 4");
+    expect(exportarMarkdown([])).toContain("(vazio)");
+  });
+});
