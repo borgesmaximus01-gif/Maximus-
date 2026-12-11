@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { PROVEDORES, lerCerebro, type ProvedorId } from "@/lib/cerebroia";
 import { conversarEmFluxo } from "@/lib/chatclient";
+import { atualizarCatalogo, catalogoVelho, escolherAuto, lerCatalogoSalvo, vivosOrdenados, type CatalogoSalvo } from "@/lib/catalogoVivo";
+import { forca, porte } from "@/lib/modelos";
 import { MAX_MEMBROS, cabecalhoDoConselho, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
 import { QUESTOES, acertou, custoEstimado, pergunta, type Placar } from "@/lib/bateria";
 
@@ -22,6 +24,10 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
   const [juiz, setJuiz] = useState<Membro | undefined>();
   const [sempre, setSempre] = useState(false);
   const [debate, setDebate] = useState(false);
+  const [rotear, setRotear] = useState(true);
+  const [auto, setAuto] = useState(false);
+  const [catalogo, setCatalogo] = useState<CatalogoSalvo | null>(null);
+  const [pesquisando, setPesquisando] = useState(false);
   const [nq, setNq] = useState(5);
   const [conf, setConf] = useState(false);
   const [bat, setBat] = useState<{ fazendo: boolean; passo: string; placar: Placar[] }>({ fazendo: false, passo: "", placar: [] });
@@ -42,6 +48,9 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
       setJuiz(c.juiz);
       setSempre(c.sempre);
       setDebate(Boolean(c.debate));
+      setRotear(c.rotear ?? false);
+      setAuto(Boolean(c.auto));
+      setCatalogo(lerCatalogoSalvo());
       return;
     }
     // quem já colou a chave do "Cérebro de IA" não precisa colar de novo
@@ -59,8 +68,55 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
   }
   const entram = membros.filter((m) => chavesTodas[m.p]);
   const juizAtual = juiz && entram.some((m) => igual(m, juiz)) ? juiz : entram[0];
+  /** Modelos que o catálogo vivo achou e que ainda não estão nas sugestões fixas: os 6 mais fortes do provedor, mais os já escolhidos. */
+  const extrasVivos = (id: ProvedorId) => {
+    const fixos = new Set<string>(PROVEDORES[id].sugestoes.map((x) => x.id));
+    const vivos = vivosOrdenados(catalogo, new Set([id])).map((x) => x.m);
+    const escolhidos = membros.filter((m) => m.p === id).map((m) => m.m);
+    return [...new Set([...vivos.slice(0, 6), ...escolhidos])]
+      .filter((m) => !fixos.has(m) && forca(m) !== -Infinity)
+      .map((m) => ({ id: m, rotulo: m.split("/").pop() ?? m, params: `${porte(m) >= 1000 ? `${(porte(m) / 1000).toFixed(1).replace(".0", "")}T` : `${porte(m)}B`} · achado agora`, principal: false }));
+  };
   const alterna = (m: Membro) =>
     setMembros((ms) => (ms.some((x) => igual(x, m)) ? ms.filter((x) => !igual(x, m)) : ms.length >= MAX_MEMBROS ? ms : [...ms, m]));
+
+  /** Pergunta a cada provedor com chave o que ele oferece agora e, se a opção estiver ligada, já põe no conselho os melhores novos. */
+  const pesquisar = async (silencioso = false) => {
+    const c = lerConselho();
+    const usar = c ? c.chaves : chavesTodas;
+    if (!Object.keys(usar).length) return setMsg("Cole ao menos uma chave para pesquisar os modelos.");
+    setPesquisando(true);
+    try {
+      const r = await atualizarCatalogo(usar);
+      setCatalogo(r.catalogo);
+      let extra = "";
+      if (c?.auto && r.novos.length) {
+        const livres = Math.max(0, MAX_MEMBROS - c.membros.length);
+        const entram = r.novos.filter((n) => usar[n.p] && !c.membros.some((m) => igual(m, { p: n.p, m: n.m }))).slice(0, livres);
+        if (entram.length && salvarConselho({ ...c, membros: [...c.membros, ...entram] })) {
+          setMembros([...c.membros, ...entram]);
+          extra = ` ${entram.length} entraram no conselho sozinhos: ${entram.map((x) => x.m.split("/").pop()).join(", ")}.`;
+        }
+      }
+      const total = Object.values(r.catalogo.por).reduce((n, l) => n + (l?.length ?? 0), 0);
+      const msg = `Catálogo atualizado: ${total} modelos de chat nos provedores com chave; ${r.novos.length} novo(s) desde a última vez.${extra}${r.falhas.length ? ` Não consegui listar: ${r.falhas.join(", ")}.` : ""}`;
+      if (silencioso) onToast(msg);
+      else {
+        setOk(true);
+        setMsg(msg);
+      }
+    } catch {
+      if (!silencioso) setMsg("Não consegui pesquisar os modelos agora.");
+    }
+    setPesquisando(false);
+  };
+
+  // Atualização automática: ao abrir, se o catálogo tem mais de um dia e a opção está ligada, pesquisa sozinho.
+  useEffect(() => {
+    const c = lerConselho();
+    if (c?.auto && catalogoVelho(lerCatalogoSalvo())) void pesquisar(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const testar = async () => {
     setTestando(true);
@@ -168,7 +224,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
     const usadas: Chaves = {};
     for (const m of entram) usadas[m.p] = chavesTodas[m.p];
     const j = juiz && entram.some((m) => igual(m, juiz)) ? juiz : entram[0];
-    if (!salvarConselho({ chaves: usadas, membros: entram, juiz: j, sempre, debate })) return setMsg("Dados fora do formato: confira as chaves e os nomes dos modelos.");
+    if (!salvarConselho({ chaves: usadas, membros: entram, juiz: j, sempre, debate, rotear, auto })) return setMsg("Dados fora do formato: confira as chaves e os nomes dos modelos.");
     setChaves(usadas);
     setNovas({});
     setMembros(entram);
@@ -185,7 +241,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
         <span className="selo">{salvo ? `Conectado (${membros.length})` : "Desconectado"}</span>
       </header>
       <p>
-        Junte vários modelos (Nemotron 3 Ultra, Kimi K2 e Ling de 1 trilhão, GPT-OSS, Gemini) como se fossem um só. Eles respondem à mesma pergunta ao mesmo tempo e o juiz, o primeiro modelo, confere o que divergir e escreve uma resposta única. Vale para o chat, para as ordens aos agentes e para o Estúdio 3D. Cada provedor pede só uma conta grátis, sem cartão.
+        Junte vários modelos (Nemotron 3 Ultra, Kimi, Ling de 1 trilhão, GPT-OSS, Gemini, Qwen, Mistral) como se fossem um só. Eles respondem à mesma pergunta ao mesmo tempo e o juiz, o primeiro modelo, confere o que divergir e escreve uma resposta única. Vale para o chat, para as ordens aos agentes e para o Estúdio 3D. Cada provedor pede só uma conta grátis, sem cartão.
       </p>
       <div className="grupo-conselho">
         {IDS.map((id) => {
@@ -197,11 +253,11 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
                 <label className="rotulo-prov" htmlFor={`chave-${id}`}>
                   {P.nome} <a href={P.onde} target="_blank" rel="noopener noreferrer">criar chave grátis</a>
                 </label>
-                <input id={`chave-${id}`} type="password" value={novas[id] ?? ""} onChange={(e) => setNovas((n) => ({ ...n, [id]: e.target.value }))} placeholder={chaves[id] ? "Chave salva (cole outra para trocar)" : "Chave da API"} autoComplete="off" spellCheck={false} />
+                <input id={`chave-${id}`} type="password" value={novas[id] ?? ""} onChange={(e) => setNovas((n) => ({ ...n, [id]: e.target.value }))} placeholder={chaves[id] ? "Chave salva (cole outra para trocar)" : ("dica" in P ? P.dica : "Chave da API")} autoComplete="off" spellCheck={false} />
               </div>
               {tem && (
                 <div className="chips-modelo" role="group" aria-label={`Modelos de ${P.nome}`}>
-                  {P.sugestoes.map((m) => {
+                  {[...P.sugestoes, ...extrasVivos(id)].map((m) => {
                     const on = membros.some((x) => igual(x, { p: id, m: m.id }));
                     return (
                       <button key={m.id} type="button" className={`chip-modelo${on ? " ativo" : ""}${m.principal ? " principal" : ""}`} aria-pressed={on} onClick={() => alterna({ p: id, m: m.id })}>
@@ -221,6 +277,12 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
         <button type="button" className="ask" onClick={() => setMembros(montarCompleto(chavesTodas))} disabled={!Object.keys(chavesTodas).length}>
           Montar conselho completo
         </button>
+        <button type="button" className="ask" onClick={() => void pesquisar()} disabled={pesquisando || !Object.keys(chavesTodas).length}>
+          {pesquisando ? "Pesquisando…" : "Pesquisar modelos novos agora"}
+        </button>
+        <button type="button" className="ask" onClick={() => { const a = escolherAuto(catalogo, chavesTodas, MAX_MEMBROS); if (a.length) setMembros(a); else setMsg("Pesquise os modelos primeiro: o catálogo ainda está vazio."); }} disabled={!catalogo}>
+          Montar pelo catálogo (os mais fortes, sem repetir família)
+        </button>
         <select aria-label="Juiz do conselho" value={juiz ? `${juiz.p}|${juiz.m}` : ""} onChange={(e) => setJuiz(entram.find((m) => `${m.p}|${m.m}` === e.target.value))}>
           <option value="">Juiz: o primeiro da lista</option>
           {entram.map((m) => (
@@ -233,10 +295,16 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
           <input type="checkbox" checked={debate} onChange={(e) => setDebate(e.target.checked)} /> Debate: depois da primeira rodada, cada modelo lê os outros e revisa a própria resposta antes do juiz (pensam juntos; dobra as chamadas)
         </label>
         <label className="marca">
+          <input type="checkbox" checked={rotear} onChange={(e) => setRotear(e.target.checked)} /> Roteamento por tarefa: em código, contas e textos o MAXIMUS chama as {4} vozes que melhor servem àquela pergunta; as outras ficam de reserva
+        </label>
+        <label className="marca">
+          <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Adicionar sozinho os melhores modelos grátis novos (pesquisa a cada 24 h ao abrir esta tela)
+        </label>
+        <label className="marca">
           <input type="checkbox" checked={sempre} onChange={(e) => setSempre(e.target.checked)} /> Reunir o conselho em toda mensagem (gasta mais do limite grátis)
         </label>
       </div>
-      <p className="note">{entram.length} {entram.length === 1 ? "modelo escolhido" : "modelos escolhidos"} (máximo {MAX_MEMBROS}). Sem a opção acima, o conselho só se reúne em perguntas que pedem raciocínio; conversa curta vai direto ao juiz.</p>
+      <p className="note">{entram.length} {entram.length === 1 ? "modelo escolhido" : "modelos escolhidos"} (máximo {MAX_MEMBROS}). {catalogo ? `Catálogo pesquisado em ${new Date(catalogo.em).toLocaleString("pt-BR")}.` : "Catálogo ainda não pesquisado."} Se uma voz cair (limite grátis, modelo fora do ar), uma reserva do mesmo provedor assume e a troca aparece em “Como pensei”. Sem a opção acima, o conselho só se reúne em perguntas que pedem raciocínio; conversa curta vai direto ao juiz.</p>
       <div className="linha-form">
         <button type="button" className="ask" disabled={testando} onClick={salvar}>
           {testando ? "Testando…" : "Salvar e testar"}

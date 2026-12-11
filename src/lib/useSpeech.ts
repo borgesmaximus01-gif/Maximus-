@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { paraFala } from "./fala";
+import { falarFrases, lerPrefs } from "./vozes";
 
 export type Rec = {
   lang: string;
@@ -50,7 +52,7 @@ export function useSpeech(onText: (t: string) => void) {
       return;
     }
     const r = new C();
-    r.lang = "pt-BR";
+    r.lang = lerPrefs().lingua;
     r.interimResults = false;
     r.continuous = false;
     r.onresult = (e) => {
@@ -64,19 +66,19 @@ export function useSpeech(onText: (t: string) => void) {
     r.start();
   }, [listening]);
 
+  const fala = useRef<{ parar: () => void } | null>(null);
   const speak = useCallback((text: string) => {
-    const s = window.speechSynthesis;
-    if (!s) return;
-    s.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/[*_#`>-]/g, " ").slice(0, 700));
-    u.lang = "pt-BR";
-    u.rate = 1.04;
-    const v = s.getVoices().find((x) => x.lang.toLowerCase().startsWith("pt"));
-    if (v) u.voice = v;
-    s.speak(u);
+    fala.current?.parar();
+    fala.current = falarFrases(paraFala(text), lerPrefs(), () => {
+      fala.current = null;
+    });
   }, []);
 
-  const stopSpeaking = useCallback(() => window.speechSynthesis?.cancel(), []);
+  const stopSpeaking = useCallback(() => {
+    fala.current?.parar();
+    fala.current = null;
+    window.speechSynthesis?.cancel();
+  }, []);
 
   return { listening, supported, toggle, speak, stopSpeaking };
 }

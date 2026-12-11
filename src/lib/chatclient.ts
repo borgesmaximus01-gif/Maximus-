@@ -2,7 +2,8 @@ import type { Profile } from "./security";
 import { cabecalhosIA, temIA } from "./conselho";
 import { lerLocal } from "./llmlocal";
 
-export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; profilePatch?: Partial<Profile> };
+export type Troca = { de: string; para: string; motivo: string };
+export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; /** provedor · modelo que de fato responderam */ modelos?: string[]; /** como a pergunta foi classificada */ tarefa?: string; trocas?: Troca[]; profilePatch?: Partial<Profile> };
 export type Ouvintes = {
   /** rascunho ou revisão começou */
   etapa?: (n: "rascunho" | "revisao" | "conselho" | "debate" | "sintese") => void;
@@ -14,6 +15,8 @@ export type Ouvintes = {
   rascunho?: (s: string) => void;
   /** texto da resposta final, aos poucos */
   resposta?: (s: string) => void;
+  /** fallback: uma voz caiu e outra assumiu */
+  troca?: (t: Troca) => void;
   /** só no modelo do navegador: baixando/carregando o modelo (0..1) */
   carregando?: (frac: number, texto: string) => void;
 };
@@ -57,6 +60,9 @@ export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: 
       case "v":
         if (typeof e.n === "string" && typeof e.s === "string") on.voz?.(e.n.slice(0, 40), e.s.slice(0, 1500));
         break;
+      case "fb":
+        if (typeof e.de === "string" && typeof e.para === "string") on.troca?.({ de: e.de.slice(0, 100), para: e.para.slice(0, 100), motivo: typeof e.motivo === "string" ? e.motivo.slice(0, 60) : "" });
+        break;
       case "r":
         if (typeof e.s === "string") on.raciocinio?.(e.s);
         break;
@@ -68,7 +74,7 @@ export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: 
         break;
       case "fim":
         if (typeof e.text === "string" && (e.source === "llm" || e.source === "local")) {
-          fim = { text: e.text.slice(0, 4000), source: e.source, ...(typeof e.flag === "string" ? { flag: e.flag } : {}), ...(typeof e.aviso === "string" ? { aviso: e.aviso.slice(0, 200) } : {}), ...(e.profilePatch && typeof e.profilePatch === "object" ? { profilePatch: e.profilePatch as Partial<Profile> } : {}) };
+          fim = { text: e.text.slice(0, 4000), source: e.source, ...(typeof e.flag === "string" ? { flag: e.flag } : {}), ...(typeof e.aviso === "string" ? { aviso: e.aviso.slice(0, 200) } : {}), ...(Array.isArray(e.modelos) ? { modelos: e.modelos.filter((x): x is string => typeof x === "string").slice(0, 12).map((x) => x.slice(0, 100)) } : {}), ...(typeof e.tarefa === "string" ? { tarefa: e.tarefa.slice(0, 40) } : {}), ...(Array.isArray(e.trocas) ? { trocas: (e.trocas as Troca[]).filter((t) => t && typeof t.de === "string" && typeof t.para === "string").slice(0, 8).map((t) => ({ de: t.de.slice(0, 100), para: t.para.slice(0, 100), motivo: String(t.motivo ?? "").slice(0, 60) })) } : {}), ...(e.profilePatch && typeof e.profilePatch === "object" ? { profilePatch: e.profilePatch as Partial<Profile> } : {}) };
         }
         break;
     }

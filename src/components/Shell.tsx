@@ -343,8 +343,10 @@ export default function Shell() {
       let resp = "";
       let conselho = "";
       let vozes = 0;
+      let trocasTxt = "";
+      let usados = "";
       const pensou = () =>
-        [conselho && `**Conselho de IAs**\n${conselho}`, raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
+        [usados && `**Quem respondeu (modelos reais)**\n${usados}`, trocasTxt && `**Fallback**\n${trocasTxt}`, conselho && `**Conselho de IAs**\n${conselho}`, raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
       const mostra = () => {
         const m: Msg = { role: "assistant", content: resp.slice(0, 4000), tag: "llm", ...(pensou() ? { pensamento: pensou() } : {}) };
         setChats((c) => {
@@ -371,9 +373,11 @@ export default function Shell() {
               else if (e === "conselho") setToast({ msg: "Consultando o conselho de IAs…" });
             },
             resposta: (t) => ((resp += t), mostra()),
+            troca: (t) => ((trocasTxt += `- ${t.de} falhou (${t.motivo || "sem resposta"}); assumiu ${t.para}\n`), setToast({ msg: `Um modelo caiu (${t.motivo || "sem resposta"}); ${t.para} assumiu.` }), mostra()),
             carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },
         );
+        if (data.modelos?.length) usados = data.modelos.map((m) => `- ${m}`).join("\n") + (data.tarefa ? `\n- tarefa: ${data.tarefa}` : "");
         reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source, ...(data.source === "llm" && pensou() ? { pensamento: pensou() } : {}) };
         setLink(data.source);
         if (data.aviso) setToast({ msg: data.aviso });

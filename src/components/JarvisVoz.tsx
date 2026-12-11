@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { vozCtor, type Rec } from "@/lib/useSpeech";
 import { paraFala } from "@/lib/fala";
+import { LINGUAS, falarFrases, lerPrefs, salvarPrefs, vozesDaLingua, type Lingua, type Prefs, type VozInfo } from "@/lib/vozes";
 import type { EstadoVoz } from "./JarvisCore";
 import { Emblema } from "./Emblema";
 import Markdown from "./Markdown";
@@ -37,6 +38,11 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
   const [aviso, setAviso] = useState("");
   const [texto, setTexto] = useState("");
   const [suporte] = useState(() => Boolean(vozCtor()));
+  const [prefs, setPrefs] = useState<Prefs>(() => lerPrefs());
+  const prefsRef = useRef(prefs);
+  prefsRef.current = prefs;
+  const [vozes, setVozes] = useState<VozInfo[]>([]);
+  const fala = useRef<{ parar: () => void } | null>(null);
   const vivo = useRef(true);
   const rec = useRef<Rec | null>(null);
   const falhas = useRef(0);
@@ -45,7 +51,7 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
   enviarRef.current = enviar;
   const raiz = useRef<HTMLDivElement>(null);
   const fechar = useRef<HTMLButtonElement>(null);
-  const ouvirRef = useRef<() => void>(() => {});
+  const ouvirRef = useRef<(durante?: boolean) => void>(() => {});
 
   const parar = useCallback(() => {
     const r = rec.current;
@@ -56,36 +62,52 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
         r.abort ? r.abort() : r.stop();
       } catch {}
     }
+    fala.current?.parar();
+    fala.current = null;
     window.speechSynthesis?.cancel();
   }, []);
 
-  const falar = useCallback((txt: string, fim: () => void) => {
+  /** As vozes do navegador chegam depois da página: atualiza a lista quando aparecerem. */
+  useEffect(() => {
     const s = window.speechSynthesis;
-    const fala = paraFala(txt);
-    if (!s || !fala) return fim();
-    s.cancel();
-    const u = new SpeechSynthesisUtterance(fala);
-    u.lang = "pt-BR";
-    u.rate = 1.04;
-    const v = s.getVoices().find((x) => x.lang.toLowerCase().startsWith("pt"));
-    if (v) u.voice = v;
-    let feito = false;
-    const acabou = () => {
-      if (feito) return;
-      feito = true;
-      clearTimeout(guarda);
-      if (vivo.current) fim();
-    };
-    // Alguns navegadores não disparam "end" ao cancelar: a guarda evita a conversa travar.
-    const guarda = setTimeout(acabou, 2500 + fala.length * 95);
-    u.onboundary = () => {
-      nivel.current = 1;
-    };
-    u.onend = acabou;
-    u.onerror = acabou;
-    setEstado("falando");
-    s.speak(u);
+    if (!s) return;
+    const ler = () => setVozes(s.getVoices());
+    ler();
+    s.addEventListener?.("voiceschanged", ler);
+    return () => s.removeEventListener?.("voiceschanged", ler);
   }, []);
+
+  const falar = useCallback((txt: string, fim: () => void) => {
+    const fala1 = paraFala(txt);
+    if (!window.speechSynthesis || !fala1) return fim();
+    setEstado("falando");
+    // Com fones, o microfone fica aberto durante a fala: se você falar por cima, o MAXIMUS cala e passa a ouvir.
+    if (prefsRef.current.interromper && vozCtor()) ouvirRef.current(true);
+    fala.current = falarFrases(
+      fala1,
+      prefsRef.current,
+      () => {
+        fala.current = null;
+        if (!vivo.current) return;
+        if (rec.current && (rec.current as { __durante?: boolean }).__durante) pararRec();
+        fim();
+      },
+      () => {
+        nivel.current = 1;
+      },
+    );
+  }, []);
+
+  const pararRec = () => {
+    const r = rec.current;
+    rec.current = null;
+    if (r) {
+      r.onresult = r.onend = r.onerror = null;
+      try {
+        r.abort ? r.abort() : r.stop();
+      } catch {}
+    }
+  };
 
   const processar = useCallback(
     async (dito: string, oculto = false) => {
@@ -109,7 +131,7 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
     [falar, onClose],
   );
 
-  const ouvir = useCallback(() => {
+  const ouvir = useCallback((durante = false) => {
     if (!vivo.current) return;
     const C = vozCtor();
     if (!C) {
@@ -117,7 +139,8 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
       return;
     }
     const r = new C();
-    r.lang = "pt-BR";
+    r.lang = prefsRef.current.lingua;
+    (r as Rec & { __durante?: boolean }).__durante = durante;
     r.interimResults = true;
     r.continuous = false;
     let final = "";
@@ -126,6 +149,13 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
     };
     r.onresult = (e) => {
       nivel.current = 1;
+      if (durante && fala.current) {
+        // interrupção por voz: cala a fala e segue ouvindo o que você diz
+        fala.current.parar();
+        fala.current = null;
+        durante = false;
+        setEstado("ouvindo");
+      }
       let t = "";
       let ok = false;
       for (let i = 0; i < e.results.length; i++) {
@@ -145,6 +175,7 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
       if (rec.current !== r) return;
       rec.current = null;
       if (!vivo.current) return;
+      if (durante) return; // ninguém falou por cima: a fala segue e o microfone volta quando ela acabar
       if (final) {
         falhas.current = 0;
         void processar(final);
@@ -157,7 +188,7 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
       }
     };
     rec.current = r;
-    setEstado("ouvindo");
+    if (!durante) setEstado("ouvindo");
     try {
       r.start();
     } catch {
@@ -241,6 +272,42 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
           </p>
         )}
       </section>
+      <details className="jv-ajustes">
+        <summary>Ajustar a voz</summary>
+        <div className="jv-ajustes-grade">
+          <label>
+            Idioma
+            <select value={prefs.lingua} onChange={(e) => { const p = { ...prefs, lingua: e.target.value as Lingua, voz: undefined }; setPrefs(p); salvarPrefs(p); }}>
+              {LINGUAS.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
+            </select>
+          </label>
+          <label>
+            Voz
+            <select value={prefs.voz ?? ""} onChange={(e) => { const p = { ...prefs, voz: e.target.value || undefined }; setPrefs(p); salvarPrefs(p); }}>
+              <option value="">Melhor disponível (automática)</option>
+              {vozesDaLingua(vozes, prefs.lingua).map((v) => <option key={v.name} value={v.name}>{v.name}</option>)}
+            </select>
+          </label>
+          <label>
+            Timbre
+            <select value={prefs.genero} onChange={(e) => { const p = { ...prefs, genero: e.target.value as Prefs["genero"], voz: undefined }; setPrefs(p); salvarPrefs(p); }}>
+              <option value="auto">Automático</option>
+              <option value="f">Feminino</option>
+              <option value="m">Masculino</option>
+            </select>
+          </label>
+          <label>
+            Velocidade {prefs.taxa.toFixed(2)}
+            <input type="range" min={0.7} max={1.4} step={0.05} value={prefs.taxa} onChange={(e) => { const p = { ...prefs, taxa: Number(e.target.value) }; setPrefs(p); salvarPrefs(p); }} />
+          </label>
+          <label className="marca">
+            <input type="checkbox" checked={prefs.interromper} onChange={(e) => { const p = { ...prefs, interromper: e.target.checked }; setPrefs(p); salvarPrefs(p); }} /> Estou de fones: posso interromper falando por cima
+          </label>
+          <button type="button" className="jv-btn" onClick={() => { parar(); falar("Olá, eu sou o Maximus. Assim é a minha voz.", () => {}); }}>Testar voz</button>
+        </div>
+        {vozes.length > 0 && vozesDaLingua(vozes, prefs.lingua).length === 0 && <p className="jv-aviso">Este aparelho não tem voz neste idioma. Instale uma nas configurações de voz do sistema.</p>}
+        <p className="jv-dica">Dica: no Edge (Windows) as vozes “Natural” e no Chrome as “Google” soam bem mais naturais e são grátis.</p>
+      </details>
       <form
         className="jv-form"
         onSubmit={(e) => {
@@ -253,7 +320,7 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
         }}
       >
         {suporte && (
-          <button type="button" className="jv-btn" onClick={estado === "falando" ? () => window.speechSynthesis?.cancel() : falarAgora} disabled={estado === "pensando"}>
+          <button type="button" className="jv-btn" onClick={estado === "falando" ? () => { fala.current?.parar(); fala.current = null; ouvirRef.current(); } : falarAgora} disabled={estado === "pensando"}>
             {estado === "falando" ? "Interromper" : estado === "ouvindo" ? "Reiniciar escuta" : "Falar"}
           </button>
         )}
