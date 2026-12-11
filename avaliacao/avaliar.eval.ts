@@ -1,3 +1,4 @@
+import "./env";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { describe, it } from "vitest";
 import { conselhoDoAmbiente, mensagensSintese, reunirVozes, type Voz } from "@/lib/conselho";
