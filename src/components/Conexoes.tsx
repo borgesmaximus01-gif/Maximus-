@@ -173,8 +173,8 @@ function IANavegador({ onToast }: { onToast: (m: string) => void }) {
 /* ------------------------------------------------------------------ cérebro de IA */
 function CerebroIA({ onToast }: { onToast: (m: string) => void }) {
   const [atual, setAtual] = useState<ReturnType<typeof lerCerebro>>(null);
-  const [prov, setProv] = useState<ProvedorId>("groq");
-  const [modelo, setModelo] = useState<string>(PROVEDORES.groq.modelo);
+  const [prov, setProv] = useState<ProvedorId>("openrouter");
+  const [modelo, setModelo] = useState<string>(PROVEDORES.openrouter.modelo);
   const [chave, setChave] = useState("");
   const [msg, setMsg] = useState("");
   const [ok, setOk] = useState(false);
@@ -246,7 +246,7 @@ function CerebroIA({ onToast }: { onToast: (m: string) => void }) {
           ))}
         </select>
         <input value={modelo} onChange={(e) => setModelo(e.target.value)} list="modelos-ia" placeholder="Modelo" aria-label="Nome do modelo" pattern="[A-Za-z0-9._:\/\-]{1,80}" required autoComplete="off" spellCheck={false} />
-        <datalist id="modelos-ia">{P.sugestoes.map((m) => <option key={m} value={m} />)}</datalist>
+        <datalist id="modelos-ia">{P.sugestoes.map((m) => <option key={m.id} value={m.id} label={m.rotulo} />)}</datalist>
         <input type="password" value={chave} onChange={(e) => setChave(e.target.value)} placeholder={atual ? "Chave salva (cole outra para trocar)" : "Chave da API"} aria-label="Chave da API do provedor" required={!atual} autoComplete="off" spellCheck={false} />
         <button className="ask" disabled={testando}>{testando ? "Testando…" : "Salvar e testar"}</button>
         {atual && (
@@ -265,7 +265,7 @@ function CerebroIA({ onToast }: { onToast: (m: string) => void }) {
         )}
       </form>
       {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
-      <p className="note">A chave fica só neste navegador: não entra no backup nem no cofre, e o servidor do MAXIMUS só a repassa ao {P.nome}, sem guardar. Os nomes de modelo dos planos grátis mudam; se der erro de modelo, escolha outro da lista ou veja o nome atual no site do provedor.</p>
+      <p className="note">A chave fica só neste navegador: não entra no backup nem no cofre, e o servidor do MAXIMUS só a repassa ao {P.nome}, sem guardar. Os planos grátis têm limite por dia e os nomes de modelo mudam; se der erro de modelo, escolha outro da lista ou veja o nome atual no site do provedor.</p>
     </Cartao>
   );
 }

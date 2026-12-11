@@ -16,7 +16,7 @@ vi.mock("@mlc-ai/web-llm", () => ({
           create: async (req: { messages: { role: string; content: string }[] }) => {
             ultimo = req;
             return (async function* () {
-              for (const d of ["A resposta ", "é ", "56."]) yield { choices: [{ delta: { content: d } }] };
+              for (const d of (globalThis as { __d?: string[] }).__d ?? ["A resposta ", "é ", "56."]) yield { choices: [{ delta: { content: d } }] };
             })();
           },
         },
@@ -45,5 +45,21 @@ describe("IA no navegador: fluxo completo com motor simulado", () => {
     expect(ultimo!.messages[0].content.length).toBeLessThan(1500);
     expect(ultimo!.messages.length).toBeLessThanOrEqual(7);
     expect(ultimo!.messages.at(-1)!.content).toBe("Explique a fotossíntese");
+  });
+});
+
+describe("IA no navegador: modelo que pensa (Qwen3)", () => {
+  it("o pensamento vai para o painel e não entra na resposta", async () => {
+    vi.stubGlobal("navigator", { gpu: {} });
+    vi.stubGlobal("Worker", class { terminate() {} });
+    (globalThis as { __d?: string[] }).__d = ["<think>Vou pensar. ", "8*7=56</think>", "É 56."];
+    const { conversarNoNavegador } = await import("@/lib/chatlocal");
+    const pens: string[] = [];
+    const resp: string[] = [];
+    const r = await conversarNoNavegador({ mode: "jarvis", messages: [{ role: "user", content: "Explique por que 8 vezes 7 dá 56" }] }, { modelo: "Qwen3-4B-q4f16_1-MLC" }, { raciocinio: (s) => pens.push(s), resposta: (s) => resp.push(s) });
+    delete (globalThis as { __d?: string[] }).__d;
+    expect(r).toMatchObject({ source: "llm", text: "É 56." });
+    expect(pens.join("")).toContain("8*7=56");
+    expect(resp.join("")).toBe("É 56.");
   });
 });

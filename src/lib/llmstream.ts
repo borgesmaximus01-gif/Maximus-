@@ -4,6 +4,7 @@
  * `delta.reasoning_content` ou `delta.reasoning`; quando vier, é repassado, quando não vier, não se inventa nada.
  */
 import { ErroProvedor } from "./cerebroia";
+import { semPensamento, separadorPensamento } from "./pensamento";
 
 export type Pedaco = { k: "d" | "r"; s: string };
 export type Cfg = { base: string; model: string };
@@ -21,6 +22,7 @@ type Msg = { role: "system" | "user" | "assistant"; content: string };
 export async function* lerSse(corpo: ReadableStream<Uint8Array>, maxBytes = 200_000): AsyncGenerator<Pedaco> {
   const reader = corpo.getReader();
   const dec = new TextDecoder();
+  const sep = separadorPensamento();
   let resto = "";
   let total = 0;
   try {
@@ -36,7 +38,10 @@ export async function* lerSse(corpo: ReadableStream<Uint8Array>, maxBytes = 200_
         resto = resto.slice(i + 1);
         if (!linha.startsWith("data:")) continue;
         const dado = linha.slice(5).trim();
-        if (dado === "[DONE]") return;
+        if (dado === "[DONE]") {
+          yield* sep.fim();
+          return;
+        }
         let j: { choices?: { delta?: { content?: unknown; reasoning_content?: unknown; reasoning?: unknown } }[] };
         try {
           j = JSON.parse(dado);
@@ -47,9 +52,10 @@ export async function* lerSse(corpo: ReadableStream<Uint8Array>, maxBytes = 200_
         if (!d) continue;
         const r = typeof d.reasoning_content === "string" ? d.reasoning_content : typeof d.reasoning === "string" ? d.reasoning : "";
         if (r) yield { k: "r", s: r };
-        if (typeof d.content === "string" && d.content) yield { k: "d", s: d.content };
+        if (typeof d.content === "string" && d.content) yield* sep.push(d.content);
       }
     }
+    yield* sep.fim();
   } finally {
     reader.releaseLock?.();
   }
@@ -79,5 +85,5 @@ export async function conversarUmaVez(key: string, messages: Msg[], signal: Abor
   if (!res.ok) throw new ErroProvedor(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
   const t = data.choices?.[0]?.message?.content;
-  return typeof t === "string" ? t.slice(0, max).trim() : "";
+  return typeof t === "string" ? semPensamento(t).slice(0, max) : "";
 }

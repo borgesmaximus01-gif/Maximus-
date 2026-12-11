@@ -52,7 +52,7 @@ async function chatOnce(c: Cfg, messages: Msg[], signal: AbortSignal, maxTokens:
     method: "POST",
     signal,
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` },
-    body: JSON.stringify({ model: c.model, max_tokens: c.proprio ? maxTokens * 2 : maxTokens, temperature: 0.6, messages }),
+    body: JSON.stringify({ model: c.model, max_tokens: c.proprio ? maxTokens * 3 : maxTokens, temperature: 0.6, messages }),
   });
   if (!res.ok) throw new ErroProvedor(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };

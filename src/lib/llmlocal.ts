@@ -1,3 +1,4 @@
+import { separadorPensamento } from "./pensamento";
 import { z } from "./zod";
 
 /**
@@ -6,9 +7,11 @@ import { z } from "./zod";
  * (Chrome/Edge recentes no PC e no Android; Safari recente). Pequeno por natureza: raciocina menos que Groq/Gemini.
  */
 export const MODELOS_LOCAIS = [
-  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", nome: "Padrão (Qwen 1,5B)", baixar: "≈ 1 GB", memoria: "≈ 1,6 GB de memória de vídeo", nota: "Bom em português e contas simples; roda na maioria dos celulares novos." },
-  { id: "Qwen2.5-3B-Instruct-q4f16_1-MLC", nome: "Forte (Qwen 3B)", baixar: "≈ 2 GB", memoria: "≈ 2,5 GB de memória de vídeo", nota: "Raciocina melhor; pede PC ou celular topo de linha." },
-  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", nome: "Leve (Llama 1B)", baixar: "≈ 0,8 GB", memoria: "≈ 0,9 GB de memória de vídeo", nota: "Mais rápido, mas erra mais e escreve pior em português." },
+  { id: "Qwen2.5-1.5B-Instruct-q4f16_1-MLC", nome: "Padrão (Qwen 1,5B)", baixar: "≈ 1 GB", memoria: "≈ 1,6 GB de memória de vídeo", pensa: false, nota: "Bom em português e contas simples; roda na maioria dos celulares novos." },
+  { id: "Qwen2.5-3B-Instruct-q4f16_1-MLC", nome: "Forte (Qwen 3B)", baixar: "≈ 2 GB", memoria: "≈ 2,5 GB de memória de vídeo", pensa: false, nota: "Responde melhor; pede PC ou celular topo de linha." },
+  { id: "Qwen3-4B-q4f16_1-MLC", nome: "Raciocínio (Qwen3 4B)", baixar: "≈ 2,3 GB", memoria: "≈ 3,4 GB de memória de vídeo", pensa: true, nota: "Pensa antes de responder (o pensamento aparece em “Como o MAXIMUS pensou”): bem melhor em contas e lógica, mas demora mais." },
+  { id: "Qwen3-8B-q4f16_1-MLC", nome: "Máximo (Qwen3 8B)", baixar: "≈ 4,5 GB", memoria: "≈ 5,7 GB de memória de vídeo", pensa: true, nota: "O mais capaz que cabe no navegador; só em PC com placa de vídeo boa." },
+  { id: "Llama-3.2-1B-Instruct-q4f16_1-MLC", nome: "Leve (Llama 1B)", baixar: "≈ 0,8 GB", memoria: "≈ 0,9 GB de memória de vídeo", pensa: false, nota: "Mais rápido, mas erra mais e escreve pior em português." },
 ] as const;
 export type ModeloLocalId = (typeof MODELOS_LOCAIS)[number]["id"];
 export const MODELO_LOCAL_PADRAO: ModeloLocalId = MODELOS_LOCAIS[0].id;
@@ -89,25 +92,46 @@ export async function apagarModelo(id: ModeloLocalId) {
   await deleteModelAllInfoInCache(id);
 }
 
-/** Pede a resposta em fluxo. Devolve o texto inteiro; `onDelta` recebe cada pedaço. */
-export async function gerarLocal(id: ModeloLocalId, mensagens: { role: "system" | "user" | "assistant"; content: string }[], onDelta: (s: string) => void, signal?: AbortSignal, onProgresso?: (f: number, t: string) => void): Promise<string> {
+/** Pede a resposta em fluxo. Devolve só a resposta (sem o pensamento); `onDelta` recebe a resposta e `onPensa` o pensamento. */
+export async function gerarLocal(
+  id: ModeloLocalId,
+  mensagens: { role: "system" | "user" | "assistant"; content: string }[],
+  onDelta: (s: string) => void,
+  signal?: AbortSignal,
+  onProgresso?: (f: number, t: string) => void,
+  onPensa?: (s: string) => void,
+): Promise<string> {
   const e = await prepararLocal(id, onProgresso);
+  const pensa = MODELOS_LOCAIS.find((m) => m.id === id)?.pensa ?? false;
   const aoCancelar = () => void e.interruptGenerate();
   signal?.addEventListener("abort", aoCancelar, { once: true });
+  const sep = separadorPensamento();
   let texto = "";
+  let vistos = 0;
+  const trata = (ps: ReturnType<typeof sep.push>) => {
+    for (const p of ps) {
+      if (p.k === "r") onPensa?.(p.s);
+      else {
+        texto += p.s;
+        onDelta(p.s);
+      }
+    }
+  };
   try {
-    const it = await e.chat.completions.create({ messages: mensagens, stream: true, temperature: 0.5, max_tokens: 700 });
+    // Quem pensa gasta boa parte do limite no pensamento: precisa de mais espaço (a memória do modelo é de 4 mil tokens).
+    const it = await e.chat.completions.create({ messages: mensagens, stream: true, temperature: pensa ? 0.6 : 0.4, max_tokens: pensa ? 2000 : 800 });
     for await (const c of it) {
       const d = c.choices[0]?.delta?.content;
       if (d) {
-        texto += d;
-        onDelta(d);
+        vistos += d.length;
+        trata(sep.push(d));
       }
-      if (texto.length > 4000) {
+      if (texto.length > 4000 || vistos > 24000) {
         void e.interruptGenerate();
         break;
       }
     }
+    trata(sep.fim());
   } finally {
     signal?.removeEventListener("abort", aoCancelar);
   }

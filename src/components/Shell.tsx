@@ -335,7 +335,7 @@ export default function Shell() {
       let rasc = "";
       let resp = "";
       const pensou = () =>
-        [raz && `**Raciocínio do modelo**\n${raz}`, rasc && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
+        [raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
       const mostra = () => {
         const m: Msg = { role: "assistant", content: resp.slice(0, 4000), tag: "llm", ...(pensou() ? { pensamento: pensou() } : {}) };
         setChats((c) => {

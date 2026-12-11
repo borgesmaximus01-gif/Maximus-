@@ -34,8 +34,8 @@ export async function POST(req: Request) {
   const proprio = cerebroDosCabecalhos(req.headers);
   const key = proprio && proprio !== "invalido" ? proprio.key : process.env.AI_GATEWAY_API_KEY;
   const cfg = proprio && proprio !== "invalido" ? { base: proprio.base, model: proprio.model } : llmConfig();
-  // Modelos com "pensamento" gastam parte do teto em raciocínio: no cérebro próprio o teto é maior.
-  const teto = (n: number) => (proprio && proprio !== "invalido" ? n * 2 : n);
+  // Modelos que pensam (Nemotron, GPT-OSS, Gemini) gastam parte do teto em raciocínio: no cérebro próprio o teto é maior.
+  const teto = (n: number) => (proprio && proprio !== "invalido" ? n * 3 : n);
   const enc = new TextEncoder();
   const ctrl = new AbortController(); // se o navegador fechar a conexão, a chamada ao modelo é cancelada
   const stream = new ReadableStream<Uint8Array>({
@@ -65,9 +65,12 @@ export async function POST(req: Request) {
           // Etapa 1: rascunho (vai para o painel de raciocínio).
           emit({ t: "e", n: "rascunho" });
           let rascunho = "";
+          let pensouAntes = false;
           for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(700), cfg)) {
-            if (p.k === "r") emit({ t: "r", s: p.s.slice(0, 600) });
-            else if (rascunho.length < MAX_RASCUNHO) {
+            if (p.k === "r") {
+              pensouAntes = true;
+              emit({ t: "r", s: p.s.slice(0, 600) });
+            } else if (rascunho.length < MAX_RASCUNHO) {
               const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
               rascunho += s;
               emit({ t: "d", s });
@@ -76,8 +79,9 @@ export async function POST(req: Request) {
           rascunho = rascunho.trim();
           if (!rascunho) return fimLocal(proprio ? "O modelo respondeu vazio. Tente outro modelo em Conexões." : undefined);
 
-          // Rascunho curto: é a resposta, sem segunda chamada.
-          if (rascunho.length < CURTO) {
+          // Rascunho curto, ou de um modelo que já raciocinou antes de responder: é a resposta, sem segunda chamada
+          // (poupa tempo e o limite grátis do provedor, e não arrisca estragar uma resposta que já foi pensada).
+          if (rascunho.length < CURTO || pensouAntes) {
             emit({ t: "a", s: rascunho });
             return emit({ t: "fim", text: rascunho, source: "llm", profilePatch: local.profilePatch });
           }

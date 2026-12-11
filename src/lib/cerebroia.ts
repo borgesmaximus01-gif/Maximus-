@@ -10,27 +10,53 @@ export const H_PROV = "x-maximus-ia";
 export const H_MODELO = "x-maximus-modelo";
 export const H_CHAVE = "x-maximus-chave";
 
+type Sugestao = { id: string; rotulo: string };
 export const PROVEDORES = {
+  openrouter: {
+    nome: "OpenRouter (Nemotron grátis)",
+    base: "https://openrouter.ai/api/v1",
+    modelo: "nvidia/nemotron-3-super-120b-a12b:free",
+    sugestoes: [
+      { id: "nvidia/nemotron-3-super-120b-a12b:free", rotulo: "Nemotron 3 Super, 120B (12B ativos), raciocina" },
+      { id: "nvidia/nemotron-3-ultra-550b-a55b:free", rotulo: "Nemotron 3 Ultra, 550B (55B ativos), o mais forte" },
+      { id: "nvidia/nemotron-3.5-lightning:free", rotulo: "Nemotron 3.5 Lightning, 30B (3B ativos), rápido" },
+      { id: "nvidia/nemotron-3-nano-30b-a3b:free", rotulo: "Nemotron 3 Nano, 30B (3B ativos)" },
+      { id: "openrouter/free", rotulo: "Qualquer modelo grátis disponível" },
+    ] as Sugestao[],
+    onde: "https://openrouter.ai/keys",
+  },
+  nvidia: {
+    nome: "NVIDIA (Nemotron direto)",
+    base: "https://integrate.api.nvidia.com/v1",
+    modelo: "nvidia/nemotron-3-super-120b-a12b",
+    sugestoes: [
+      { id: "nvidia/nemotron-3-super-120b-a12b", rotulo: "Nemotron 3 Super, 120B (12B ativos)" },
+      { id: "nvidia/nemotron-3-ultra-550b-a55b", rotulo: "Nemotron 3 Ultra, 550B (55B ativos)" },
+      { id: "nvidia/nemotron-3-nano-30b-a3b", rotulo: "Nemotron 3 Nano, 30B (3B ativos)" },
+    ] as Sugestao[],
+    onde: "https://build.nvidia.com/settings/api-keys",
+  },
   groq: {
-    nome: "Groq",
+    nome: "Groq (muito rápido)",
     base: "https://api.groq.com/openai/v1",
-    modelo: "openai/gpt-oss-20b",
-    sugestoes: ["openai/gpt-oss-20b", "openai/gpt-oss-120b", "llama-3.3-70b-versatile"],
+    modelo: "openai/gpt-oss-120b",
+    sugestoes: [
+      { id: "openai/gpt-oss-120b", rotulo: "GPT-OSS 120B, raciocina" },
+      { id: "openai/gpt-oss-20b", rotulo: "GPT-OSS 20B, rápido" },
+      { id: "llama-3.3-70b-versatile", rotulo: "Llama 3.3 70B" },
+    ] as Sugestao[],
     onde: "https://console.groq.com/keys",
   },
   gemini: {
     nome: "Google Gemini",
     base: "https://generativelanguage.googleapis.com/v1beta/openai",
     modelo: "gemini-flash-latest",
-    sugestoes: ["gemini-flash-latest", "gemini-2.5-flash", "gemini-2.5-flash-lite"],
+    sugestoes: [
+      { id: "gemini-flash-latest", rotulo: "Gemini Flash (o mais novo)" },
+      { id: "gemini-2.5-flash", rotulo: "Gemini 2.5 Flash" },
+      { id: "gemini-2.5-flash-lite", rotulo: "Gemini 2.5 Flash-Lite, leve" },
+    ] as Sugestao[],
     onde: "https://aistudio.google.com/apikey",
-  },
-  openrouter: {
-    nome: "OpenRouter",
-    base: "https://openrouter.ai/api/v1",
-    modelo: "openrouter/free",
-    sugestoes: ["openrouter/free", "meta-llama/llama-3.3-70b-instruct:free"],
-    onde: "https://openrouter.ai/keys",
   },
 } as const;
 export type ProvedorId = keyof typeof PROVEDORES;
@@ -38,7 +64,7 @@ export const ehProvedor = (x: unknown): x is ProvedorId => typeof x === "string"
 
 const modelo = z.string().regex(/^[A-Za-z0-9._:/-]{1,80}$/);
 const chave = z.string().regex(/^[\x21-\x7e]{8,200}$/); // ASCII visível, sem espaço
-export const Cerebro = z.object({ provedor: z.enum(["groq", "gemini", "openrouter"]), modelo, chave }).strict();
+export const Cerebro = z.object({ provedor: z.enum(["openrouter", "nvidia", "groq", "gemini"]), modelo, chave }).strict();
 export type Cerebro = z.infer<typeof Cerebro>;
 
 /* ------------------------------------------------------------ armazenamento (navegador) */
