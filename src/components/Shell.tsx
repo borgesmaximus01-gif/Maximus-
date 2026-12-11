@@ -10,7 +10,7 @@ import { addTask, removeTask, toMin, toggleTask } from "@/lib/agenda";
 import { aplicar, autonomiaDe, descreverProposta, dispensadosDe, dispensar, operar, registrar } from "@/lib/operacao";
 import { ponte } from "@/lib/ponte";
 import { buscarCurso } from "@/lib/aula";
-import { interpret, norm, type Action, type TabId } from "@/lib/commands";
+import { interpret, norm, rotuloLigacao, type Action, type TabId } from "@/lib/commands";
 import {
   GOAL_AREAS,
   addCustom,
@@ -68,6 +68,8 @@ import StageBoundary from "./StageBoundary";
 import { Emblema } from "./Emblema";
 import { conversarEmFluxo } from "@/lib/chatclient";
 import { estilo } from "@/lib/estilo";
+import Chamada from "./Chamada";
+import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
 
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
@@ -126,6 +128,9 @@ export default function Shell() {
   const [autoSearch, setAutoSearch] = useState({ q: "", n: 0 });
   const [autoLib, setAutoLib] = useState({ q: "", n: 0 });
   const [voz, setVoz] = useState(false);
+  const [abertura, setAbertura] = useState<string | undefined>();
+  const [chamando, setChamando] = useState<Ligacao | null>(null);
+  const chamandoRef = useRef<Ligacao | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const m = MODE_MAP[mode];
   const scene: SceneId = isTool(tab) ? tab : mode;
@@ -542,11 +547,79 @@ export default function Shell() {
         });
         return ok(`${AGENTS[a.agente].name} recebeu a ordem e já está trabalhando.`, false);
       }
+      case "ligar": {
+        pedirPermissaoDeAviso();
+        mudarLigacoes((l) => agendarLigacao(l, a.quando));
+        return ok(`Combinado: eu ligo ${rotuloLigacao(a.quando, new Date())}. Deixe o MAXIMUS aberto, pode ser em segundo plano.`, false);
+      }
+      case "cancelarLigacao": {
+        const havia = lerLigacoes().length;
+        mudarLigacoes(() => []);
+        chamandoRef.current = null;
+        setChamando(null);
+        return ok(havia ? "Ligações canceladas." : "Não havia ligações agendadas.", false);
+      }
       case "agente":
         if (!(a.id in AGENTS)) return null;
         setState((s) => ({ ...s, agente: a.id }));
         return ok(`Especialista: ${AGENTS[a.id].name}.`);
     }
+  };
+
+  /* ---- ligações: a fonte da verdade é o localStorage, então várias abas não se atropelam ---- */
+  function mudarLigacoes(f: (l: Ligacao[]) => Ligacao[]) {
+    guardarLigacoes(f(lerLigacoes()));
+  }
+  useEffect(() => {
+    const tick = () => {
+      const l = lerLigacoes();
+      const atual = chamandoRef.current;
+      if (atual) {
+        if (!l.some((x) => x.id === atual.id)) {
+          chamandoRef.current = null;
+          setChamando(null); // outra aba atendeu ou cancelou
+        }
+        return;
+      }
+      const dev = ligacaoDevida(l, Date.now());
+      if (dev) {
+        chamandoRef.current = dev;
+        setChamando(dev);
+        avisarChamada();
+      }
+    };
+    tick();
+    const iv = setInterval(tick, 3000);
+    return () => clearInterval(iv);
+  }, []);
+  const encerrarChamada = () => {
+    chamandoRef.current = null;
+    setChamando(null);
+  };
+  const atenderChamada = () => {
+    const c = chamandoRef.current;
+    if (!c) return;
+    mudarLigacoes((l) => removerLigacao(l, c.id));
+    encerrarChamada();
+    setAbertura("Faça meu briefing de hoje.");
+    setVoz(true);
+  };
+  const recusarChamada = () => {
+    const c = chamandoRef.current;
+    if (c) mudarLigacoes((l) => removerLigacao(l, c.id));
+    encerrarChamada();
+  };
+  const adiarChamada = (minutos: number, aviso: string) => {
+    const c = chamandoRef.current;
+    if (!c) return;
+    let adiou = false;
+    mudarLigacoes((l) => {
+      const r = adiarLigacao(l, c.id, minutos, Date.now());
+      adiou = r.adiou;
+      return r.lista;
+    });
+    encerrarChamada();
+    setToast({ msg: adiou ? aviso : "Chamada perdida do MAXIMUS." });
   };
 
   const submit = (raw: string) => {
@@ -1019,7 +1092,28 @@ export default function Shell() {
         </form>
       </aside>
       {img && <ImagemIA img={img} onClose={fecharImagem} onRetry={() => void gerarImagem(img.prompt)} />}
-      {voz && <JarvisVoz onClose={() => setVoz(false)} enviar={enviarVoz} cor={info.cor} reduced={Boolean(reduced)} />}
+      {voz && (
+        <JarvisVoz
+          key={abertura ?? "voz"}
+          onClose={() => {
+            setVoz(false);
+            setAbertura(undefined);
+          }}
+          enviar={enviarVoz}
+          cor={info.cor}
+          reduced={Boolean(reduced)}
+          abertura={abertura}
+        />
+      )}
+      {chamando && (
+        <Chamada
+          adiavel={chamando.adiamentos < MAX_ADIAMENTOS}
+          onAtender={atenderChamada}
+          onRecusar={recusarChamada}
+          onAdiar={() => adiarChamada(10, "Ligo de novo em 10 minutos.")}
+          onPerdida={() => adiarChamada(5, "Chamada perdida. Tento de novo em 5 minutos.")}
+        />
+      )}
     </div>
   );
 }

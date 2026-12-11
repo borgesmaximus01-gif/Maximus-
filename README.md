@@ -82,6 +82,22 @@ Um painel para entender, mexendo, a matemática que protege o Bitcoin e o seu co
 
 O painel não gera chaves, endereços nem assinaturas de Bitcoin: é uma aula, não uma carteira.
 
+## Comparação com o Meta AI (Muse Spark)
+
+Levantamento feito a partir das páginas públicas da Meta e de reportagens (abril a julho de 2026). A tabela diz o que o MAXIMUS tem, o que ganhou e o que não dá para ter sem custo ou sem um modelo multimodal.
+
+| Função do Meta AI / Muse Spark | No MAXIMUS |
+| :-- | :-- |
+| Conversa por voz natural | Tem: modo Jarvis (voz em tela cheia), com leitura das respostas |
+| Interromper a fala | Parcial: botão **Interromper** e Esc; interrupção só pela voz foi deixada de fora porque o microfone capta a própria fala do MAXIMUS |
+| Trocar de idioma na conversa | Não tem: voz e respostas em português |
+| Modos Instantâneo e Pensar | Parcial: respostas com raciocínio visível ("Como o MAXIMUS pensou"); não há seletor de modos |
+| Memória de preferências e projetos | Tem: memória no navegador e no cérebro local |
+| Visão (perguntar sobre uma foto) | Não tem: o modo câmera lê a mão; descrever fotos exige um modelo multimodal no servidor |
+| Saúde, treino, sono, nutrição | Tem: especialistas e métodos próprios (não substituem médico) |
+| Agente que planeja e age nos apps | Parcial: ordens aos agentes do Império, ponte do PC, Spotify e YouTube; sem acesso a e-mail e pagamentos |
+| **Ligar para você** | **Novo**: ligações dentro do app (acima). Telefone de verdade não está incluído |
+
 ## Escreva e o MAXIMUS faz
 
 A barra no pé do painel entende português: **"agende dentista amanhã às 14h por 45 minutos"**, "adicione tarefa ler 20 páginas hoje alta prioridade", "conclua dentista", "foco 25 minutos", "abra a biblioteca", "pesquise creatina", "comece a aula de sono", "chame o Rocky". Uma linha mostra o que foi entendido antes de você enviar, há **Desfazer** depois de executar, e o que não é comando vai para a conversa. O interpretador roda no navegador, sem IA e sem rede, e só reconhece frases que **começam** com um verbo de comando (para não sequestrar uma conversa normal).
@@ -90,6 +106,7 @@ A barra no pé do painel entende português: **"agende dentista amanhã às 14h 
 - **Aula**: sala de aula em tempo real. O professor (um dos especialistas) fala aos poucos, o quadro escreve os pontos, você responde uma pergunta por passo (com explicação), pode "levantar a mão" para tirar dúvida no chat e, no fim, agenda revisões em 1, 3 e 7 dias. Seis cursos de cinco passos. Cena 3D própria.
 - **Fórmulas e código nas respostas**: `$a^2 + b^2 = c^2$`, `$$x = \\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}$$`, `\\(...\\)` e `\\[...\\]` viram matemática (MathML do navegador); blocos de código com linguagem ganham realce de sintaxe (JS/TS e família C, Python, shell, SQL, JSON, HTML) e botão **Copiar**. É um subconjunto de LaTeX escrito aqui (frações, raízes, potências e índices, gregas, somatório/integral, operadores comuns), **não o KaTeX**; o que não é suportado aparece como texto. Tudo é desenhado como elementos React, sem `innerHTML`.
 - **Modo Jarvis (voz)**: botão ao lado do microfone, ou digite "modo voz". Tela cheia com um núcleo 3D que muda conforme o estado (ouvindo, pensando, falando). Você fala, o MAXIMUS executa comandos ("agende dentista amanhã às 14h") ou responde, fala a resposta e volta a ouvir sozinho. "Sair" ou Esc encerram. Reconhecimento e fala são do navegador (Web Speech API; no Chrome o áudio pode ir ao serviço de voz do Google, pela política do próprio navegador). Sem microfone, dá para digitar e ouvir a resposta. Os pulsos do núcleo vêm dos eventos reais de voz, não de análise do áudio.
+- **Ligações**: escreva "me ligue às 7h", "me ligue amanhã às 6h30" ou "me ligue em 10 minutos". Na hora, o MAXIMUS toca como uma chamada: tela cheia, toque sintetizado (duplo tom de telefone), vibração e aviso do sistema se a aba estiver em segundo plano. **Atender** abre a conversa por voz e ele começa falando o seu briefing; **Recusar** descarta; **Lembrar daqui a 10 minutos** adia (até 3 vezes); sem resposta em 45 s vira chamada perdida e ele tenta de novo em 5 minutos. "Cancele as ligações" apaga tudo. As ligações ficam no `localStorage` e funcionam **enquanto o MAXIMUS estiver aberto** (aba ou app instalado, mesmo em segundo plano); com o app fechado ou o celular bloqueado ele **não** toca, porque isso exigiria um servidor de notificações push ou um provedor de telefonia (como o Twilio), que têm custo e conta sua. Ver "Comparação com o Meta AI".
 - **Estúdio 3D**: monte uma cena escrevendo. "Crie um cubo vermelho grande à direita", "adicione 2 esferas azuis", "pinte a esfera de dourado", "mova o cubo para a esquerda", "aumente o cone", "monte uma casa", "limpe o estúdio". Seis formas, até 40 objetos, ajuste fino por cor/tamanho/posição e download em **GLB**, **OBJ** e **PNG** (render 1280×800 fora da tela). A cena é validada por schema e fica no navegador. **Por IA** (precisa de chave): "modele uma mesa de jantar" ou o campo *Pedir à IA* pede ao modelo uma cena em JSON; a resposta é tratada como não confiável (leitura tolerante, formas desconhecidas descartadas, posição/tamanho limitados, no máximo 40 objetos, IDs sempre gerados aqui). Sem chave, os comandos em português continuam funcionando.
 - **Mídia** (aba própria): **editor de vídeo** no navegador (corte, velocidade, brilho/contraste/saturação, estilos como preto e branco, sépia e cinema, título, entrada e saída suaves, volume; salva quadro em PNG; exporta WebM ou MP4 conforme o navegador, regravando em tempo real), **ferramenta de áudio** (abrir ou gravar pelo microfone, forma de onda com o trecho em destaque, corte, volume, velocidade, filtros de voz/graves/agudos/telefone, ao contrário, normalizar, fades; exporta WAV) e **geração de vídeo por IA** (`/api/video`: cria a tarefa, acompanha o progresso e só entrega MP4/WebM conferido pelos bytes, até 80 MB). Editor e áudio rodam 100% no navegador, sem enviar nada. Escreva "gere um vídeo de …" ou "abra o editor de vídeo".
 - **Imagem por IA**: "gere uma imagem de um farol ao amanhecer" (precisa de chave e `MAXIMUS_IMAGE_MODEL`). O servidor só devolve PNG, JPEG ou WebP conferido pelos primeiros bytes (SVG e HTML são recusados), 3 pedidos por minuto por IP; no navegador a imagem vira um `blob:` que é liberado ao fechar e **nunca é salvo** no `localStorage`. Há um filtro local mínimo de prompts; a moderação de verdade é a do provedor do modelo.
@@ -147,7 +164,7 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 364 testes (código de honra e métodos, ordens aos agentes, cofre v2 — frase, Argon2id, envelope e prova de trabalho — e conexões, cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 377 testes (código de honra e métodos, ordens aos agentes, cofre v2 — frase, Argon2id, envelope e prova de trabalho — e conexões, cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
 npm run security:probe -- http://localhost:3000     # em outro: 159 verificações reais contra o servidor

@@ -33,6 +33,8 @@ export type Action =
   | { kind: "imagem"; prompt: string }
   | { kind: "video"; prompt: string }
   | { kind: "cerebro"; tipo: "url" | "busca" | "pensar"; texto: string }
+  | { kind: "ligar"; quando: number }
+  | { kind: "cancelarLigacao" }
   | { kind: "jarvis" };
 
 export type Interpretation = { action: Action; preview: string };
@@ -305,6 +307,39 @@ function interpretarEstudio(n: string, orig: string): Interpretation | null {
   return null;
 }
 
+/** Quando ligar: "agora", "em 10 minutos", "às 7h", "amanhã às 6h30". Devolve o instante em milissegundos, ou null. */
+export function quandoLigar(resto: string, now: Date): number | null {
+  const r = resto.trim();
+  if (!r || /^(?:agora|ja|agorinha|neste momento)$/.test(r)) return now.getTime() + 3000;
+  let m: RegExpExecArray | null;
+  if ((m = /\b(?:daqui a|daqui|em)\s+(\d{1,3})\s*(min(?:utos?)?|h(?:oras?)?)\b/.exec(r))) {
+    const v = Number(m[1]) * (m[2].startsWith("h") ? 60 : 1);
+    return v >= 1 && v <= 7 * 24 * 60 ? now.getTime() + v * 60_000 : null;
+  }
+  const hojeIso = isoDe(now);
+  const t = findTime(r);
+  const d = findDate(r, hojeIso, now);
+  if (!t && !d) return null;
+  const [h, mi] = (t?.hora ?? "08:00").split(":").map(Number);
+  if (d) {
+    const [y, mo, dia] = d.iso.split("-").map(Number);
+    return new Date(y, mo - 1, dia, h, mi).getTime();
+  }
+  const alvo = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, mi);
+  if (alvo.getTime() <= now.getTime() + 30_000) alvo.setDate(alvo.getDate() + 1);
+  return alvo.getTime();
+}
+
+/** Texto da hora da ligação para a pré-visualização. */
+export function rotuloLigacao(quando: number, now: Date): string {
+  const d = new Date(quando);
+  if (quando - now.getTime() <= 5000) return "agora";
+  const hora = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const dia = isoDe(d);
+  const hoje = isoDe(now);
+  return dia === hoje ? `hoje às ${hora}` : `${rotuloData(dia, hoje)} às ${hora}`;
+}
+
 /** Interpreta uma frase. Retorna null quando não é um comando (vai para a conversa). */
 export function interpret(texto: string, now: Date = new Date()): Interpretation | null {
   const orig0 = texto.normalize("NFC").replace(/\s+/g, " ").trim();
@@ -316,6 +351,14 @@ export function interpret(texto: string, now: Date = new Date()): Interpretation
   const n = n0.slice(pre);
   let m: RegExpExecArray | null;
 
+  /* ---- ligação: "me ligue às 7h" / "cancele a ligação" ---- */
+  if ((m = /^(?:me\s+(?:liga|ligue|ligar|telefona|telefone|telefonar|chama|chame|chamar)|(?:liga|ligue|ligar|telefona|telefone|telefonar)\s+(?:pra|para)\s+mim)\b(.{0,80})$/.exec(n))) {
+    const quando = quandoLigar(m[1], now);
+    if (quando) return { action: { kind: "ligar", quando }, preview: `Ligar para você ${rotuloLigacao(quando, now)}` };
+  }
+  if (/^(?:cancela|cancele|cancelar|apaga|apague|desmarca|desmarque|remove|remova)\s+(?:a\s+|as\s+|minha\s+|minhas\s+|todas\s+as\s+)*(?:ligacao|ligacoes|chamada|chamadas)\b/.test(n)) {
+    return { action: { kind: "cancelarLigacao" }, preview: "Cancelar as ligações agendadas" };
+  }
   /* ---- parar cronômetro / foco ---- */
   if (/^(?:para|pare|parar|cancela|cancele|cancelar|encerra|encerre)\s+(?:o\s+)?(?:foco|timer|cronometro|pomodoro|temporizador)\b/.test(n)) {
     return { action: { kind: "stopTimer" }, preview: "Parar o cronômetro de foco" };

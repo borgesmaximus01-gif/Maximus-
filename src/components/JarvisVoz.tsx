@@ -21,6 +21,8 @@ type Props = {
   enviar: (texto: string) => Promise<string | null>;
   cor: string;
   reduced: boolean;
+  /** Primeira fala do usuário enviada sem aparecer na tela (ex.: o briefing quando você atende uma ligação). */
+  abertura?: string;
 };
 
 /**
@@ -28,7 +30,7 @@ type Props = {
  * Reconhecimento e fala são do próprio navegador (Web Speech API); nada de áudio passa pelo servidor do MAXIMUS.
  * Sem microfone ou sem suporte, a caixa de texto continua funcionando.
  */
-export default function JarvisVoz({ onClose, enviar, cor, reduced }: Props) {
+export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: Props) {
   const [estado, setEstado] = useState<EstadoVoz>("parado");
   const [ouvido, setOuvido] = useState("");
   const [resposta, setResposta] = useState("");
@@ -86,10 +88,10 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced }: Props) {
   }, []);
 
   const processar = useCallback(
-    async (dito: string) => {
+    async (dito: string, oculto = false) => {
       const limpo = dito.trim().slice(0, 600);
       if (!limpo) return ouvirRef.current();
-      setOuvido(limpo);
+      if (!oculto) setOuvido(limpo);
       setAviso("");
       if (SAIR.test(sem(limpo))) return onClose();
       setEstado("pensando");
@@ -167,7 +169,8 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced }: Props) {
 
   useEffect(() => {
     vivo.current = true;
-    if (suporte) ouvir();
+    if (abertura) void processar(abertura, true);
+    else if (suporte) ouvir();
     else setAviso("Este navegador não tem reconhecimento de voz. Digite abaixo: o MAXIMUS responde em voz alta.");
     fechar.current?.focus();
     return () => {
