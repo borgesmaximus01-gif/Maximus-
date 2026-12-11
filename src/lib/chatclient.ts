@@ -1,0 +1,89 @@
+import type { Profile } from "./security";
+import { cabecalhosCerebro, lerCerebro } from "./cerebroia";
+import { lerLocal } from "./llmlocal";
+
+export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; profilePatch?: Partial<Profile> };
+export type Ouvintes = {
+  /** rascunho ou revisão começou */
+  etapa?: (n: "rascunho" | "revisao") => void;
+  /** raciocínio enviado pelo provedor (pode nunca vir) */
+  raciocinio?: (s: string) => void;
+  /** texto do rascunho */
+  rascunho?: (s: string) => void;
+  /** texto da resposta final, aos poucos */
+  resposta?: (s: string) => void;
+  /** só no modelo do navegador: baixando/carregando o modelo (0..1) */
+  carregando?: (frac: number, texto: string) => void;
+};
+
+/**
+ * Lê /api/chat/stream (NDJSON). Devolve o evento "fim". Lança erro se a conexão falhar ou o fluxo acabar sem "fim";
+ * quem chama usa então o cérebro local, no navegador.
+ */
+export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: AbortSignal): Promise<RespostaChat> {
+  // Sem chave de provedor, mas com o modelo do navegador ligado: a conversa nem sai do aparelho.
+  const noNavegador = !lerCerebro() ? lerLocal() : null;
+  if (noNavegador) {
+    const { conversarNoNavegador } = await import("./chatlocal");
+    return conversarNoNavegador(payload, noNavegador, on, signal);
+  }
+  const res = await fetch("/api/chat/stream", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...cabecalhosCerebro() },
+    body: JSON.stringify(payload),
+    credentials: "same-origin",
+    signal,
+  });
+  if (!res.ok || !res.body) throw new Error("erro");
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let resto = "";
+  let fim: RespostaChat | null = null;
+  let bytes = 0;
+  const trata = (linha: string) => {
+    if (!linha.trim()) return;
+    let e: Record<string, unknown>;
+    try {
+      e = JSON.parse(linha);
+    } catch {
+      return;
+    }
+    switch (e.t) {
+      case "e":
+        if (e.n === "rascunho" || e.n === "revisao") on.etapa?.(e.n);
+        break;
+      case "r":
+        if (typeof e.s === "string") on.raciocinio?.(e.s);
+        break;
+      case "d":
+        if (typeof e.s === "string") on.rascunho?.(e.s);
+        break;
+      case "a":
+        if (typeof e.s === "string") on.resposta?.(e.s);
+        break;
+      case "fim":
+        if (typeof e.text === "string" && (e.source === "llm" || e.source === "local")) {
+          fim = { text: e.text.slice(0, 4000), source: e.source, ...(typeof e.flag === "string" ? { flag: e.flag } : {}), ...(typeof e.aviso === "string" ? { aviso: e.aviso.slice(0, 200) } : {}), ...(e.profilePatch && typeof e.profilePatch === "object" ? { profilePatch: e.profilePatch as Partial<Profile> } : {}) };
+        }
+        break;
+    }
+  };
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    bytes += value.byteLength;
+    if (bytes > 300_000) {
+      await reader.cancel();
+      throw new Error("fluxo grande demais");
+    }
+    resto += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = resto.indexOf("\n")) >= 0) {
+      trata(resto.slice(0, i));
+      resto = resto.slice(i + 1);
+    }
+  }
+  trata(resto);
+  if (!fim) throw new Error("fluxo sem fim");
+  return fim;
+}
