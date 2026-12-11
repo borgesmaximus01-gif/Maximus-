@@ -751,4 +751,516 @@ export const CURSOS_UNI: Curso[] = [
       },
     ],
   },
+  /* -------------------------------------------------------------- QUÍMICA */
+  {
+    id: "quimica",
+    titulo: "Química Geral: mol, equilíbrio, energia e pH",
+    resumo: "Estequiometria, reagente limitante, equilíbrio químico, espontaneidade e pH, com contas resolvidas.",
+    modo: "estudos",
+    professor: "aurelio",
+    nivel: "graduacao",
+    minutos: 40,
+    tags: ["quimica", "mol", "estequiometria", "equilibrio", "reagente", "limitante", "termodinamica", "ph", "acido", "faculdade", "universidade", "usp"],
+    fontes: [],
+    passos: [
+      {
+        titulo: "Mol e estequiometria",
+        fala: "A química quantitativa começa com uma ponte: ligar o mundo dos átomos, que não podemos contar, ao mundo das gramas, que podemos pesar.",
+        explicacao: [
+          "Essa ponte é o mol. Um mol é a quantidade de matéria que contém 6,022 vezes dez elevado a vinte e três entidades, o número de Avogadro. A massa molar, em gramas por mol, é numericamente igual à massa atômica ou molecular. A água, por exemplo, tem massa molar de dezoito gramas por mol.",
+          "A quantidade de matéria é a massa dividida pela massa molar. A equação química balanceada diz em que proporção de mols as substâncias reagem: os coeficientes são razões de mols, e não de gramas. Esse é o erro mais comum de quem começa.",
+          "O roteiro da estequiometria nunca muda: converter gramas em mols, usar a razão dos coeficientes e converter de volta em gramas. Antes de qualquer conta, confira se a equação está balanceada, isto é, com o mesmo número de átomos de cada elemento nos dois lados.",
+        ],
+        quadro: [
+          "ƒ n = m / M     (mol = gramas ÷ massa molar)",
+          "ƒ 1 mol = 6,022 × 10²³ entidades",
+          "Coeficientes = proporção em MOLS, não em gramas.",
+          "Roteiro: balancear → g → mol → razão dos coeficientes → mol → g.",
+        ],
+        exemplo: {
+          enunciado: "Na reação 2 H₂ + O₂ → 2 H₂O, que massa de água se forma a partir de 4 g de H₂? (M do H₂ = 2 g/mol; da H₂O = 18 g/mol)",
+          resolucao: [
+            "Mols de H₂: n = 4 / 2 = 2 mol.",
+            "Razão 2 H₂ : 2 H₂O é 1 : 1, então se formam 2 mol de H₂O.",
+            "Massa de água: m = n · M = 2 · 18 = 36 g.",
+            "Conferência: massa conservada — 4 g de H₂ mais 32 g de O₂ (1 mol) somam 36 g.",
+          ],
+        },
+        pergunta: { texto: "Na combustão C + O₂ → CO₂, quantos gramas de CO₂ se formam a partir de 12 g de carbono? (C = 12 g/mol; CO₂ = 44 g/mol)", opcoes: ["12 g", "44 g", "56 g", "22 g"], certa: 1, porque: "12 g de C são 1 mol. A razão é 1 : 1, então se formam 1 mol de CO₂, que tem 44 g." },
+      },
+      {
+        titulo: "Reagente limitante e rendimento",
+        fala: "Na prática, quase nunca se mistura os reagentes na proporção exata. Um deles acaba primeiro e decide quanto produto existe.",
+        explicacao: [
+          "O reagente limitante é aquele que se esgota primeiro e, por isso, limita a quantidade de produto. O outro está em excesso e sobra. Para descobrir quem é o limitante, divida a quantidade de mols de cada reagente pelo seu coeficiente: o menor quociente indica o limitante.",
+          "A quantidade de produto calculada a partir do limitante é o rendimento teórico, o máximo possível. O que se obtém de fato no laboratório costuma ser menor, por reações incompletas, perdas e reações paralelas. O rendimento percentual é a razão entre o real e o teórico, vezes cem.",
+          "Dois cuidados: nunca compare gramas para decidir o limitante, compare mols divididos pelos coeficientes; e lembre que rendimento acima de cem por cento indica erro, em geral produto impuro ou úmido.",
+        ],
+        quadro: [
+          "Limitante: menor valor de (mols ÷ coeficiente).",
+          "Produto máximo = calculado a partir do limitante.",
+          "ƒ rendimento (%) = (massa real / massa teórica) × 100",
+          "Rendimento > 100% sinaliza erro experimental.",
+        ],
+        exemplo: {
+          enunciado: "N₂ + 3 H₂ → 2 NH₃. Misturam-se 28 g de N₂ e 3 g de H₂. Quem é o limitante e qual o rendimento se forem obtidos 12 g de NH₃? (N₂ = 28; H₂ = 2; NH₃ = 17 g/mol)",
+          resolucao: [
+            "Mols: N₂ = 28/28 = 1 mol; H₂ = 3/2 = 1,5 mol.",
+            "Divida pelos coeficientes: N₂: 1/1 = 1; H₂: 1,5/3 = 0,5. O menor é o H₂: ele é o limitante.",
+            "NH₃ teórico: 1,5 mol H₂ × (2/3) = 1,0 mol → 17 g.",
+            "Rendimento = 12 / 17 × 100 ≈ 70,6%.",
+          ],
+        },
+        pergunta: { texto: "2 mol de A reagem com 1 mol de B (A + 2B → C). Há 3 mol de A e 4 mol de B. O limitante é…", opcoes: ["A", "B", "Nenhum", "Não dá para saber"], certa: 1, porque: "A: 3/1 = 3. B: 4/2 = 2. O menor quociente é o de B, que se esgota primeiro." },
+      },
+      {
+        titulo: "Equilíbrio químico",
+        fala: "Muitas reações não vão até o fim: chegam a um ponto em que a reação direta e a inversa se igualam. Isso é o equilíbrio.",
+        explicacao: [
+          "No equilíbrio, as velocidades das reações direta e inversa são iguais e as concentrações param de variar, embora a reação continue acontecendo nos dois sentidos. Por isso se diz que o equilíbrio é dinâmico, e não que a reação parou.",
+          "A constante de equilíbrio, K, é a razão entre o produto das concentrações dos produtos e o das concentrações dos reagentes, cada uma elevada ao seu coeficiente. K grande indica equilíbrio favorável aos produtos; K pequeno, aos reagentes. K depende apenas da temperatura.",
+          "Para uma mistura fora do equilíbrio, calculamos o quociente de reação Q com a mesma fórmula. Se Q é menor que K, a reação avança para os produtos; se é maior, volta para os reagentes. O princípio de Le Chatelier prevê o mesmo qualitativamente: o sistema reage a uma perturbação de forma a atenuá-la.",
+        ],
+        quadro: [
+          "ƒ aA + bB ⇌ cC + dD   ⇒   K = [C]ᶜ[D]ᵈ / ([A]ᵃ[B]ᵇ)",
+          "Q < K → desloca para os produtos · Q > K → para os reagentes.",
+          "K só muda com a temperatura. Catalisador não altera K.",
+          "Le Chatelier: o sistema se opõe à perturbação.",
+        ],
+        exemplo: {
+          enunciado: "Em H₂ + I₂ ⇌ 2 HI, as concentrações de equilíbrio são [H₂] = 0,5; [I₂] = 0,5 e [HI] = 1,0 mol/L. Calcule K e diga o que acontece se uma mistura tiver [H₂] = [I₂] = 0,5 e [HI] = 3,0.",
+          resolucao: [
+            "K = [HI]² / ([H₂][I₂]) = 1,0² / (0,5 · 0,5) = 1 / 0,25 = 4.",
+            "Na outra mistura: Q = 3,0² / (0,5 · 0,5) = 9 / 0,25 = 36.",
+            "Como Q (36) > K (4), há produto demais.",
+            "A reação vai no sentido inverso, consumindo HI e formando H₂ e I₂, até Q = 4.",
+          ],
+        },
+        pergunta: { texto: "Num equilíbrio, adicionar um catalisador…", opcoes: ["Aumenta K", "Diminui K", "Acelera a chegada ao equilíbrio sem mudar K", "Desloca o equilíbrio para os produtos"], certa: 2, porque: "O catalisador acelera igualmente as reações direta e inversa. O equilíbrio é atingido mais rápido, mas K e as concentrações finais não mudam." },
+      },
+      {
+        titulo: "Energia e espontaneidade",
+        fala: "Por que algumas reações ocorrem sozinhas e outras não? A resposta envolve duas grandezas: energia e desordem.",
+        explicacao: [
+          "A entalpia, delta H, mede o calor trocado à pressão constante: negativa nas reações exotérmicas, positiva nas endotérmicas. A entropia, delta S, mede a dispersão da energia e da matéria: tende a crescer quando há mais gás ou mais partículas livres.",
+          "A energia livre de Gibbs reúne os dois efeitos: delta G é delta H menos T vezes delta S, com T em kelvin. Uma transformação é espontânea, à temperatura e pressão constantes, quando delta G é negativo. Espontânea não quer dizer rápida: só diz que é termodinamicamente favorável.",
+          "Há quatro casos. Delta H negativo e delta S positivo: espontânea em qualquer temperatura. Delta H positivo e delta S negativo: nunca. Nos outros dois, a temperatura decide, e existe uma temperatura de virada em que delta G é zero.",
+        ],
+        quadro: [
+          "ƒ ΔG = ΔH − T·ΔS        (T em kelvin)",
+          "ΔG < 0 espontânea · ΔG = 0 equilíbrio · ΔG > 0 não espontânea.",
+          "ΔH < 0 e ΔS > 0: sempre espontânea.",
+          "ΔH > 0 e ΔS < 0: nunca espontânea.",
+          "Espontâneo ≠ rápido (cinética é outra história).",
+        ],
+        exemplo: {
+          enunciado: "Uma reação tem ΔH = +30 kJ/mol e ΔS = +100 J/(mol·K). A partir de que temperatura ela é espontânea?",
+          resolucao: [
+            "Unidades: ΔS = 0,100 kJ/(mol·K), para combinar com ΔH em kJ.",
+            "ΔG = 30 − T · 0,100. Temperatura de virada: ΔG = 0 → T = 30 / 0,100 = 300 K.",
+            "Para T > 300 K, ΔG < 0: a reação é espontânea (o termo −TΔS vence o ΔH).",
+            "Abaixo de 300 K, ΔG > 0: não espontânea. Cuidado com J contra kJ, o erro mais comum.",
+          ],
+        },
+        pergunta: { texto: "Uma reação com ΔH < 0 e ΔS > 0 é…", opcoes: ["Espontânea apenas a baixa temperatura", "Espontânea apenas a alta temperatura", "Espontânea em qualquer temperatura", "Nunca espontânea"], certa: 2, porque: "ΔG = ΔH − TΔS: o primeiro termo é negativo e o segundo (−TΔS) também. A soma é sempre negativa." },
+      },
+      {
+        titulo: "Ácidos, bases e pH",
+        fala: "Fechamos com a escala mais usada do laboratório: o pH, uma forma compacta de dizer quão ácida é uma solução.",
+        explicacao: [
+          "O pH é o logaritmo decimal negativo da concentração de íons hidrogênio, em mols por litro. Como a escala é logarítmica, cada unidade de pH representa um fator dez na concentração: uma solução de pH 3 tem dez vezes mais H mais do que uma de pH 4.",
+          "Na água, a 25 graus Celsius, o produto das concentrações de H mais e de hidróxido é dez elevado a menos quatorze. Daí vem que pH mais pOH é igual a quatorze. Soluções com pH menor que sete são ácidas, maior que sete, básicas, e igual a sete, neutras, nessa temperatura.",
+          "Para ácidos e bases fortes, que se ionizam totalmente, a conta é direta a partir da concentração. Para ácidos fracos é preciso usar a constante de equilíbrio, o que fica para o passo seguinte do curso.",
+        ],
+        quadro: [
+          "ƒ pH = −log [H⁺]        pOH = −log [OH⁻]",
+          "ƒ pH + pOH = 14   (25 °C)",
+          "Cada unidade de pH = fator 10 em [H⁺].",
+          "Ácido forte: [H⁺] = concentração do ácido (monoprótico).",
+        ],
+        exemplo: {
+          enunciado: "Calcule o pH de HCl 0,01 mol/L e de NaOH 0,001 mol/L (25 °C).",
+          resolucao: [
+            "HCl é ácido forte monoprótico: [H⁺] = 0,01 = 10⁻² mol/L.",
+            "pH = −log(10⁻²) = 2.",
+            "NaOH é base forte: [OH⁻] = 10⁻³, então pOH = 3.",
+            "pH = 14 − 3 = 11.",
+          ],
+        },
+        pergunta: { texto: "Uma solução A tem pH 3 e outra B, pH 5. A concentração de H⁺ em A é…", opcoes: ["2 vezes a de B", "100 vezes a de B", "1/100 da de B", "Igual à de B"], certa: 1, porque: "Duas unidades de pH são um fator 10² = 100. Quanto menor o pH, maior a [H⁺]." },
+      },
+    ],
+  },
+
+  /* ------------------------------------------------------------- BIOLOGIA */
+  {
+    id: "biologia",
+    titulo: "Biologia Celular e Genética",
+    resumo: "Do DNA à proteína, leis de Mendel, meiose e Hardy-Weinberg, com cruzamentos e probabilidades resolvidos.",
+    modo: "estudos",
+    professor: "aurelio",
+    nivel: "graduacao",
+    minutos: 40,
+    tags: ["biologia", "genetica", "dna", "rna", "mendel", "meiose", "mitose", "celula", "hardy", "weinberg", "proteina", "faculdade", "universidade", "usp"],
+    fontes: [],
+    passos: [
+      {
+        titulo: "Do DNA à proteína",
+        fala: "A genética molecular se resume numa ideia: a informação flui do DNA para o RNA e dele para a proteína. É o dogma central da biologia.",
+        explicacao: [
+          "O DNA é uma dupla fita em que as bases se emparelham de forma específica: adenina com timina, citosina com guanina. Essa complementaridade permite copiar a molécula, e também ler a informação. Na transcrição, uma enzima, a RNA polimerase, usa uma das fitas como molde para sintetizar um RNA mensageiro, no qual a timina é substituída por uracila.",
+          "Na tradução, os ribossomos leem o RNA mensageiro de três em três bases. Cada trio, chamado de códon, especifica um aminoácido, e a sequência de aminoácidos forma a proteína. O código é redundante, porque vários códons especificam o mesmo aminoácido, e quase universal entre os seres vivos.",
+          "O códon AUG é o de início e codifica a metionina. Três códons, UAA, UAG e UGA, sinalizam parada e não codificam aminoácido algum. Uma mutação de ponto pode ser silenciosa, trocar um aminoácido ou criar uma parada prematura, com consequências muito diferentes.",
+        ],
+        quadro: [
+          "ƒ DNA → (transcrição) → RNAm → (tradução) → proteína",
+          "Pareamento: A–T, C–G no DNA; A–U no RNA.",
+          "Códon = 3 bases = 1 aminoácido · AUG = início (Met) · UAA, UAG, UGA = parada.",
+          "Código redundante e quase universal.",
+        ],
+        exemplo: {
+          enunciado: "A fita molde 3′-TACGGC-5′ é transcrita. Qual o RNAm e que peptídeo se forma? (AUG = Met; CCG = Pro)",
+          resolucao: [
+            "Pareie base a base com a molde: T→A, A→U, C→G, G→C, G→C, C→G.",
+            "RNAm = 5′-AUGCCG-3′ (o RNA é antiparalelo e usa U no lugar de T).",
+            "Códons: AUG | CCG.",
+            "AUG = metionina (início) e CCG = prolina. Peptídeo: Met–Pro.",
+          ],
+        },
+        pergunta: { texto: "Qual RNAm é produzido a partir da fita molde 3′-TAC-5′?", opcoes: ["5′-ATG-3′", "5′-AUG-3′", "5′-UAC-3′", "5′-TAC-3′"], certa: 1, porque: "Complementar de T-A-C é A-U-G (U no lugar de T no RNA). AUG é o códon de início." },
+      },
+      {
+        titulo: "Primeira lei de Mendel",
+        fala: "Em 1866, Mendel, cruzando ervilhas, deduziu que a hereditariedade é transmitida em unidades discretas. Hoje as chamamos de genes.",
+        explicacao: [
+          "Cada indivíduo diploide tem dois alelos para cada gene, um de cada genitor. Quando os dois alelos são iguais, o indivíduo é homozigoto; quando são diferentes, heterozigoto. Em um caso de dominância completa, o fenótipo do heterozigoto é igual ao do homozigoto dominante.",
+          "A primeira lei, a da segregação, diz que os dois alelos de um gene se separam na formação dos gametas, de modo que cada gameta leva apenas um. Cruzando dois heterozigotos Aa, metade dos gametas leva A e metade leva a, e as combinações possíveis dão um quarto de AA, metade de Aa e um quarto de aa.",
+          "Quanto aos fenótipos, a proporção é de três dominantes para um recessivo. O quadro de Punnett organiza essas combinações. Para descobrir se um indivíduo dominante é homozigoto ou heterozigoto, faz-se o cruzamento-teste, com um recessivo aa.",
+        ],
+        quadro: [
+          "Genótipo: AA, Aa, aa · Fenótipo: o que se observa.",
+          "ƒ Aa × Aa → ¼ AA : ½ Aa : ¼ aa   (fenótipos 3 : 1)",
+          "Segregação: cada gameta leva 1 alelo de cada gene.",
+          "Cruzamento-teste: indivíduo dominante × aa.",
+        ],
+        exemplo: {
+          enunciado: "Em ervilhas, semente amarela (A) domina a verde (a). Cruzando duas plantas heterozigotas, que fração dos descendentes é amarela? E se o parceiro for aa?",
+          resolucao: [
+            "Aa × Aa: gametas A e a de cada lado → AA, Aa, Aa, aa.",
+            "Amarelas são AA ou Aa: 3 de 4, ou 75%. Verdes: 25%.",
+            "Aa × aa: gametas A, a contra a, a → Aa, Aa, aa, aa.",
+            "Metade amarela (50%) e metade verde: é a proporção do cruzamento-teste de um heterozigoto.",
+          ],
+        },
+        pergunta: { texto: "No cruzamento Aa × aa, a fração esperada de descendentes aa é…", opcoes: ["0", "1/4", "1/2", "3/4"], certa: 2, porque: "Aa produz gametas A e a (metade cada); aa produz só a. Metade dos filhos é Aa e metade é aa." },
+      },
+      {
+        titulo: "Segunda lei de Mendel e probabilidade",
+        fala: "Quando acompanhamos dois genes ao mesmo tempo, a probabilidade se torna a melhor ferramenta, e o quadro gigante de Punnett perde a utilidade.",
+        explicacao: [
+          "A segunda lei, a da segregação independente, afirma que genes em cromossomos diferentes se distribuem nos gametas de forma independente um do outro. Um indivíduo AaBb produz, portanto, quatro tipos de gametas em proporções iguais: AB, Ab, aB e ab, cada um com um quarto de probabilidade.",
+          "A grande simplificação é tratar cada gene separadamente e multiplicar as probabilidades, já que os eventos são independentes. Em um cruzamento di-híbrido AaBb por AaBb, a proporção fenotípica clássica é de nove para três para três para um.",
+          "Atenção ao limite da lei: ela vale para genes em cromossomos diferentes ou muito distantes no mesmo cromossomo. Genes próximos tendem a ser herdados juntos, o que se chama de ligação gênica, e as proporções mudam.",
+        ],
+        quadro: [
+          "AaBb produz AB, Ab, aB, ab — ¼ cada (genes independentes).",
+          "ƒ AaBb × AaBb → 9 A_B_ : 3 A_bb : 3 aaB_ : 1 aabb",
+          "Eventos independentes: multiplique as probabilidades.",
+          "Genes ligados (mesmo cromossomo, próximos) violam a independência.",
+        ],
+        exemplo: {
+          enunciado: "No cruzamento AaBb × AaBb, qual a probabilidade de descendente com fenótipo dominante nos dois genes? E de aabb?",
+          resolucao: [
+            "Para cada gene, Aa × Aa dá ¾ dominante e ¼ recessivo (o mesmo para B).",
+            "P(A_ e B_) = ¾ × ¾ = 9/16.",
+            "P(aa e bb) = ¼ × ¼ = 1/16.",
+            "Conferência: 9 + 3 + 3 + 1 = 16 combinações, que é a proporção 9:3:3:1.",
+          ],
+        },
+        pergunta: { texto: "No cruzamento AaBb × aabb, a probabilidade de descendente aabb é…", opcoes: ["1/16", "1/8", "1/4", "1/2"], certa: 2, porque: "Aa × aa → ½ aa; Bb × bb → ½ bb. Independentes: ½ × ½ = ¼." },
+      },
+      {
+        titulo: "Meiose e variabilidade",
+        fala: "A reprodução sexuada só funciona porque existe um tipo especial de divisão que reduz pela metade o número de cromossomos: a meiose.",
+        explicacao: [
+          "Na mitose, uma célula dá origem a duas células geneticamente idênticas, com o mesmo número de cromossomos. É o processo do crescimento e da renovação dos tecidos. Na meiose, uma célula diploide passa por duas divisões consecutivas e origina quatro células haploides, os gametas, geneticamente diferentes entre si.",
+          "A variabilidade surge de dois mecanismos. O primeiro é o crossing-over, a troca de segmentos entre cromossomos homólogos na prófase I. O segundo é a segregação independente dos cromossomos homólogos na anáfase I, em que cada par se orienta ao acaso.",
+          "Só a segregação independente já gera um número enorme de combinações: com n pares de cromossomos, há dois elevado a n gametas possíveis. Na espécie humana, com vinte e três pares, isso dá mais de oito milhões, antes mesmo de contar o crossing-over e a fecundação.",
+        ],
+        quadro: [
+          "Mitose: 1 célula 2n → 2 células 2n idênticas.",
+          "Meiose: 1 célula 2n → 4 células n, diferentes entre si.",
+          "Variabilidade: crossing-over (prófase I) + segregação independente (anáfase I).",
+          "ƒ gametas possíveis (sem crossing-over) = 2ⁿ",
+        ],
+        exemplo: {
+          enunciado: "Quantos tipos de gametas, no mínimo, um ser humano pode produzir apenas pela segregação independente dos cromossomos? (n = 23)",
+          resolucao: [
+            "Cada par de homólogos se orienta ao acaso: 2 possibilidades por par.",
+            "Os pares são independentes, então multiplicam-se: 2 × 2 × … (23 vezes) = 2²³.",
+            "2²³ = 8.388.608.",
+            "Esse número ainda ignora o crossing-over e a combinação dos dois gametas na fecundação.",
+          ],
+        },
+        pergunta: { texto: "Uma célula 2n passa por meiose completa. Quantas células, e com que ploidia, resultam?", opcoes: ["2 células 2n", "2 células n", "4 células n", "4 células 2n"], certa: 2, porque: "A meiose tem duas divisões e reduz a ploidia: quatro células haploides (n)." },
+      },
+      {
+        titulo: "Genética de populações: Hardy-Weinberg",
+        fala: "Fechando o curso, saímos do indivíduo para a população: como as frequências dos alelos se comportam de uma geração para outra?",
+        explicacao: [
+          "O princípio de Hardy-Weinberg diz que, numa população grande, com cruzamentos ao acaso, sem mutação, migração nem seleção, as frequências alélicas se mantêm constantes ao longo das gerações, e as frequências genotípicas atingem proporções previsíveis em uma única geração.",
+          "Para um gene com dois alelos, de frequências p e q, com p mais q igual a um, as frequências dos genótipos são p ao quadrado, dois p q e q ao quadrado, e essas somam um. Daí se calcula a proporção de heterozigotos, que não são visíveis no fenótipo, a partir da frequência do fenótipo recessivo.",
+          "O valor do modelo está nos desvios. Se as frequências observadas diferem das esperadas, alguma das condições está sendo violada: há seleção, endogamia, migração ou deriva genética. O princípio funciona como uma hipótese nula da evolução.",
+        ],
+        quadro: [
+          "ƒ p + q = 1",
+          "ƒ p² + 2pq + q² = 1   (AA, Aa, aa)",
+          "Hipóteses: população grande, acasalamento ao acaso, sem mutação, migração ou seleção.",
+          "Desvios do equilíbrio revelam seleção, endogamia, migração ou deriva.",
+        ],
+        exemplo: {
+          enunciado: "Uma doença recessiva afeta 4 em cada 100 pessoas (aa = 0,04). Qual a frequência de portadores (Aa), supondo equilíbrio de Hardy-Weinberg?",
+          resolucao: [
+            "q² = 0,04, então q = √0,04 = 0,2.",
+            "p = 1 − q = 0,8.",
+            "Portadores: 2pq = 2 × 0,8 × 0,2 = 0,32.",
+            "Conferência: p² + 2pq + q² = 0,64 + 0,32 + 0,04 = 1. Há 32% de portadores, oito vezes mais do que de afetados.",
+          ],
+        },
+        pergunta: { texto: "Se q = 0,1 para um alelo recessivo, a frequência de indivíduos aa esperada é…", opcoes: ["0,1", "0,01", "0,18", "0,2"], certa: 1, porque: "aa = q² = 0,1² = 0,01, ou 1%." },
+      },
+    ],
+  },
+
+  /* ------------------------------------------------------- MICROECONOMIA */
+  {
+    id: "microeconomia",
+    titulo: "Microeconomia: mercados, elasticidade e lucro",
+    resumo: "Oferta e demanda, elasticidade, custos, concorrência perfeita e monopólio, com contas e gráficos mentais.",
+    modo: "financas",
+    professor: "aurelio",
+    nivel: "graduacao",
+    minutos: 40,
+    tags: ["economia", "microeconomia", "oferta", "demanda", "elasticidade", "monopolio", "custo", "lucro", "mercado", "faculdade", "universidade", "usp"],
+    fontes: [],
+    passos: [
+      {
+        titulo: "Oferta, demanda e equilíbrio",
+        fala: "A microeconomia começa com uma pergunta simples: como um mercado decide quanto se produz e a que preço?",
+        explicacao: [
+          "A curva de demanda mostra quanto os consumidores querem comprar a cada preço, e é decrescente: preço maior, quantidade demandada menor. A curva de oferta mostra quanto os produtores querem vender, e é crescente. O preço de equilíbrio é aquele em que as duas quantidades coincidem.",
+          "Fora do equilíbrio, o mercado tende a se ajustar. Se o preço está acima do equilíbrio, há excesso de oferta e os vendedores baixam o preço; se está abaixo, há escassez e o preço sobe. Quando algo muda de fato, como a renda dos consumidores ou o custo de um insumo, é a curva inteira que se desloca, e não só o ponto.",
+          "Intervenções como o preço teto, abaixo do equilíbrio, geram escassez, porque a quantidade demandada ao preço fixado supera a ofertada. Entender esse mecanismo é mais importante do que decorar gráficos.",
+        ],
+        quadro: [
+          "Demanda: P ↑ ⇒ Qd ↓ · Oferta: P ↑ ⇒ Qs ↑.",
+          "ƒ Equilíbrio: Qd(P*) = Qs(P*)",
+          "Mudou renda, gosto, custo, tecnologia → a CURVA desloca.",
+          "Mudou só o preço → movimento ao longo da curva.",
+          "Preço teto abaixo do equilíbrio → escassez.",
+        ],
+        exemplo: {
+          enunciado: "Qd = 100 − 2P e Qs = 20 + 2P. Ache o equilíbrio e o efeito de um preço teto de 15.",
+          resolucao: [
+            "Iguale: 100 − 2P = 20 + 2P → 80 = 4P → P* = 20.",
+            "Quantidade: Q* = 100 − 2·20 = 60 (confira: 20 + 2·20 = 60).",
+            "Com teto P = 15: Qd = 100 − 30 = 70 e Qs = 20 + 30 = 50.",
+            "Escassez de 70 − 50 = 20 unidades: os consumidores querem mais do que os produtores ofertam.",
+          ],
+        },
+        pergunta: { texto: "A renda dos consumidores sobe e o bem é normal. O que acontece com preço e quantidade de equilíbrio?", opcoes: ["Ambos caem", "Preço sobe e quantidade cai", "Ambos sobem", "Nada muda"], certa: 2, porque: "A demanda se desloca para a direita. Com oferta inalterada, o novo equilíbrio tem preço e quantidade maiores." },
+      },
+      {
+        titulo: "Elasticidade",
+        fala: "Saber que a demanda cai quando o preço sobe é pouco. A pergunta útil é: cai quanto? A elasticidade responde.",
+        explicacao: [
+          "A elasticidade-preço da demanda é a variação percentual da quantidade dividida pela variação percentual do preço. Como a demanda é decrescente, o valor é negativo, e em geral se analisa o módulo. Se o módulo é maior que um, a demanda é elástica: a quantidade reage mais que proporcionalmente. Se é menor que um, é inelástica.",
+          "Isso tem uma consequência direta sobre a receita. Quando a demanda é inelástica, aumentar o preço faz a receita crescer, porque a perda de quantidade é pequena. Quando é elástica, aumentar o preço reduz a receita. Bens com poucos substitutos e essenciais tendem a ser inelásticos.",
+          "Uma ressalva importante: a elasticidade não é a inclinação da curva. Em uma demanda linear, a elasticidade varia ao longo da reta, e é unitária no ponto médio.",
+        ],
+        quadro: [
+          "ƒ E = (ΔQ/Q) / (ΔP/P) = %ΔQ / %ΔP",
+          "|E| > 1 elástica · |E| < 1 inelástica · |E| = 1 unitária.",
+          "Inelástica: P ↑ ⇒ receita ↑ · Elástica: P ↑ ⇒ receita ↓.",
+          "Mais substitutos e mais tempo → mais elástica.",
+        ],
+        exemplo: {
+          enunciado: "O preço de um bem sobe de R$ 10 para R$ 12 e a quantidade vendida cai de 100 para 90. Calcule a elasticidade e o efeito sobre a receita.",
+          resolucao: [
+            "%ΔP = (12 − 10)/10 = +20%.",
+            "%ΔQ = (90 − 100)/100 = −10%.",
+            "E = −10% / 20% = −0,5, em módulo 0,5 < 1: demanda inelástica.",
+            "Receita: antes 10 × 100 = R$ 1.000; depois 12 × 90 = R$ 1.080. A receita subiu, como previsto.",
+          ],
+        },
+        pergunta: { texto: "A demanda é elástica (|E| = 2). A loja aumenta o preço em 5%. A receita…", opcoes: ["Sobe", "Cai", "Fica igual", "Não dá para saber"], certa: 1, porque: "Com |E| = 2, a quantidade cai cerca de 10%, mais que os 5% do preço. A receita (P × Q) diminui." },
+      },
+      {
+        titulo: "Custos e maximização de lucro",
+        fala: "Uma empresa competitiva tem de responder a uma só pergunta: quanto produzir. A resposta vem do custo marginal.",
+        explicacao: [
+          "O custo marginal é o custo de produzir uma unidade adicional. A receita marginal, para uma empresa que toma o preço como dado, é o próprio preço. Enquanto cada unidade adicional rende mais do que custa, vale produzi-la. O lucro é máximo quando a receita marginal iguala o custo marginal.",
+          "Daí o resultado fundamental da concorrência perfeita: a empresa produz a quantidade em que o preço é igual ao custo marginal, desde que o preço cubra o custo variável médio. Custos fixos já pagos, os custos afundados, não entram nessa decisão, porque não mudam com a quantidade.",
+          "O lucro é a receita total menos o custo total. Calcular os dois no ponto escolhido é o que confirma se a empresa realmente está lucrando, ou apenas minimizando prejuízo.",
+        ],
+        quadro: [
+          "ƒ CMg = dCT/dq        RMg = P (concorrência)",
+          "ƒ Máximo lucro: RMg = CMg",
+          "Lucro = RT − CT",
+          "Custo afundado não entra na decisão marginal.",
+        ],
+        exemplo: {
+          enunciado: "CT(q) = 100 + 10q + q². O preço de mercado é P = 50. Quanto produzir e qual o lucro?",
+          resolucao: [
+            "CMg = dCT/dq = 10 + 2q.",
+            "P = CMg: 50 = 10 + 2q → q = 20.",
+            "Receita: 50 × 20 = 1.000. Custo: 100 + 200 + 400 = 700.",
+            "Lucro = 1.000 − 700 = 300.",
+          ],
+        },
+        pergunta: { texto: "Uma empresa competitiva produz onde…", opcoes: ["Receita total é máxima", "Preço é igual ao custo marginal", "Custo médio é mínimo, sempre", "Custo fixo é zero"], certa: 1, porque: "Lucro máximo exige RMg = CMg, e para a empresa tomadora de preço RMg = P." },
+      },
+      {
+        titulo: "Concorrência perfeita e monopólio",
+        fala: "Por fim, comparamos dois extremos: o mercado com muitos competidores e o mercado com um único vendedor.",
+        explicacao: [
+          "Um monopolista enfrenta a demanda do mercado inteiro. Para vender mais, precisa baixar o preço de todas as unidades, e por isso a receita marginal fica abaixo do preço. Ele maximiza o lucro onde a receita marginal iguala o custo marginal, e então cobra, na curva de demanda, o preço correspondente a essa quantidade.",
+          "O resultado é uma quantidade menor e um preço maior do que na concorrência perfeita. Existem consumidores dispostos a pagar mais do que custa produzir, mas que ficam sem o bem. Essa perda de bem-estar, que ninguém captura, é o peso morto do monopólio, e é a razão econômica da regulação e da defesa da concorrência.",
+          "Um cuidado: nem todo monopólio é danoso por si só. Monopólios naturais, em que um único produtor é mais barato do que vários, como em redes de distribuição, são o caso em que a regulação de preços faz mais sentido do que tentar impor concorrência.",
+        ],
+        quadro: [
+          "Monopólio: RMg < P · Maximiza em RMg = CMg.",
+          "Q monopólio < Q concorrência · P monopólio > P concorrência.",
+          "ƒ Peso morto = ½ · (P_m − CMg) · (Q_c − Q_m)   (demanda e custo marginal lineares)",
+          "Monopólio natural → regulação de preços.",
+        ],
+        exemplo: {
+          enunciado: "Demanda P = 100 − Q, custo marginal constante CMg = 20. Compare monopólio e concorrência perfeita.",
+          resolucao: [
+            "Concorrência: P = CMg → 100 − Q = 20 → Q = 80, P = 20.",
+            "Monopólio: RT = (100 − Q)Q = 100Q − Q², logo RMg = 100 − 2Q. Com RMg = CMg: 100 − 2Q = 20 → Q = 40.",
+            "Preço do monopolista: P = 100 − 40 = 60. Lucro = (60 − 20) × 40 = 1.600.",
+            "Peso morto = ½ × (60 − 20) × (80 − 40) = ½ × 40 × 40 = 800.",
+          ],
+        },
+        pergunta: { texto: "Em relação à concorrência perfeita, um monopolista (sem discriminação de preço) tende a…", opcoes: ["Produzir mais e cobrar menos", "Produzir menos e cobrar mais", "Produzir o mesmo e cobrar o mesmo", "Produzir mais e cobrar mais"], certa: 1, porque: "Como RMg < P, o ponto RMg = CMg ocorre em quantidade menor, e o preço lido na demanda é maior." },
+      },
+    ],
+  },
+
+  /* ------------------------------------------------------- LÓGICA E DISCRETA */
+  {
+    id: "discreta",
+    titulo: "Lógica e Matemática Discreta",
+    resumo: "Proposições, contagem, indução matemática e o princípio da casa dos pombos, a base de qualquer curso de computação.",
+    modo: "estudos",
+    professor: "aurelio",
+    nivel: "graduacao",
+    minutos: 40,
+    tags: ["logica", "discreta", "proposicao", "contagem", "combinatoria", "inducao", "conjuntos", "demonstracao", "matematica", "faculdade", "universidade", "usp", "computacao"],
+    fontes: [],
+    passos: [
+      {
+        titulo: "Proposições e equivalências",
+        fala: "A matemática se apoia numa lógica precisa. Antes de provar qualquer coisa, é preciso saber o que significa dizer que uma afirmação é verdadeira.",
+        explicacao: [
+          "Uma proposição é uma sentença que é verdadeira ou falsa, e nunca as duas. Com os conectivos, formamos proposições compostas: a negação, a conjunção, que significa e, a disjunção, que significa ou inclusivo, e a implicação, lida como se p então q.",
+          "A implicação costuma confundir. A afirmação p implica q só é falsa em uma situação: quando p é verdadeira e q é falsa. Se p é falsa, a implicação é verdadeira, por vacuidade. Ela é equivalente a não p ou q, o que permite reescrevê-la com os outros conectivos.",
+          "Duas fórmulas são equivalentes quando têm a mesma tabela-verdade. As leis de De Morgan dizem que negar uma conjunção equivale à disjunção das negações, e vice-versa. A contrapositiva de p implica q, que é não q implica não p, é sempre equivalente à original, e é a base da prova por contraposição. A recíproca, q implica p, não é.",
+        ],
+        quadro: [
+          "ƒ p → q  ≡  ¬p ∨ q   (falsa só se p é V e q é F)",
+          "ƒ ¬(p ∧ q) ≡ ¬p ∨ ¬q       ¬(p ∨ q) ≡ ¬p ∧ ¬q   (De Morgan)",
+          "Contrapositiva: p → q ≡ ¬q → ¬p.",
+          "Recíproca (q → p) NÃO é equivalente.",
+        ],
+        exemplo: {
+          enunciado: "Mostre pela tabela-verdade que ¬(p ∧ q) ≡ ¬p ∨ ¬q.",
+          resolucao: [
+            "Há quatro linhas: (p, q) = (V,V), (V,F), (F,V), (F,F).",
+            "p ∧ q vale V, F, F, F; logo ¬(p ∧ q) vale F, V, V, V.",
+            "¬p vale F, F, V, V; ¬q vale F, V, F, V; logo ¬p ∨ ¬q vale F, V, V, V.",
+            "As colunas coincidem nas quatro linhas: as fórmulas são equivalentes.",
+          ],
+        },
+        pergunta: { texto: "A contrapositiva de “se chove, então a rua molha” é…", opcoes: ["Se a rua molha, então chove", "Se não chove, então a rua não molha", "Se a rua não molha, então não chove", "Se chove, então a rua não molha"], certa: 2, porque: "A contrapositiva de p → q é ¬q → ¬p. As outras opções são a recíproca, a inversa e uma afirmação incompatível com a original." },
+      },
+      {
+        titulo: "Conjuntos e contagem",
+        fala: "Contar bem é uma habilidade central em computação, probabilidade e estatística. A combinatória permite contar sem listar.",
+        explicacao: [
+          "Para dois conjuntos, o número de elementos da união é a soma dos tamanhos menos o tamanho da interseção. Isso é a inclusão e exclusão, e evita contar duas vezes o que está nos dois conjuntos.",
+          "O princípio multiplicativo diz que, se uma escolha tem m maneiras e outra tem n, independentes, juntas têm m vezes n. As permutações contam ordenações de n objetos distintos, em n fatorial maneiras. As combinações contam escolhas sem ordem, e valem n fatorial dividido por k fatorial vezes n menos k fatorial.",
+          "Para escolher entre permutação e combinação, pergunte-se: a ordem importa? Uma senha em que a ordem importa usa o princípio multiplicativo ou arranjos. Escolher uma comissão em que a ordem não importa usa combinações.",
+        ],
+        quadro: [
+          "ƒ |A ∪ B| = |A| + |B| − |A ∩ B|",
+          "Princípio multiplicativo: m maneiras × n maneiras = m·n.",
+          "ƒ Permutações de n: n!",
+          "ƒ C(n, k) = n! / (k! (n − k)!)",
+          "A ordem importa? Sim → multiplicar/arranjar · Não → combinação.",
+        ],
+        exemplo: {
+          enunciado: "Numa turma de 60 alunos, 35 estudam inglês, 28 estudam espanhol e 10 estudam os dois. Quantos não estudam nenhum? E quantas senhas de 4 dígitos distintos existem?",
+          resolucao: [
+            "União: 35 + 28 − 10 = 53 alunos estudam pelo menos um idioma.",
+            "Nenhum: 60 − 53 = 7 alunos.",
+            "Senha de 4 dígitos distintos (a ordem importa): 10 × 9 × 8 × 7 = 5.040.",
+            "Comissão de 3 entre 10 pessoas (ordem não importa): C(10, 3) = 10·9·8 / 3! = 120.",
+          ],
+        },
+        pergunta: { texto: "De quantas maneiras se escolhe uma comissão de 2 pessoas entre 6?", opcoes: ["12", "15", "30", "36"], certa: 1, porque: "C(6, 2) = 6·5/2 = 15. Como a ordem não importa, divide-se os 30 pares ordenados por 2." },
+      },
+      {
+        titulo: "Indução matemática",
+        fala: "Como provar que uma propriedade vale para infinitos números? A indução é a técnica que transforma uma prova infinita em duas verificações finitas.",
+        explicacao: [
+          "A indução funciona como uma fileira de dominós. Se o primeiro cai, e se a queda de qualquer dominó derruba o seguinte, então todos caem. Em termos matemáticos, prova-se a base, a propriedade para o primeiro valor, e o passo indutivo: assumindo que vale para n, a hipótese de indução, demonstra-se que vale para n mais um.",
+          "O erro clássico é esquecer a base, ou usar na prova do passo algo que só seria verdade se o resultado já estivesse demonstrado. A hipótese de indução é uma suposição legítima apenas para o n escolhido, e o trabalho é transformar a expressão de n mais um em algo que contenha a de n.",
+          "A indução aparece em toda a computação: para provar a correção de algoritmos recursivos, de laços com invariantes e as fórmulas de somatórios.",
+        ],
+        quadro: [
+          "1) Base: vale para n = n₀.",
+          "2) Passo: se vale para n (hipótese), então vale para n + 1.",
+          "ƒ Conclusão: vale para todo n ≥ n₀.",
+          "Esquecer a base invalida a prova.",
+        ],
+        exemplo: {
+          enunciado: "Prove por indução que 1 + 2 + … + n = n(n + 1)/2.",
+          resolucao: [
+            "Base (n = 1): lado esquerdo = 1; lado direito = 1·2/2 = 1. ✓",
+            "Hipótese: 1 + … + n = n(n + 1)/2.",
+            "Passo: 1 + … + n + (n + 1) = n(n + 1)/2 + (n + 1) = (n + 1)(n/2 + 1) = (n + 1)(n + 2)/2.",
+            "Isso é a fórmula com n + 1 no lugar de n. Logo vale para todo n ≥ 1. ∎",
+          ],
+        },
+        pergunta: { texto: "No passo indutivo, a hipótese de indução é…", opcoes: ["A tese para n + 1", "A suposição de que a propriedade vale para n", "A verificação do caso n = 1", "A negação da tese"], certa: 1, porque: "Supõe-se P(n) verdadeira e, a partir disso, prova-se P(n + 1). A verificação de n = 1 é a base." },
+      },
+      {
+        titulo: "Casa dos pombos",
+        fala: "Fechamos com um princípio quase trivial, e por isso mesmo poderosíssimo: se há mais pombos do que casas, alguma casa tem mais de um pombo.",
+        explicacao: [
+          "O princípio da casa dos pombos diz que, ao distribuir n mais um objetos em n caixas, alguma caixa recebe pelo menos dois. Na forma geral, ao distribuir m objetos em n caixas, alguma caixa recebe pelo menos o teto de m sobre n objetos.",
+          "A graça está em identificar quem são os pombos e quem são as casas. É uma técnica de existência: não diz qual caixa tem o excesso, só garante que existe. Por isso aparece em provas sobre repetições, colisões em tabelas hash e compressão de dados.",
+          "Essa é uma ótima ilustração do que significa provar em matemática: uma afirmação sobre qualquer distribuição possível, verificada sem examinar nenhuma delas.",
+        ],
+        quadro: [
+          "n + 1 objetos em n caixas ⇒ alguma caixa tem ≥ 2.",
+          "ƒ m objetos em n caixas ⇒ alguma caixa tem ≥ ⌈m / n⌉",
+          "Passo-chave: definir quem são as caixas.",
+          "Prova de existência: não diz qual caixa.",
+        ],
+        exemplo: {
+          enunciado: "Num grupo de 25 pessoas, prove que pelo menos 3 nasceram no mesmo mês.",
+          resolucao: [
+            "Caixas: os 12 meses do ano. Objetos: as 25 pessoas.",
+            "Pelo princípio geral, alguma caixa tem pelo menos ⌈25/12⌉ pessoas.",
+            "25/12 ≈ 2,08, e o teto é 3.",
+            "Logo existe um mês com pelo menos 3 aniversariantes. ∎",
+          ],
+        },
+        pergunta: { texto: "Quantas pessoas são necessárias, no mínimo, para garantir que duas façam aniversário no mesmo dia da semana?", opcoes: ["7", "8", "14", "15"], certa: 1, porque: "Há 7 caixas (dias da semana). Com 8 pessoas, alguma caixa recebe pelo menos duas." },
+      },
+    ],
+  },
 ];

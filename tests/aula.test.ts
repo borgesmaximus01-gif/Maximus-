@@ -6,8 +6,8 @@ import { frases } from "../src/components/Aula";
 
 describe("aulas de graduação", () => {
   const uni = CURSOS.filter((c) => c.nivel === "graduacao");
-  it("há cinco aulas universitárias, com ids únicos", () => {
-    expect(uni.map((c) => c.id).sort()).toEqual(["algebra-linear", "algoritmos", "calculo", "mecanica", "probabilidade"]);
+  it("há nove aulas universitárias, com ids únicos", () => {
+    expect(uni.map((c) => c.id).sort()).toEqual(["algebra-linear", "algoritmos", "biologia", "calculo", "discreta", "mecanica", "microeconomia", "probabilidade", "quimica"]);
     expect(new Set(CURSOS.map((c) => c.id)).size).toBe(CURSOS.length);
   });
   it("todo passo tem explicação, quadro, exemplo resolvido e pergunta coerente", () => {

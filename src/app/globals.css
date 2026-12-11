@@ -1366,3 +1366,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .lousa .tex-bloco { margin: 4px 0; overflow-x: auto; }
 .lousa math { font-size: 1.15em; }
 .pedido-aula .erro { color: var(--danger); }
+.pratica { display: grid; gap: 12px; padding: 14px 16px; border: 1px solid var(--line-strong); background: rgba(230, 187, 90, 0.04); margin-bottom: 14px; }
+.pratica .sec { margin: 0; }
+.pratica-enun { font: 500 1.1rem / 1.5 var(--display); color: #fff; }
+.pratica-lista { margin: 0; }

@@ -10,6 +10,8 @@ import { montarAula } from "@/lib/aulaLivre";
 import { PALCO_VAZIO, definirPalco, limparPalco } from "@/lib/aulaPalco";
 import { cabecalhosIA, temIA } from "@/lib/conselho";
 import Markdown from "./Markdown";
+import Pratica from "./Pratica";
+import { lerEstados, registrarAula, salvarEstados } from "@/lib/pratica";
 import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
@@ -244,6 +246,7 @@ export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, te
     return (
       <div className="panel" role="tabpanel">
         <p className="lead">Aulas de nível de graduação: o professor explica em voz alta na sala ao lado, a lousa escreve cada ponto e cada fórmula, ele resolve um exemplo com você e confere o que você entendeu.</p>
+        <Pratica hojeIso={hojeIso} />
         <form
           className="pedido-aula"
           onSubmit={(e) => {
@@ -407,6 +410,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
   };
   const terminar = () => {
     onChange((s) => concluirAula(s, curso.id, nota));
+    salvarEstados(registrarAula(lerEstados(), curso.id, nota, hojeIso)); // agenda a revisão espaçada dos tópicos desta aula
     setFim(true);
     definirPalco({ ativo: true, titulo: "Fim da aula", linhas: [`Você acertou ${acertos} de ${nPerguntas} (${nota}%).`], falando: false, passo: total, total });
   };
