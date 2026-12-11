@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { apagarProjeto, carregarProjeto, lerProjeto, projetoDoArquivo, projetoParaArquivo, projetoVazio, salvarProjeto, type Projeto } from "@/lib/fabrica/projeto";
-import { baixar } from "./fabrica/ui";
+import { resumoParaIA } from "@/lib/estudo/analise";
+import { baixar, ReferenciasContext } from "./fabrica/ui";
 import { NOME_SECAO, SECOES, type ChaveProjeto, type Secao } from "./fabrica/tipos";
 import Ideias from "./fabrica/Ideias";
+import Estudo from "./fabrica/Estudo";
 import Roteiro from "./fabrica/Roteiro";
 import Ebook from "./fabrica/Ebook";
 import Curso from "./fabrica/Curso";
@@ -45,9 +47,11 @@ export default function Fabrica({ onEditarVideo }: { onEditarVideo: (linhas: str
 
   const mudar = <C extends ChaveProjeto>(c: C, parte: Partial<Projeto[C]>) => setP((x) => ({ ...x, [c]: { ...x[c], ...parte } }));
   const aviso = (m: string) => setMsg(m);
+  const referencias = useMemo(() => (p.estudos.usar ? resumoParaIA(p.estudos.lista) : ""), [p.estudos]);
   const comum = { irPara: setSecao, aviso, projeto: p, mudar };
 
   return (
+    <ReferenciasContext.Provider value={referencias}>
     <div className="panel fabrica">
       <p className="lead">Da ideia ao produto à venda: vídeo, e-book, curso, campanha e funil. Tudo começa com modelos prontos e, com o Conselho de IAs ligado, os seus modelos escrevem por cima. O trabalho fica neste navegador.</p>
       <div className="seg-btns" role="group" aria-label="Ferramentas da Fábrica">
@@ -69,6 +73,7 @@ export default function Fabrica({ onEditarVideo }: { onEditarVideo: (linhas: str
       )}
 
       {secao === "ideias" && <Ideias d={p.ideias} set={(x) => mudar("ideias", x)} {...comum} />}
+      {secao === "estudos" && <Estudo d={p.estudos} set={(x) => mudar("estudos", x)} {...comum} />}
       {secao === "video" && <Roteiro d={p.roteiro} set={(x) => mudar("roteiro", x)} onEditarVideo={onEditarVideo} {...comum} />}
       {secao === "ebook" && <Ebook d={p.ebook} set={(x) => mudar("ebook", x)} {...comum} />}
       {secao === "curso" && <Curso d={p.curso} set={(x) => mudar("curso", x)} {...comum} />}
@@ -119,5 +124,6 @@ export default function Fabrica({ onEditarVideo }: { onEditarVideo: (linhas: str
         </div>
       </section>
     </div>
+    </ReferenciasContext.Provider>
   );
 }

@@ -16,6 +16,18 @@ const PLAT = Object.keys(PLATAFORMAS) as [keyof typeof PLATAFORMAS, ...(keyof ty
 const Capitulo = z.object({ titulo: t(160), resumo: t(400), texto: t(30_000) });
 const Aula = z.object({ titulo: t(160), formato: z.enum(["vídeo", "leitura", "prática"]).catch("vídeo"), minutos: n(1, 240, 10), objetivo: t(300), roteiro: t(6000).optional() });
 const Modulo = z.object({ titulo: t(200), objetivo: t(300), aulas: z.array(Aula).max(8).catch([]), entrega: t(300), revisao: z.array(z.string().max(300)).max(6).catch([]) });
+const EstudoS = z.object({
+  nome: t(80),
+  origem: z.enum(["youtube", "importado"]).catch("importado"),
+  criadoEm: t(10),
+  n: n(0, 300, 0),
+  licoes: z.array(z.string().max(500)).max(16).catch([]),
+  ganhadores: z.array(z.string().max(20)).max(12).catch([]),
+  titulosTop: z.array(z.object({ titulo: t(160), canal: t(80).optional(), views: n(0, 1e12, 0) })).max(10).catch([]),
+  palavras: z.array(z.string().max(40)).max(12).catch([]),
+  tags: z.array(z.string().max(40)).max(12).catch([]),
+  duracaoTop: n(0, 172_800, 0).optional(),
+});
 const Lead = z.object({
   id: t(40),
   nome: t(80),
@@ -41,6 +53,7 @@ export const ProjetoSchema = z
     marketing: z
       .object({ produto: t(120), publico: t(120), dor: t(240), beneficio: t(240), oferta: t(240), cta: t(120), marca: t(80), rodada: n(0, 9999, 0), texto: t(8_000) })
       .catch({ produto: "", publico: "", dor: "", beneficio: "", oferta: "", cta: "", marca: "", rodada: 0, texto: "" }),
+    estudos: z.object({ lista: z.array(EstudoS).max(6).catch([]), usar: z.boolean().catch(true) }).catch({ lista: [], usar: true }),
     vendas: z
       .object({
         produto: t(120),

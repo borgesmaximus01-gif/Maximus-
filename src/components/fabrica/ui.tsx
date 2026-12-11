@@ -1,8 +1,11 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { iaDisponivel, pedirIA } from "@/lib/fabrica/cliente";
 import type { Tarefa } from "@/lib/fabrica/ia";
+
+/** Resumo do Estudo de conteúdo, entregue pela Fábrica a todo botão de IA (vazio quando não há estudo ou ele foi desligado). */
+export const ReferenciasContext = createContext("");
 
 /** Peças comuns da Fábrica: campo de formulário, baixar arquivo, copiar e botão que pede texto à IA. */
 
@@ -98,6 +101,7 @@ export function BotaoIA({ tarefa, dados, rotulo, aoTexto, desligado }: { tarefa:
   const [ia, setIa] = useState(false);
   const [espera, setEspera] = useState(false);
   const [erro, setErro] = useState("");
+  const referencias = useContext(ReferenciasContext);
   const ctrl = useRef<AbortController | null>(null);
   useEffect(() => {
     setIa(iaDisponivel());
@@ -109,7 +113,7 @@ export function BotaoIA({ tarefa, dados, rotulo, aoTexto, desligado }: { tarefa:
     ctrl.current = c;
     setErro("");
     setEspera(true);
-    const r = await pedirIA(tarefa, dados(), c.signal);
+    const r = await pedirIA(tarefa, referencias ? { ...dados(), referencias } : dados(), c.signal);
     if (c.signal.aborted) return setEspera(false);
     setEspera(false);
     if (r.ok) aoTexto(r.texto);

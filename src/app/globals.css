@@ -1299,3 +1299,10 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 @media (max-width: 560px) { .fab-linha { grid-template-columns: 1fr; } .fab-linha .note { grid-column: 1; } }
 .imp-fabrica { display: grid; gap: 8px; justify-items: start; border-top: 1px solid var(--line); padding-top: 12px; }
 .imp-fabrica p { color: var(--dim); font-size: 0.88rem; margin: 0; }
+
+/* fábrica: estudo de conteúdo */
+.fab-check { display: flex; gap: 10px; align-items: flex-start; font-size: 0.9rem; line-height: 1.45; }
+.fab-check input { margin-top: 3px; accent-color: var(--accent, #e6bb5a); }
+.fabrica details { border-top: 1px solid var(--line); padding: 8px 0; }
+.fabrica details > summary { cursor: pointer; }
+.fabrica details > summary:focus-visible { outline: 2px solid var(--gold, #e6bb5a); outline-offset: 2px; }

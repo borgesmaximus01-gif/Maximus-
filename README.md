@@ -64,6 +64,15 @@ O que você escreve fica só neste navegador, numa chave própria (`maximus.fabr
 
 **Editor de vídeo (Oficina › Mídia).** Além de corte, velocidade, cor, título e fades, agora tem: **formato** do vídeo final (original, vertical 9:16, quadrado 1:1, retrato 4:5, horizontal 16:9) com **zoom** e **enquadramento** horizontal e vertical; **legendas** (digite ou cole o roteiro e toque em "Espalhar no trecho", ou importe um `.srt`; ajuste início, fim e texto de cada uma; baixe o `.srt`) gravadas no vídeo; **prévia final** igual à exportação. WebM sem duração no cabeçalho (como o que o próprio editor exporta) passa a abrir.
 
+### Estudo de conteúdo (YouTube e listas de TikTok)
+
+A aba **Estudo** da Fábrica aprende com amostras reais do seu nicho, sem prometer o impossível: não existe “ler todo o YouTube e o TikTok”.
+
+- **YouTube:** pela API oficial (YouTube Data API v3), direto do navegador. Pega os 30 mais vistos do período e os 30 mais recentes do assunto, junta estatísticas, duração, tags e inscritos do canal e compara os campeões (views por dia) com o vídeo comum. Usa uma chave de API grátis (sem cartão; cota de 10.000 unidades por dia, cerca de 205 por estudo) ou a conta Google já conectada em Conexões. A chave fica só no navegador, fora do backup, e só viaja para o Google.
+- **TikTok, Shorts, Reels:** o TikTok não tem API aberta para estudar vídeos de outras pessoas, e raspar o site fere os termos dele. Por isso você cola ou importa a sua lista (TikTok Studio, planilha, anotações; tab, `;`, `|` ou vírgula, com ou sem cabeçalho) e ela passa pela mesma análise.
+- **Lições** (feitas por contas, sem IA): sinais de título que ficaram mais comuns entre os campeões, duração típica e faixa que mais rendeu, palavras e tags repetidas, vídeos que furaram a bolha dos inscritos. Com menos de 8 vídeos não há conclusão; até 20, só indício. Os números mostram o que anda junto com o sucesso; não provam a causa.
+- **Alimenta a IA:** estudos guardados entram como um bloco delimitado de “referências” nos pedidos de ideias, roteiro, títulos, capítulos, aulas e copy (desligável). Títulos de terceiros são tratados como dado, nunca como instrução, e a IA é orientada a não copiar.
+
 ## Código de honra, postura e métodos
 
 O MAXIMUS age como um comandante, não como um bajulador. Diante de uma meta, devolve uma **missão** (objetivo com número e prazo, padrão mínimo diário, marcos, primeira ordem para as próximas 24 horas) e cobra depois. Quando você pede validação ("estou certo?"), ele **examina antes de concordar**: veredito (certo, parcialmente certo ou errado) pelos testes de verdade, justiça, prudência e caridade, com a objeção mais forte contra você. O **código de honra** (`src/lib/codigo.ts`) tem doze artigos com base nas virtudes cardeais e teologais e referências bíblicas e do Catecismo; aparece em Espiritualidade e no prompt da IA. O caráter reúne, como virtudes, o melhor dos modelos que você admira (resistência, disciplina de tropa, formação clássica, rigor e serviço, lealdade de mordomo, antecipação); ele **não imita a voz** de ninguém, não atribui frases a pessoas reais e não toma partido político.
@@ -295,6 +304,7 @@ src/lib/videoia.ts        vídeo por IA: id seguro, estados, filtro de prompt
 src/components/Midia.tsx, EditorVideo.tsx, EditorAudio.tsx, GerarVideo.tsx
 src/lib/legendas.ts         legendas: SRT, espalhar o roteiro no trecho, legenda de cada instante
 src/lib/fabrica/            Fábrica: ideias, roteiro, e-book (EPUB/zip), curso, marketing, vendas, projeto salvo, pedidos à IA
+src/lib/estudo/              Estudo de conteúdo: coleta pela API do YouTube, lista importada (TikTok etc.), análise de padrões
 src/components/Fabrica.tsx, fabrica/   telas da Fábrica do Império
 src/lib/apiguard.ts, chatguard.ts   portarias compartilhadas das rotas POST
 src/lib/llmstream.ts, chatclient.ts conversa em fluxo (servidor e cliente)
