@@ -1,6 +1,7 @@
 import { z } from "./zod";
 import { argon2id } from "hash-wasm";
 import { sha256 as sha256Sync } from "@noble/hashes/sha2.js";
+import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
 import { entropyToMnemonic, mnemonicToEntropy, validateMnemonic } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/portuguese.js";
 
@@ -19,6 +20,12 @@ import { wordlist } from "@scure/bip39/wordlists/portuguese.js";
  *
  *  3) Prova de trabalho (a mesma da mineração). Toda chamada ao servidor precisa achar um nonce cujo
  *     SHA-256 comece com bits zero. Isso impõe um custo de CPU por requisição e trava robôs que inundam a rota.
+ *
+ *  4) Cifra em duas camadas (cascata). Os dados são cifrados com XChaCha20-Poly1305 e o resultado é cifrado de
+ *     novo com AES-256-GCM, cada uma com sua própria chave derivada da semente. Se um dia uma das duas cifras
+ *     fosse quebrada, a outra ainda protege. Antes disso o texto é preenchido (padmé) para não revelar o
+ *     tamanho real do backup. Tudo é simétrico de 256 bits: não há chave pública de curva elíptica, que é
+ *     justamente a parte do Bitcoin que um computador quântico quebraria.
  *
  * Envelope (duas peças no servidor, ambas inúteis sem a senha ou a frase):
  *   • índice  @ pid = HKDF(Argon2id(senha, nome), "id-indice")  guarda a semente cifrada com a senha.
@@ -138,24 +145,30 @@ export async function mestreDaSenha(nome: string, senha: string): Promise<Uint8A
   return out as Uint8Array;
 }
 
-export type ChavesIndice = { pid: string; pauth: string; wrap: CryptoKey };
+/** Par de chaves independentes: AES-256-GCM (camada externa) e XChaCha20-Poly1305 (camada interna). */
+export type Chave = { aes: CryptoKey; xc: Uint8Array };
+
+async function chaveDe(aesRaw: Uint8Array): Promise<Chave> {
+  const aes = await crypto.subtle.importKey("raw", aesRaw as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]);
+  return { aes, xc: await hkdf(aesRaw, "xchacha20") };
+}
+
+export type ChavesIndice = { pid: string; pauth: string; wrap: Chave };
 /** Da chave-mestra (senha) saem: endereço do índice, prova de posse do índice e a chave que embrulha a semente. */
 export async function chavesIndice(mestre: Uint8Array): Promise<ChavesIndice> {
   const [pid, pauth, wrapRaw] = await Promise.all([hkdf(mestre, "id-indice"), hkdf(mestre, "auth-indice"), hkdf(mestre, "embrulho")]);
-  const wrap = await crypto.subtle.importKey("raw", wrapRaw as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]);
-  return { pid: hex(pid), pauth: hex(pauth), wrap };
+  return { pid: hex(pid), pauth: hex(pauth), wrap: await chaveDe(wrapRaw) };
 }
 
-export type ChavesCofre = { vid: string; vauth: string; chave: CryptoKey; chaveCrua: string };
+export type ChavesCofre = { vid: string; vauth: string; chave: Chave; chaveCrua: string };
 /** Da semente saem: endereço do cofre, prova de posse do cofre e a chave AES que cifra os dados. */
 export async function chavesCofre(semente: Uint8Array): Promise<ChavesCofre> {
   const [vid, vauth, aes] = await Promise.all([hkdf(semente, "id"), hkdf(semente, "auth"), hkdf(semente, "aes")]);
-  const chave = await crypto.subtle.importKey("raw", aes as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]);
-  return { vid: hex(vid), vauth: hex(vauth), chave, chaveCrua: paraB64(aes) };
+  return { vid: hex(vid), vauth: hex(vauth), chave: await chaveDe(aes), chaveCrua: paraB64(aes) };
 }
 
-export async function chaveDeCrua(chaveCrua: string): Promise<CryptoKey> {
-  return crypto.subtle.importKey("raw", deB64(chaveCrua) as BufferSource, "AES-GCM", false, ["encrypt", "decrypt"]);
+export async function chaveDeCrua(chaveCrua: string): Promise<Chave> {
+  return chaveDe(deB64(chaveCrua));
 }
 
 /* ------------------------------------------------------------- senha fraca */
@@ -165,28 +178,77 @@ export function senhaFraca(senha: string): string | null {
   return null;
 }
 
-/* ------------------------------------------------------------- cifra AES-GCM */
-export async function cifrar(chave: CryptoKey, texto: string): Promise<{ iv: string; carga: string }> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chave, enc.encode(texto));
-  return { iv: paraB64(iv), carga: paraB64(c) };
+/* ------------------------------------------------------------- cifra em duas camadas */
+const AAD = enc.encode("maximus-cofre-v3");
+const PISO = 256; // tamanho mínimo do texto preenchido
+
+/** Padmé (Nikitin et al.): arredonda o tamanho para cima de um jeito que vaza pouco, com no máximo ~12% de sobra. */
+export function padme(tamanho: number): number {
+  if (tamanho <= PISO) return PISO;
+  const e = Math.floor(Math.log2(tamanho));
+  const s = Math.floor(Math.log2(e)) + 1;
+  const passo = 2 ** (e - s);
+  return Math.ceil(tamanho / passo) * passo;
 }
 
-export async function decifrar(chave: CryptoKey, iv: string, carga: string): Promise<string> {
-  const p = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(iv) as BufferSource }, chave, deB64(carga) as BufferSource);
-  return new TextDecoder().decode(p);
+function acolchoar(dados: Uint8Array): Uint8Array {
+  const total = padme(dados.length + 4);
+  const out = new Uint8Array(total);
+  new DataView(out.buffer).setUint32(0, dados.length, false);
+  out.set(dados, 4);
+  return out;
+}
+
+function desacolchoar(bytes: Uint8Array): Uint8Array {
+  if (bytes.length < 4) throw new Error("Cofre corrompido.");
+  const n = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(0, false);
+  if (n > bytes.length - 4) throw new Error("Cofre corrompido.");
+  return bytes.slice(4, 4 + n);
+}
+
+/** Cifra em cascata: preenche → XChaCha20-Poly1305 (nonce de 192 bits) → AES-256-GCM. O nonce vai dentro da carga. */
+async function selar(k: Chave, dados: Uint8Array): Promise<{ iv: string; carga: string }> {
+  const nonce = crypto.getRandomValues(new Uint8Array(24));
+  const interno = xchacha20poly1305(k.xc, nonce, AAD).encrypt(acolchoar(dados));
+  const meio = new Uint8Array(nonce.length + interno.length);
+  meio.set(nonce, 0);
+  meio.set(interno, nonce.length);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const externo = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: AAD as BufferSource }, k.aes, meio as BufferSource);
+  return { iv: paraB64(iv), carga: paraB64(externo) };
+}
+
+/** Abre as duas camadas. Se o registro for do formato anterior (só AES-GCM, sem camada interna), abre esse também. */
+async function abrir(k: Chave, iv: string, carga: string): Promise<Uint8Array> {
+  const ivB = deB64(iv) as BufferSource;
+  const cargaB = deB64(carga) as BufferSource;
+  let meio: Uint8Array;
+  try {
+    meio = new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: ivB, additionalData: AAD as BufferSource }, k.aes, cargaB));
+  } catch {
+    // formato anterior: AES-GCM simples, sem dados adicionais
+    return new Uint8Array(await crypto.subtle.decrypt({ name: "AES-GCM", iv: ivB }, k.aes, cargaB));
+  }
+  if (meio.length < 24 + 16) throw new Error("Cofre corrompido.");
+  const interno = xchacha20poly1305(k.xc, meio.slice(0, 24), AAD).decrypt(meio.slice(24));
+  return desacolchoar(interno);
+}
+
+export async function cifrar(chave: Chave, texto: string): Promise<{ iv: string; carga: string }> {
+  return selar(chave, enc.encode(texto));
+}
+
+export async function decifrar(chave: Chave, iv: string, carga: string): Promise<string> {
+  return new TextDecoder().decode(await abrir(chave, iv, carga));
 }
 
 /** Embrulha (cifra) a semente com a chave da senha, para guardar no índice. */
-export async function embrulharSemente(wrap: CryptoKey, semente: Uint8Array): Promise<{ iv: string; carga: string }> {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const c = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, wrap, semente as BufferSource);
-  return { iv: paraB64(iv), carga: paraB64(c) };
+export async function embrulharSemente(wrap: Chave, semente: Uint8Array): Promise<{ iv: string; carga: string }> {
+  return selar(wrap, semente);
 }
 
-export async function desembrulharSemente(wrap: CryptoKey, iv: string, carga: string): Promise<Uint8Array> {
-  const p = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(iv) as BufferSource }, wrap, deB64(carga) as BufferSource);
-  return new Uint8Array(p);
+export async function desembrulharSemente(wrap: Chave, iv: string, carga: string): Promise<Uint8Array> {
+  return abrir(wrap, iv, carga);
 }
 
 /* ------------------------------------------------------------- prova de trabalho (mineração) */
@@ -245,6 +307,12 @@ export function iguais(a: string, b: string): boolean {
 }
 
 /* ------------------------------------------------------------- v1 (só leitura, para migração) */
+/** Abre um registro v1 (AES-GCM simples). */
+export async function decifrarV1(chave: CryptoKey, iv: string, carga: string): Promise<string> {
+  const p = await crypto.subtle.decrypt({ name: "AES-GCM", iv: deB64(iv) as BufferSource }, chave, deB64(carga) as BufferSource);
+  return new TextDecoder().decode(p);
+}
+
 /** Deriva as chaves do cofre v1 (PBKDF2-SHA-512). Usado apenas para ler um cofre antigo e migrá-lo. */
 export async function derivarChavesV1(nome: string, senha: string, voltas = 210_000): Promise<{ id: string; auth: string; chave: CryptoKey }> {
   const sal = await crypto.subtle.digest("SHA-256", enc.encode(`maximus-cofre-v1:${nome.trim().toLowerCase()}`));

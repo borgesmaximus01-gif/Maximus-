@@ -45,6 +45,18 @@ export default function Cripto() {
             <strong>Frase de recuperação com dígito verificador.</strong>
             <p>As 24 palavras seguem o padrão BIP39 em português: se você errar uma palavra, o cofre percebe antes de tentar abrir.</p>
           </li>
+          <li>
+            <strong>Duas cifras, uma dentro da outra.</strong>
+            <p>O Bitcoin não cifra dados. Seu backup é cifrado com XChaCha20-Poly1305 e, por cima, AES-256-GCM, com chaves independentes: se uma cifra um dia cair, a outra segura.</p>
+          </li>
+          <li>
+            <strong>Sem curva elíptica no caminho.</strong>
+            <p>As chaves do Bitcoin usam ECDSA, que um computador quântico grande quebraria. No cofre tudo é simétrico de 256 bits, o que mantém cerca de 128 bits de segurança mesmo contra esse cenário.</p>
+          </li>
+          <li>
+            <strong>Tamanho escondido.</strong>
+            <p>Antes de cifrar, o backup é preenchido (padmé), então quem vê o servidor não descobre quanto você guardou.</p>
+          </li>
         </ul>
       </article>
     </section>

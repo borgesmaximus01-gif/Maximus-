@@ -78,7 +78,7 @@ Um painel para entender, mexendo, a matemática que protege o Bitcoin e o seu co
 - **Hash e efeito avalanche**: digite qualquer texto e veja o SHA-256; o painel troca o último caractere e destaca quantos dos 64 dígitos mudaram.
 - **Mineração (prova de trabalho)**: escolha a dificuldade (8 a 22 bits zero) e minere um bloco de verdade, com contador de tentativas, tempo e hashes por segundo do seu aparelho.
 - **Senha e frase de recuperação**: meça quanto custa uma tentativa de Argon2id no seu aparelho (64 MiB) e veja uma frase de 24 palavras de exemplo.
-- **Onde o MAXIMUS vai além do Bitcoin**: a frase do Bitcoin é protegida por PBKDF2 com 2048 voltas; aqui a senha passa por Argon2id com uso intenso de memória, e a rota do cofre exige prova de trabalho.
+- **Onde o MAXIMUS vai além do Bitcoin**: a frase do Bitcoin é protegida por PBKDF2 com 2048 voltas; aqui a senha passa por Argon2id com uso intenso de memória, e a rota do cofre exige prova de trabalho. Os dados do cofre são cifrados em **duas camadas** (XChaCha20-Poly1305 por dentro, AES-256-GCM por fora, chaves independentes), preenchidos com padmé para esconder o tamanho, e tudo é simétrico de 256 bits (sem curva elíptica, que é a parte do Bitcoin vulnerável a computador quântico).
 
 O painel não gera chaves, endereços nem assinaturas de Bitcoin: é uma aula, não uma carteira.
 
@@ -147,7 +147,7 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 358 testes (código de honra e métodos, ordens aos agentes, cofre v2 — frase, Argon2id, envelope e prova de trabalho — e conexões, cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 364 testes (código de honra e métodos, ordens aos agentes, cofre v2 — frase, Argon2id, envelope e prova de trabalho — e conexões, cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
 npm run security:probe -- http://localhost:3000     # em outro: 159 verificações reais contra o servidor
@@ -244,7 +244,7 @@ src/lib/web/, src/app/api/web/   leitor da web contra SSRF e busca na Wikipédia
 src/components/Cerebro.tsx, CerebroModel.tsx   aba Cérebro e mapa 3D
 tests/                    vitest
 scripts/security-probe.mjs     ataques ao servidor (159 verificações)
-scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright, 76 verificações)
+scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright, 77 verificações)
 ```
 
 ## Identidade e fé

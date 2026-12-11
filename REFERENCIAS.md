@@ -51,6 +51,7 @@ A criptografia do Bitcoin é pública e documentada; não houve engenharia rever
 - **Argon2id**, RFC 9106 (função de derivação com uso intenso de memória; parâmetros 64 MiB, 3 passagens, 1 via, próximos da segunda opção recomendada pela RFC e acima do mínimo da OWASP). Implementação em WebAssembly: `hash-wasm`.
 - **HKDF**, RFC 5869, e **SHA-256**, FIPS 180-4 (pela Web Crypto do navegador).
 - **Prova de trabalho**: a ideia do Hashcash (Adam Back, 2002) usada na mineração descrita no artigo do Bitcoin (Satoshi Nakamoto, 2008): achar um nonce cujo SHA-256 tenha N bits zero à frente. Aqui ela só encarece chamadas à API; não há moeda, bloco nem rede.
+- **XChaCha20-Poly1305** (RFC 8439 + rascunho XChaCha, nonce de 192 bits) como camada interna e **AES-256-GCM** (NIST SP 800-38D) como camada externa. Preenchimento **Padmé** (Nikitin et al., *Reducing Metadata Leakage from Encrypted Files and Communication with PURBs*, 2019). Implementação: `@noble/ciphers`.
 - **BIP39 vs. o cofre**: a semente do Bitcoin vira chave por PBKDF2-HMAC-SHA512 com 2048 iterações; no cofre a frase já é a semente de 256 bits (não precisa de alongamento) e é a **senha** que passa por Argon2id.
 
 ## Fontes de dados externas
@@ -90,6 +91,7 @@ Implementadas do zero a partir de ideias publicadas; nenhum código ou peso de t
 | pdf.js (Mozilla, vendorizado em `public/vendor`, v. 2024) | Apache-2.0 (`public/vendor/PDFJS-LICENSE.txt`) |
 | zod | MIT |
 | @scure/bip39 (e sua dependência @noble/hashes) | MIT |
+| @noble/ciphers | MIT |
 | hash-wasm (Argon2id em WebAssembly) | MIT |
 | @fontsource/cormorant-garamond, @fontsource/jost | OFL-1.1 (fontes), autoconfiguradas, sem CDN |
 | @mediapipe/tasks-vision (WebAssembly copiado para `public/mediapipe/wasm` no build) e modelo `gesture_recognizer.task` | Apache-2.0 |

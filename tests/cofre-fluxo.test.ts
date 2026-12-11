@@ -127,7 +127,10 @@ describe("cofre v2 — fluxo completo", () => {
 
   it("migra um cofre v1 (PBKDF2) sem perder dados, remove o registro antigo e entrega a frase nova", async () => {
     const k = await cofre.derivarChavesV1("Beto", SENHA);
-    const { iv, carga } = await cofre.cifrar(k.chave, "dados antigos");
+    const ivB = crypto.getRandomValues(new Uint8Array(12));
+    const cifrado = await crypto.subtle.encrypt({ name: "AES-GCM", iv: ivB }, k.chave, new TextEncoder().encode("dados antigos"));
+    const iv = Buffer.from(ivB).toString("base64");
+    const carga = Buffer.from(cifrado).toString("base64");
     const registroV1 = { v: 1, authHash: await cofre.sha256Hex(k.auth), iv, dados: carga, versao: 4, atualizado: Date.now() };
     blob.set(`cofre/${k.id}.json`, JSON.stringify(registroV1));
     const r = await cli.entrarCofre("Beto", SENHA, true);

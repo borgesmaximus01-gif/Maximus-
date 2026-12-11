@@ -4,6 +4,7 @@ import {
   chavesIndice,
   cifrar,
   decifrar,
+  decifrarV1,
   derivarChavesV1,
   desembrulharSemente,
   embrulharSemente,
@@ -148,7 +149,7 @@ async function migrarV1(nome: string, senha: string, auto: boolean): Promise<Abe
   if (status !== 200 || j.vazio || !j.iv || !j.carga) return undefined;
   let texto: string;
   try {
-    texto = await decifrar(k.chave, j.iv, j.carga);
+    texto = await decifrarV1(k.chave, j.iv, j.carga);
   } catch {
     return undefined;
   }
