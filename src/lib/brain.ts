@@ -452,7 +452,7 @@ function jarvis(t: string, p: Profile, goals: Goal[] = []): string {
     ]) + "\n\n**Próximo passo:** me mande a lista despejada e eu faço a triagem completa.";
   }
   if (PERGUNTA_GERAL.test(t.trim())) {
-    return `${nome}essa pergunta pede um modelo de linguagem, e agora o MAXIMUS está sem um conectado. Sozinho eu só sei o que foi programado em mim: contas, planos, métodos e rotina. Para eu pensar e responder qualquer assunto, abra **Conexões** e ligue a **IA no seu aparelho** (grátis, sem chave) ou cole uma chave grátis em **Cérebro de IA** (Groq, Google Gemini ou OpenRouter, sem cartão).\n\nEnquanto isso, contas eu resolvo na hora: tente "15% de 200" ou "raiz de 144".`;
+    return `${nome}essa pergunta pede um modelo de linguagem, e agora o MAXIMUS está sem um conectado. Sozinho eu só sei o que foi programado em mim: contas, planos, métodos e rotina. Para eu pensar e responder qualquer assunto, abra **Conexões** e ligue a **IA no seu aparelho** (grátis, sem chave) ou cole uma chave grátis no **Conselho de IAs** (OpenRouter com Nemotron, NVIDIA, Groq ou Google Gemini, sem cartão).\n\nEnquanto isso, contas eu resolvo na hora: tente "15% de 200" ou "raiz de 144".`;
   }
   return `${nome}sou o MAXIMUS. Cuido do corpo, da mente, da fé, do dinheiro e da rotina como um só sistema, e não estou aqui para concordar com tudo: estou aqui para você vencer.\n\n**Ordem do dia:** me diga o seu **objetivo principal para os próximos 90 dias** e o que mais está travando hoje. Ou comece por "faça meu briefing de hoje". Métodos rápidos: /plano, /decidir, /depurar, /revisao, /exame.`;
 }

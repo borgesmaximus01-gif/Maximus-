@@ -32,9 +32,11 @@ export const PREFERIDOS: Membro[] = [
   { p: "nvidia", m: "nvidia/nemotron-3-ultra-550b-a55b" },
   { p: "openrouter", m: "inclusionai/ling-2.6-1t:free" },
   { p: "openrouter", m: "moonshotai/kimi-k2:free" },
-  { p: "nvidia", m: "moonshotai/kimi-k2-thinking" },
+  { p: "nvidia", m: "deepseek-ai/deepseek-v4-pro-0813" },
   { p: "groq", m: "openai/gpt-oss-120b" },
   { p: "gemini", m: "gemini-flash-latest" },
+  { p: "nvidia", m: "moonshotai/kimi-k3" },
+  { p: "nvidia", m: "moonshotai/kimi-k2-thinking" },
   { p: "openrouter", m: "nvidia/nemotron-3-super-120b-a12b:free" },
   { p: "nvidia", m: "nvidia/nemotron-3-super-120b-a12b" },
 ];
@@ -170,7 +172,8 @@ export function cerebroUnico(h: Headers): CerebroUnico | null | "invalido" {
 /** O conselho só se reúne quando a pergunta pede: conversa curta e simples vai direto ao juiz (poupa o limite grátis). */
 const DIFICIL = /\b(por ?que|porque|como|explic|compar|plan[eo]|analis|calcul|decid|estrat|melhor|devo|dilema|prove|demonstr|c[oó]digo|program|resum|escreva|crie|ensine|diferen)/i;
 export function perguntaDificil(ultima: string): boolean {
-  return ultima.length >= 80 || DIFICIL.test(ultima);
+  const t = ultima.trim();
+  return t.length >= 80 || (t.length >= 16 && DIFICIL.test(t)); // "como vai?" e afins vão direto ao juiz
 }
 export const deveReunir = (c: ConselhoServidor, ultima: string) => c.vozes.length > 1 && (c.sempre || perguntaDificil(ultima));
 
@@ -200,20 +203,34 @@ async function coletar(v: Voz, mensagens: Msg[], signal: AbortSignal, maxTokens:
  * Todas as vozes respondem ao mesmo tempo. Quem falhar ou demorar além do prazo é deixado de fora; o conselho segue com o resto.
  * `aoResponder` é chamado quando cada voz termina (para mostrar no painel "Como pensei").
  */
-export async function reunirVozes(c: ConselhoServidor, mensagens: Msg[], signal: AbortSignal, maxTokens: number, aoResponder?: (r: Resposta) => void, prazoMs = 65_000): Promise<{ respostas: Resposta[]; erros: unknown[] }> {
+export async function reunirVozes(c: ConselhoServidor, mensagens: Msg[], signal: AbortSignal, maxTokens: number, aoResponder?: (r: Resposta) => void, prazoMs = 65_000, gracaMs = 10_000): Promise<{ respostas: Resposta[]; erros: unknown[] }> {
   const respostas: Resposta[] = [];
   const erros: unknown[] = [];
-  await Promise.all(
-    c.vozes.map(async (v, idx) => {
-      try {
-        const r: Resposta = { rotulo: v.rotulo, texto: await coletar(v, mensagens, signal, maxTokens, prazoMs), juiz: v === c.juiz, idx };
-        respostas.push(r);
-        aoResponder?.(r);
-      } catch (e) {
-        erros.push(e);
-      }
-    }),
-  );
+  // Quando metade do conselho (no mínimo 2) já respondeu, quem ainda não respondeu tem só mais `gracaMs`:
+  // um modelo travado não segura todos os outros até o prazo final.
+  const quorum = Math.min(c.vozes.length, Math.max(2, Math.ceil(c.vozes.length / 2)));
+  const grupo = new AbortController();
+  const ligar = () => grupo.abort();
+  if (signal.aborted) ligar();
+  signal.addEventListener("abort", ligar, { once: true });
+  let tGraca: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.all(
+      c.vozes.map(async (v, idx) => {
+        try {
+          const r: Resposta = { rotulo: v.rotulo, texto: await coletar(v, mensagens, grupo.signal, maxTokens, prazoMs), juiz: v === c.juiz, idx };
+          respostas.push(r);
+          aoResponder?.(r);
+          if (respostas.length === quorum && respostas.length < c.vozes.length) tGraca = setTimeout(ligar, gracaMs);
+        } catch (e) {
+          erros.push(e);
+        }
+      }),
+    );
+  } finally {
+    clearTimeout(tGraca);
+    signal.removeEventListener("abort", ligar);
+  }
   // o juiz primeiro, os demais na ordem do conselho
   respostas.sort((a, b) => Number(b.juiz) - Number(a.juiz) || a.idx - b.idx);
   return { respostas, erros };

@@ -26,6 +26,9 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
   const [conf, setConf] = useState(false);
   const [bat, setBat] = useState<{ fazendo: boolean; passo: string; placar: Placar[] }>({ fazendo: false, passo: "", placar: [] });
   const parar = useRef<AbortController | null>(null);
+  type Diag = { chave: string; nome: string; estado: "testando" | "ok" | "falhou"; ms: number; motivo: string };
+  const [diag, setDiag] = useState<Diag[]>([]);
+  const [diagRodando, setDiagRodando] = useState(false);
   const [msg, setMsg] = useState("");
   const [ok, setOk] = useState(false);
   const [testando, setTestando] = useState(false);
@@ -55,6 +58,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
     if (n && CHAVE_OK.test(n)) chavesTodas[id] = n;
   }
   const entram = membros.filter((m) => chavesTodas[m.p]);
+  const juizAtual = juiz && entram.some((m) => igual(m, juiz)) ? juiz : entram[0];
   const alterna = (m: Membro) =>
     setMembros((ms) => (ms.some((x) => igual(x, m)) ? ms.filter((x) => !igual(x, m)) : ms.length >= MAX_MEMBROS ? ms : [...ms, m]));
 
@@ -73,6 +77,47 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
       setMsg("Não consegui falar com o servidor do MAXIMUS.");
     }
     setTestando(false);
+  };
+
+  /** Pergunta "ok" a cada modelo sozinho: mostra quais respondem de verdade (nomes mudam e planos grátis caem). */
+  const testarCada = async () => {
+    const c = lerConselho();
+    if (!c) return;
+    const lista = c.membros.filter((m) => c.chaves[m.p]);
+    setDiagRodando(true);
+    const ctrl = new AbortController();
+    parar.current = ctrl;
+    const linhas: Diag[] = lista.map((m) => ({ chave: `${m.p}|${m.m}`, nome: m.m.split("/").pop() ?? m.m, estado: "testando", ms: 0, motivo: "" }));
+    setDiag([...linhas]);
+    try {
+      for (const [i, m] of lista.entries()) {
+        const t0 = performance.now();
+        try {
+          const r = await conversarEmFluxo({ mode: "jarvis", messages: [{ role: "user", content: "Responda apenas com a palavra: ok" }] }, {}, ctrl.signal, cabecalhoDoConselho(c, { membros: [m], juiz: m }));
+          linhas[i] = { ...linhas[i], estado: r.source === "llm" ? "ok" : "falhou", ms: performance.now() - t0, motivo: r.source === "llm" ? "" : r.aviso ?? "sem resposta" };
+        } catch {
+          if (ctrl.signal.aborted) break;
+          linhas[i] = { ...linhas[i], estado: "falhou", ms: performance.now() - t0, motivo: "não consegui falar com o servidor" };
+        }
+        setDiag([...linhas]);
+        await new Promise((ok) => setTimeout(ok, 3500)); // o servidor aceita ~20 pedidos por minuto
+      }
+    } finally {
+      setDiagRodando(false);
+    }
+  };
+  const tirarQueFalharam = () => {
+    const c = lerConselho();
+    if (!c) return;
+    const falhou = new Set(diag.filter((d) => d.estado === "falhou").map((d) => d.chave));
+    const restam = c.membros.filter((m) => !falhou.has(`${m.p}|${m.m}`));
+    if (!restam.length) return setMsg("Todos falharam: confira as chaves antes de tirar os modelos.");
+    const j = c.juiz && restam.some((m) => m.p === c.juiz!.p && m.m === c.juiz!.m) ? c.juiz : restam[0];
+    if (!salvarConselho({ ...c, membros: restam, juiz: j })) return;
+    setMembros(restam);
+    setJuiz(j);
+    setDiag([]);
+    onToast(`${falhou.size} modelo(s) saíram do conselho.`);
   };
 
   /** Bateria: as mesmas perguntas ao juiz sozinho e ao conselho; confere cada resposta por máquina. */
@@ -162,6 +207,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
                       <button key={m.id} type="button" className={`chip-modelo${on ? " ativo" : ""}${m.principal ? " principal" : ""}`} aria-pressed={on} onClick={() => alterna({ p: id, m: m.id })}>
                         <b>{m.rotulo}</b>
                         <span>{m.params}</span>
+                        {on && juizAtual && igual(juizAtual, { p: id, m: m.id }) ? <em>juiz</em> : m.principal ? <em>principal</em> : null}
                       </button>
                     );
                   })}
@@ -214,6 +260,25 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
         )}
       </div>
       {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
+      {salvo && (
+        <div className="bateria">
+          <h4>Testar cada modelo</h4>
+          <p className="note">Pergunta “ok” a cada modelo sozinho e mostra quais respondem de verdade agora. Os nomes dos modelos mudam e os planos grátis caem; assim você tira do conselho os que não funcionam (um modelo parado só atrasa os outros).</p>
+          <div className="linha-form">
+            <button type="button" className="ask" disabled={diagRodando || bat.fazendo} onClick={() => void testarCada()}>{diagRodando ? "Testando…" : `Testar os ${membros.length} modelos`}</button>
+            {diag.some((d) => d.estado === "falhou") && !diagRodando && <button type="button" className="ask" onClick={tirarQueFalharam}>Tirar os que falharam</button>}
+          </div>
+          {diag.length > 0 && (
+            <ul className="diag" aria-label="Resultado por modelo">
+              {diag.map((d) => (
+                <li key={d.chave} className={d.estado}>
+                  <b>{d.nome}</b> {d.estado === "testando" ? "testando…" : d.estado === "ok" ? `respondeu em ${(d.ms / 1000).toFixed(1)} s` : `falhou: ${d.motivo}`}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       {salvo && (
         <div className="bateria">
           <h4>Bateria de testes</h4>

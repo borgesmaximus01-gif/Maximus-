@@ -60,7 +60,7 @@ export async function POST(req: Request) {
       const fimLocal = (aviso?: string) => emit({ t: "fim", text: local.text, source: "local", ...(local.flag ? { flag: local.flag } : {}), ...(aviso ? { aviso } : {}), profilePatch: local.profilePatch });
       try {
         if (local.flag || local.exato) return fimLocal(); // crise ou conta exata: o cérebro local responde
-        if (proprio === "invalido") return fimLocal("A configuração do Cérebro de IA está fora do formato. Salve de novo em Conexões.");
+        if (proprio === "invalido") return fimLocal("A configuração da IA está fora do formato. Salve de novo em Conexões → Conselho de IAs.");
         if (!key) return fimLocal();
 
         const timer = setTimeout(() => ctrl.abort(), 110_000);
@@ -119,7 +119,7 @@ export async function POST(req: Request) {
             }
           }
           rascunho = rascunho.trim();
-          if (!rascunho) return fimLocal(proprio ? "O modelo respondeu vazio. Tente outro modelo em Conexões." : undefined);
+          if (!rascunho) return fimLocal(proprio ? "O modelo respondeu vazio. Tente outro modelo em Conexões → Conselho de IAs." : undefined);
 
           // Rascunho curto, ou de um modelo que já raciocinou antes de responder: é a resposta, sem segunda chamada
           // (poupa tempo e o limite grátis do provedor, e não arrisca estragar uma resposta que já foi pensada).

@@ -6,8 +6,6 @@ import { criarCofre, entrarCofre, enviarCofre, puxarCofre, recuperarCofre, sairC
 import { fraseValida } from "@/lib/cofre";
 import * as sp from "@/lib/spotify";
 import * as yt from "@/lib/google";
-import { PROVEDORES, ehProvedor, lerCerebro, removerCerebro, salvarCerebro, type ProvedorId } from "@/lib/cerebroia";
-import { conversarEmFluxo } from "@/lib/chatclient";
 import { MODELOS_LOCAIS, MODELO_LOCAL_PADRAO, apagarModelo, descarregarLocal, gerarLocal, lerLocal, modeloBaixado, removerLocal, salvarLocal, webgpuSuportado, type ModeloLocalId } from "@/lib/llmlocal";
 import ConselhoIA from "./ConselhoIA";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
@@ -33,7 +31,6 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
       <p className="lead">Ligue o MAXIMUS ao que você usa. As chaves ficam só neste aparelho; o cofre leva os seus dados ao celular cifrados.</p>
       <IANavegador onToast={onToast} />
       <ConselhoIA onToast={onToast} />
-      <CerebroIA onToast={onToast} />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />
       <YouTube c={c} retorno={retorno} mudou={recarregar} />
@@ -168,115 +165,6 @@ function IANavegador({ onToast }: { onToast: (m: string) => void }) {
         </>
       )}
       {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
-    </Cartao>
-  );
-}
-
-/* ------------------------------------------------------------------ cérebro de IA */
-function CerebroIA({ onToast }: { onToast: (m: string) => void }) {
-  const [atual, setAtual] = useState<ReturnType<typeof lerCerebro>>(null);
-  const [prov, setProv] = useState<ProvedorId>("openrouter");
-  const [modelo, setModelo] = useState<string>(PROVEDORES.openrouter.modelo);
-  const [chave, setChave] = useState("");
-  const [msg, setMsg] = useState("");
-  const [ok, setOk] = useState(false);
-  const [testando, setTestando] = useState(false);
-  useEffect(() => {
-    const c = lerCerebro();
-    setAtual(c);
-    if (c) {
-      setProv(c.provedor);
-      setModelo(c.modelo);
-    }
-  }, []);
-  const P = PROVEDORES[prov];
-
-  const testar = async () => {
-    setTestando(true);
-    setMsg("");
-    setOk(false);
-    try {
-      const r = await conversarEmFluxo({ mode: "jarvis", messages: [{ role: "user", content: "Quanto é 8 vezes 7? Responda só com o número." }] }, {});
-      if (r.source === "llm") {
-        setOk(true);
-        setMsg(`Funcionou. O modelo respondeu: “${r.text.slice(0, 80)}”.`);
-      } else setMsg(r.aviso ?? "O modelo não respondeu. Confira a chave e o nome do modelo.");
-    } catch {
-      setMsg("Não consegui falar com o servidor do MAXIMUS.");
-    }
-    setTestando(false);
-  };
-
-  return (
-    <Cartao titulo="Cérebro de IA" estado={atual ? "ligado" : "desligado"}>
-      <p>
-        {atual
-          ? <>Usando <b>{PROVEDORES[atual.provedor].nome}</b>, modelo <code>{atual.modelo}</code>. O MAXIMUS agora raciocina e responde qualquer pergunta.</>
-          : "Sem um modelo de linguagem, o MAXIMUS só sabe o que foi programado nele (contas, planos, métodos). Para responder qualquer pergunta, conecte um modelo, sem cartão de crédito."}
-      </p>
-      {!atual && (
-        <ol className="passos">
-          <li>
-            Crie uma chave grátis no <a href={P.onde} target="_blank" rel="noopener noreferrer">{P.nome}</a> (só uma conta, sem cartão).
-          </li>
-          <li>Cole a chave abaixo e toque em “Salvar e testar”.</li>
-        </ol>
-      )}
-      <form
-        className="linha-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const chaveFinal = chave.trim() || atual?.chave || "";
-          if (!salvarCerebro({ provedor: prov, modelo: modelo.trim(), chave: chaveFinal })) return setMsg("Dados fora do formato: confira a chave e o nome do modelo.");
-          setAtual(lerCerebro());
-          setChave("");
-          onToast("Cérebro de IA salvo neste aparelho.");
-          void testar();
-        }}
-      >
-        <select
-          aria-label="Provedor de IA"
-          value={prov}
-          onChange={(e) => {
-            if (!ehProvedor(e.target.value)) return;
-            setProv(e.target.value);
-            setModelo(PROVEDORES[e.target.value].modelo);
-          }}
-        >
-          {(Object.keys(PROVEDORES) as ProvedorId[]).map((id) => (
-            <option key={id} value={id}>{PROVEDORES[id].nome}</option>
-          ))}
-        </select>
-        <input value={modelo} onChange={(e) => setModelo(e.target.value)} list="modelos-ia" placeholder="Modelo" aria-label="Nome do modelo" pattern="[A-Za-z0-9._:\/\-]{1,80}" required autoComplete="off" spellCheck={false} />
-        <div className="chips-modelo" role="group" aria-label="Modelos sugeridos">
-          {P.sugestoes.map((m) => (
-            <button key={m.id} type="button" className={`chip-modelo${modelo === m.id ? " ativo" : ""}${"principal" in m && m.principal ? " principal" : ""}`} aria-pressed={modelo === m.id} onClick={() => setModelo(m.id)}>
-              <b>{m.rotulo}</b>
-              <span>{m.params}</span>
-              {"principal" in m && m.principal && <em>principal</em>}
-            </button>
-          ))}
-        </div>
-        <datalist id="modelos-ia">{P.sugestoes.map((m) => <option key={m.id} value={m.id} label={`${m.rotulo}, ${m.params}`} />)}</datalist>
-        <input type="password" value={chave} onChange={(e) => setChave(e.target.value)} placeholder={atual ? "Chave salva (cole outra para trocar)" : "Chave da API"} aria-label="Chave da API do provedor" required={!atual} autoComplete="off" spellCheck={false} />
-        <button className="ask" disabled={testando}>{testando ? "Testando…" : "Salvar e testar"}</button>
-        {atual && (
-          <button
-            type="button"
-            className="ask"
-            onClick={() => {
-              removerCerebro();
-              setAtual(null);
-              setMsg("");
-              onToast("Cérebro de IA removido deste aparelho.");
-            }}
-          >
-            Remover
-          </button>
-        )}
-      </form>
-      {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
-      <p className="note">A chave fica só neste navegador: não entra no backup nem no cofre, e o servidor do MAXIMUS só a repassa ao {P.nome}, sem guardar. Os planos grátis têm limite por dia e os nomes de modelo mudam; se der erro de modelo, escolha outro da lista ou veja o nome atual no site do provedor.</p>
     </Cartao>
   );
 }

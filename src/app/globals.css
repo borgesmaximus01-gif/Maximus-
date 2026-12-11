@@ -1226,3 +1226,7 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .placar { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
 .placar caption { text-align: left; color: #b9b2a3; padding-bottom: 6px; }
 .placar th, .placar td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-strong); font-weight: 400; }
+.diag { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.84rem; }
+.diag li.ok { color: #8fd19e; }
+.diag li.falhou { color: #e8a0a0; }
+.diag li b { font-weight: 500; color: var(--text); }

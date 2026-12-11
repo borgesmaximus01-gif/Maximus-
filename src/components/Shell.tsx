@@ -336,6 +336,7 @@ export default function Shell() {
       let rasc = "";
       let resp = "";
       let conselho = "";
+      let vozes = 0;
       const pensou = () =>
         [conselho && `**Conselho de IAs**\n${conselho}`, raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
       const mostra = () => {
@@ -357,7 +358,12 @@ export default function Shell() {
           {
             raciocinio: (t) => ((raz += t), mostra()),
             rascunho: (t) => ((rasc += t), mostra()),
-            voz: (n, t) => ((conselho += `**${n}:** ${t.slice(0, 600)}\n\n`), mostra()),
+            voz: (n, t) => ((conselho += `**${n}:** ${t.slice(0, 600)}\n\n`), (vozes += 1), setToast({ msg: `Conselho de IAs: ${vozes} ${vozes === 1 ? "respondeu" : "responderam"}…` }), mostra()),
+            etapa: (e) => {
+              if (e === "debate") setToast({ msg: "Os modelos estão lendo uns aos outros e revisando…" });
+              else if (e === "sintese") setToast({ msg: "O juiz está escrevendo a resposta final…" });
+              else if (e === "conselho") setToast({ msg: "Consultando o conselho de IAs…" });
+            },
             resposta: (t) => ((resp += t), mostra()),
             carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },

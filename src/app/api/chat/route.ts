@@ -22,7 +22,7 @@ export async function POST(req: Request) {
 
   /* 7. LLM (se configurado); cai para o cérebro local em qualquer falha */
   const un = cerebroUnico(req.headers);
-  if (un === "invalido") return ok({ text: local.text, source: "local", profilePatch: local.profilePatch, aviso: "A configuração do Cérebro de IA está fora do formato. Salve de novo em Conexões." });
+  if (un === "invalido") return ok({ text: local.text, source: "local", profilePatch: local.profilePatch, aviso: "A configuração da IA está fora do formato. Salve de novo em Conexões → Conselho de IAs." });
   const cons = conselhoDosCabecalhos(req.headers);
   const conselho = cons && cons !== "invalido" ? cons : null;
   const cfg: Cfg | null = un ? { base: un.cfg.base, model: un.cfg.model, extra: un.cfg.extra, key: un.key, proprio: un.proprio } : null;

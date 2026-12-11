@@ -47,7 +47,7 @@ export async function conversarNoNavegador(payload: unknown, cfg: LocalCfg, on: 
   } catch (e) {
     if (signal?.aborted) throw e;
     const motivo = typeof navigator !== "undefined" && !("gpu" in navigator) ? "este navegador não tem WebGPU" : String((e as Error)?.message ?? "erro").slice(0, 120);
-    return { text: local.text, source: "local", aviso: `O modelo do navegador não rodou (${motivo}). Veja Conexões → Cérebro de IA.`, profilePatch: local.profilePatch };
+    return { text: local.text, source: "local", aviso: `O modelo do navegador não rodou (${motivo}). Veja Conexões → IA no seu aparelho.`, profilePatch: local.profilePatch };
   }
   if (!texto) return { text: local.text, source: "local", aviso: "O modelo do navegador respondeu vazio. Tente de novo ou troque de modelo em Conexões.", profilePatch: local.profilePatch };
   return { text: texto.slice(0, 4000), source: "llm", profilePatch: local.profilePatch };

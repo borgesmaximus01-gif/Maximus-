@@ -219,6 +219,31 @@ describe("simulação: vozes em paralelo e debate (3000 cenários)", () => {
   }, 120_000);
 });
 
+describe("quórum: um modelo travado não segura o conselho", () => {
+  const cen = (ms: string[]): Cenario => ({ membros: ms.map((m, i) => ({ p: PROVS[i % 4], m: `x/${m}-${i}`, chave: `CHAVE-${PROVS[i % 4]}-segredo-12` })), juiz: 0, sempre: true, debate: false });
+  it("com metade respondida, os lentos têm só a graça e o conselho segue sem esperar o prazo", async () => {
+    simula();
+    const t0 = Date.now();
+    const r = await reunirVozes(servidor(cen(["ok", "ok", "lento", "lento"])), msgs, new AbortController().signal, 100, undefined, 20_000, 30);
+    expect(r.respostas).toHaveLength(2);
+    expect(r.erros).toHaveLength(2);
+    expect(Date.now() - t0).toBeLessThan(2000);
+  });
+  it("se todos respondem a graça nem chega a contar; se ninguém responde vale o prazo", async () => {
+    simula();
+    expect((await reunirVozes(servidor(cen(["ok", "ok", "ok"])), msgs, new AbortController().signal, 100, undefined, 1000, 5)).respostas).toHaveLength(3);
+    const t0 = Date.now();
+    const r = await reunirVozes(servidor(cen(["lento", "lento"])), msgs, new AbortController().signal, 100, undefined, 40, 5);
+    expect(r.respostas).toHaveLength(0);
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(35);
+  });
+  it("um conselho de 3 com 1 resposta ainda espera o prazo (quórum é 2)", async () => {
+    simula();
+    const r = await reunirVozes(servidor(cen(["ok", "e401", "lento"])), msgs, new AbortController().signal, 100, undefined, 60, 5);
+    expect(r.respostas).toHaveLength(1);
+  });
+});
+
 /* -------------------------------------------------------------------------- 4. rotas completas */
 let ip = 0;
 const proximoIp = () => `10.${(ip >> 16) & 255}.${(ip >> 8) & 255}.${++ip & 255 || 1}`;

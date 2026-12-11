@@ -21,7 +21,7 @@ export async function POST(req: Request) {
 
   // Usa o modelo principal do usuário (o juiz do conselho ou o cérebro simples); sem ele, a chave do servidor.
   const un = cerebroUnico(req.headers);
-  if (un === "invalido") return falha(400, "A configuração do Cérebro de IA está fora do formato. Salve de novo em Conexões.");
+  if (un === "invalido") return falha(400, "A configuração da IA está fora do formato. Salve de novo em Conexões → Conselho de IAs.");
   if (!un) return falha(503, "A IA não está configurada neste servidor. Use os comandos em português, como “monte uma casa” ou “crie um cubo vermelho”.");
 
   const ctrl = new AbortController();
