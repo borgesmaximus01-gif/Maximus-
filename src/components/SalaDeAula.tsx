@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
+import { MeshReflectorMaterial } from "@react-three/drei";
 import { assinarPalco, lerPalco, quebrarLinhas, PALCO_VAZIO } from "@/lib/aulaPalco";
 
 /**
@@ -255,17 +256,17 @@ function Professor() {
     sobrancelhas.current.position.y = 0.062 + e * Math.max(0, Math.sin(t * 1.9)) * 0.008;
     // braço direito (do professor) aponta a lousa; o esquerdo gesticula
     const apontar = 0.8 + Math.sin(t * 1.3) * 0.08 * e;
-    ombroD.current.rotation.z = THREE.MathUtils.lerp(ombroD.current.rotation.z, f ? apontar : 0.12, 0.05);
+    ombroD.current.rotation.z = THREE.MathUtils.lerp(ombroD.current.rotation.z, f ? apontar : 0.16, 0.05);
     ombroD.current.rotation.x = THREE.MathUtils.lerp(ombroD.current.rotation.x, f ? -0.35 : 0, 0.05);
-    antebracoD.current.rotation.x = THREE.MathUtils.lerp(antebracoD.current.rotation.x, f ? -0.7 : -0.15, 0.05);
+    antebracoD.current.rotation.x = THREE.MathUtils.lerp(antebracoD.current.rotation.x, f ? -0.7 : -0.3, 0.05);
     ombroE.current.rotation.z = THREE.MathUtils.lerp(ombroE.current.rotation.z, -(f ? 0.35 + Math.abs(Math.sin(t * 1.7)) * 0.22 : 0.1), 0.06);
     ombroE.current.rotation.x = Math.sin(t * 1.9) * 0.18 * e - 0.15 * e;
-    antebracoE.current.rotation.x = f ? -0.95 - Math.sin(t * 2.2) * 0.2 : -0.12;
+    antebracoE.current.rotation.x = f ? -0.95 - Math.sin(t * 2.2) * 0.2 : -0.35;
   });
   const braco = (lado: 1 | -1, ombro: React.RefObject<THREE.Group>, ante: React.RefObject<THREE.Group>) => (
     <group ref={ombro} position={[0.215 * lado, 1.33, 0]}>
       <mesh>
-        <sphereGeometry args={[0.07, 20, 16]} />
+        <sphereGeometry args={[0.058, 20, 16]} />
         <meshStandardMaterial color={TERNO} roughness={0.75} />
       </mesh>
       <mesh position={[0, -0.14, 0]} castShadow>
@@ -351,12 +352,12 @@ function Professor() {
           {/* crânio e rosto */}
           <mesh scale={[0.86, 1.12, 0.98]} castShadow>
             <sphereGeometry args={[0.125, 36, 28]} />
-            <meshPhysicalMaterial color={PELE} roughness={0.55} sheen={0.6} sheenColor="#ffd9bd" sheenRoughness={0.6} />
+            <meshPhysicalMaterial color={PELE} roughness={0.5} sheen={0.6} sheenColor="#ffd9bd" sheenRoughness={0.6} emissive="#4a2012" emissiveIntensity={0.28} />
           </mesh>
           {/* maxilar */}
           <mesh position={[0, -0.055, 0.012]} scale={[0.8, 0.78, 0.92]}>
             <sphereGeometry args={[0.115, 28, 20]} />
-            <meshPhysicalMaterial color={PELE} roughness={0.55} sheen={0.6} sheenColor="#ffd9bd" />
+            <meshPhysicalMaterial color={PELE} roughness={0.5} sheen={0.6} sheenColor="#ffd9bd" emissive="#4a2012" emissiveIntensity={0.28} />
           </mesh>
           {/* cabelo grisalho: calota atrás e nas laterais, testa livre */}
           <mesh position={[0, 0.018, -0.012]} rotation={[-0.35, 0, 0]} scale={[0.9, 1.1, 1.0]}>
@@ -452,7 +453,7 @@ function Professor() {
 }
 
 /** Pódio baixo do professor? Não: o palco é só um disco escuro com anéis dourados, para o conjunto "flutuar" no vazio. */
-function Palco() {
+function Palco({ refletir }: { refletir: boolean }) {
   const aneis = useRef<THREE.Group>(null!);
   useFrame((_, dt) => {
     aneis.current.rotation.z += dt * 0.05;
@@ -461,7 +462,11 @@ function Palco() {
     <group>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.41, -0.6]} receiveShadow>
         <circleGeometry args={[7.2, 96]} />
-        <meshStandardMaterial color="#0b0b0d" metalness={0.85} roughness={0.28} />
+        {refletir ? (
+          <MeshReflectorMaterial color="#0b0b0d" metalness={0.6} roughness={0.55} resolution={512} blur={[320, 90]} mixBlur={1} mixStrength={0.9} mirror={0.5} depthScale={0.4} minDepthThreshold={0.6} maxDepthThreshold={1.4} />
+        ) : (
+          <meshStandardMaterial color="#0b0b0d" metalness={0.85} roughness={0.28} />
+        )}
       </mesh>
       <group ref={aneis} rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.395, -0.6]}>
         {[2.6, 4.2, 6.1].map((r, i) => (
@@ -486,10 +491,11 @@ export default function SalaDeAula() {
   const escala = aspect < 0.7 ? 0.6 : aspect < 1.0 ? 0.85 : 1;
   return (
     <group position={[0, -0.2, 0.2]} scale={escala}>
-      <Palco />
+      <Palco refletir={aspect >= 0.8} />
       <spotLight position={[-1.2, 5.2, 3.2]} angle={0.5} penumbra={0.9} intensity={95} color="#ffe6b0" target-position={[-3.4, 0, -1.6]} castShadow={false} />
       <pointLight position={[0.7, 1.6, -1.4]} intensity={14} color="#ffeccb" distance={9} />
       <pointLight position={[-5.2, 1.2, -2.8]} intensity={9} color={OURO} distance={7} />
+      <spotLight position={[-6.5, 3.2, -4.5]} angle={0.7} penumbra={1} intensity={60} color="#9fc2ff" />
       <Lousa />
       <Professor />
     </group>
