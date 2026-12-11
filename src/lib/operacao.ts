@@ -99,6 +99,16 @@ export function operar(s: State, hojeIso: string, agoraMin: number, agora = new 
       pequeno: true,
     });
   }
+  /* Concórdia: dá horário ao que está solto hoje (pequeno e reversível) */
+  const soltas = pendHoje.filter((t) => !t.hora);
+  let cursor = Math.max(agoraMin + 15, 8 * 60);
+  for (const t of soltas.slice(0, 3)) {
+    const livre = horarioLivre(s, hojeIso, t.dur ?? 30, cursor);
+    if (!livre) break;
+    cursor = toMin(livre) + (t.dur ?? 30);
+    rel.push({ id: `bloco:${t.id}`, agente: "concordia", titulo: "Tarefa sem horário", texto: `“${curto(t.texto)}” está solta hoje. Tarefa sem hora não acontece: proponho ${livre}.`, nivel: "proposta", proposta: { kind: "mover", id: t.id, data: hojeIso, hora: livre }, pequeno: true });
+  }
+
   marca("concordia", conf.length || atr.length ? "relatando" : "trabalhando", conf.length ? `${conf.length} conflito(s) na agenda` : atr.length ? `${atr.length} tarefa(s) atrasada(s)` : `Agenda de hoje conferida: ${hojeL.length} item(ns), sem conflito`);
 
   /* Virtus: briefing do dia */
@@ -112,6 +122,15 @@ export function operar(s: State, hojeIso: string, agoraMin: number, agora = new 
     nivel: "info",
   });
   marca("virtus", "trabalhando", prox ? `Preparando: ${curto(prox.texto, 30)} (${prox.hora})` : "Briefing do dia pronto");
+
+  /* Virtus: fechar o dia e proteger o sono */
+  if (agoraMin >= 21 * 60 + 30) {
+    for (const t of pendHoje.filter((t) => !t.hora || toMin(t.hora) < agoraMin).slice(0, 3)) {
+      rel.push({ id: `fechar:${hojeIso}:${t.id}`, agente: "virtus", titulo: "Fechar o dia", texto: `“${curto(t.texto)}” não saiu hoje. Proponho amanhã; agora é hora de desligar e dormir.`, nivel: "proposta", proposta: { kind: "mover", id: t.id, data: amanha }, pequeno: true });
+    }
+  }
+  const tarde = [...hojeL, ...doDia(s, amanha)].filter((t) => !t.feito && t.hora && toMin(t.hora) >= 23 * 60);
+  if (tarde.length) rel.push({ id: `sono:${tarde[0].id}`, agente: "virtus", titulo: "Compromisso depois das 23h", texto: `“${curto(tarde[0].texto)}” às ${tarde[0].hora} corta o seu sono. Antecipe ou passe para o dia seguinte.`, nivel: "alerta" });
 
   /* Prime: metas sem nenhum passo agendado → primeiro passo proposto */
   const abertas = s.goals.filter((g) => !g.feito);
@@ -154,6 +173,9 @@ export function operar(s: State, hojeIso: string, agoraMin: number, agora = new 
   rel.push({ id: `auditoria:${hojeIso}`, agente: "honor", titulo: "Auditoria dos últimos 7 dias", texto: tot ? `${fei} de ${tot} tarefas concluídas (${taxa}%). ${taxa < 50 ? "A agenda está maior que a semana: corte ou remarque antes de adicionar." : taxa < 80 ? "Bom ritmo; proteja os blocos que mais falham." : "Execução forte. Mantenha o padrão e não encha demais."}` : "Sem tarefas nos últimos 7 dias: não há o que auditar ainda.", nivel: taxa && taxa < 50 ? "alerta" : "info" });
   marca("honor", "trabalhando", tot ? `Execução da semana: ${taxa}%` : "Auditoria: sem dados da semana");
 
+  /* Honor: revisão pós-ação aos domingos */
+  if (agora.getDay() === 0) rel.push({ id: `revisao:${hojeIso}`, agente: "honor", titulo: "Revisão da semana", texto: "Domingo é dia de revisão: o que era esperado, o que aconteceu, por que houve diferença, o que manter e o que cortar. Escreva /revisao na conversa e eu conduzo em 10 minutos.", nivel: "info" });
+
   /* Logos: leitura recomendada pela área mais baixa da roda */
   const roda = Object.entries(s.roda).sort((a, b) => a[1] - b[1]);
   if (roda.length) {
@@ -182,6 +204,12 @@ export function operar(s: State, hojeIso: string, agoraMin: number, agora = new 
   const alertas = rel.filter((r) => r.nivel !== "info").length;
   const resumo = alertas ? `${alertas} ponto(s) pedem sua decisão. ${pendHoje.length} tarefa(s) pendente(s) hoje.` : `Tudo em ordem. ${pendHoje.length} tarefa(s) pendente(s) hoje${prox ? `, a próxima às ${prox.hora}` : ""}.`;
   marca("max", alertas ? "relatando" : "trabalhando", alertas ? `${alertas} decisão(ões) para você` : "Coordenando a equipe");
+
+  /* Ordens dadas pelo usuário têm prioridade sobre a rotina do agente */
+  for (const o of [...(s.operacao?.ordens ?? [])].reverse()) {
+    if (o.status === "trabalhando") marca(o.agente, "trabalhando", `Cumprindo ordem: ${curto(o.pedido, 34)}`);
+    else if (o.status === "entregue" && !o.aplicada) marca(o.agente, "relatando", `Entrega pronta: ${curto(o.pedido, 34)}`);
+  }
 
   for (const id of Object.keys(AGENTS)) if (!at[id]) marca(id, "aguardando", "Pronto quando você precisar");
   return { atividades: at, relatorios: rel, resumo, planos: planosMetas };

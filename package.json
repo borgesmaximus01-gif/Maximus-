@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit",
     "security:audit": "npm audit --omit=dev --audit-level=high",
     "security:probe": "node scripts/security-probe.mjs",
-    "predev": "node scripts/copiar-mediapipe.mjs",
-    "prebuild": "node scripts/copiar-mediapipe.mjs"
+    "predev": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
+    "prebuild": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",
@@ -21,6 +21,7 @@
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@react-three/postprocessing": "^3.2.2",
+    "@vercel/blob": "^2.9.0",
     "next": "^16.5.1",
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",
@@ -36,5 +37,10 @@
     "axe-core": "^4.14.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "^4.6.7"
+    }
   }
 }

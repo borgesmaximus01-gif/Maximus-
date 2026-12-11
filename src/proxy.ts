@@ -16,9 +16,12 @@ export function proxy(request: NextRequest) {
     // Dev: o Next injeta <style> e atributos próprios (HMR/overlay); com nonce presente 'unsafe-inline' seria ignorado, então sem nonce.
     isDev ? "style-src 'self' 'unsafe-inline'" : `style-src 'self' 'nonce-${nonce}'`,
     isDev ? "style-src-attr 'unsafe-inline'" : "style-src-attr 'none'",
-    "img-src 'self' blob: data:",
+    // capas do Spotify e miniaturas do YouTube (só imagens; o código continua só daqui)
+    "img-src 'self' blob: data: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com https://i.ytimg.com https://*.ggpht.com https://*.googleusercontent.com",
     "font-src 'self'",
-    "connect-src 'self'" + (isDev ? " ws: wss:" : ""),
+    // Spotify (login PKCE e API), YouTube Data API e a Ponte do PC, que só escuta em 127.0.0.1:47800 no computador do usuário
+    "connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://www.googleapis.com http://127.0.0.1:47800" + (isDev ? " ws: wss:" : ""),
+    "frame-src https://www.youtube-nocookie.com",
     "worker-src 'self' blob:",
     "media-src 'self' blob:",
     "object-src 'none'",
@@ -29,7 +32,8 @@ export function proxy(request: NextRequest) {
     // Trusted Types: nenhuma API que injeta HTML ou código (innerHTML, eval) aceita texto puro; só a política "default" do layout.
     "require-trusted-types-for 'script'",
     "trusted-types default",
-    ...(isDev ? [] : ["upgrade-insecure-requests"]),
+    // sem upgrade-insecure-requests: ele trocaria http://127.0.0.1 (a ponte local) por https e quebraria a conexão.
+    // O site em si já é só HTTPS (HSTS com preload em next.config.ts) e todo endereço externo acima é https.
   ].join("; ");
 
   const requestHeaders = new Headers(request.headers);

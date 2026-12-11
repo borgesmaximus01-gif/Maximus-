@@ -1,4 +1,5 @@
 import { z } from "./zod";
+import { OrdemSchema } from "./ordemTipos";
 import { CenaSchema } from "./studio";
 import { MODE_IDS, ProfileSchema, clean, type ModeId, type Profile } from "./security";
 
@@ -75,6 +76,8 @@ const StateSchema = z
         autonomia: z.enum(["sugerir", "agir"]),
         dispensados: z.array(z.string().max(120)).max(200),
         log: z.array(z.object({ quando: z.number().int().min(0), texto: z.string().max(200) }).strict()).max(40),
+        /** ordens dadas aos agentes e as entregas deles */
+        ordens: z.array(OrdemSchema).max(20).optional(),
       })
       .strict()
       .optional(),

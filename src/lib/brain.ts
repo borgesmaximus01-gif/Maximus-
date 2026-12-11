@@ -1,4 +1,5 @@
 import * as calc from "./calc";
+import { CODIGO, lerMetodo, type Metodo } from "./codigo";
 import { dossieLocal, isResearch } from "./research";
 import type { Goal, ModeId, Profile } from "./security";
 
@@ -449,7 +450,64 @@ function jarvis(t: string, p: Profile, goals: Goal[] = []): string {
       "Defina para cada uma a próxima ação física, com dia e hora.",
     ]) + "\n\n**Próximo passo:** me mande a lista despejada e eu faço a triagem completa.";
   }
-  return `${nome}sou o MAXIMUS, sua inteligência de apoio. Atuo em dez frentes: **treino, nutrição, sono, mente, finanças, carreira, estudos, planejamento, hábitos** e esta central, que conecta tudo.\n\nPara calibrar o plano, me diga seu **objetivo principal para os próximos 90 dias** e o que mais está travando hoje. Se preferir, comece por: "faça meu briefing de hoje".`;
+  return `${nome}sou o MAXIMUS. Cuido do corpo, da mente, da fé, do dinheiro e da rotina como um só sistema, e não estou aqui para concordar com tudo: estou aqui para você vencer.\n\n**Ordem do dia:** me diga o seu **objetivo principal para os próximos 90 dias** e o que mais está travando hoje. Ou comece por "faça meu briefing de hoje". Métodos rápidos: /plano, /decidir, /depurar, /revisao, /exame.`;
+}
+
+/* ------------------------------------------------- métodos, veredito e missões */
+/** Uma habilidade chamada com barra: segue o roteiro do método sobre o assunto dado. */
+function metodo(m: Metodo, assunto: string): string {
+  const sobre = assunto ? ` sobre **${assunto.replace(/[*_`]/g, "")}**` : "";
+  const passos = m.passos.map((p, i) => `${i + 1}. ${p}`).join("\n");
+  const fecho = assunto
+    ? "Responda cada ponto em uma linha aqui no chat. Com as respostas, eu fecho o veredito e a primeira ordem."
+    : `Escreva o assunto depois do comando, por exemplo: /${m.id} trocar de emprego.`;
+  return `**${m.nome}**${sobre}. ${m.quando}\n\n${passos}\n\n${fecho}`;
+}
+
+const PEDE_VEREDITO =
+  /(estou certo|eu to certo|t[oô] certo|tenho raz[aã]o|fiz certo|fiz errado|errei\??|o que (voc[eê] )?acha de eu|seja sincero|minha decis[aã]o|devo ou n[aã]o|[eé] certo eu|[eé] errado eu|julgue|me corrija)/i;
+
+/** Pedido de validação: em vez de concordar, examina pelos quatro testes do código. */
+function veredito(t: string, nome: string): string {
+  const raiva = /(brig[au]|discuti|xinguei|gritei|raiva|vingan)/i.test(t);
+  const dinheiro = /(compr|gast|empr[eé]st|d[ií]vida|invest|cart[aã]o)/i.test(t);
+  const largar = /(largar|desistir|parar|sair d|pedir demiss)/i.test(t);
+  const alerta = raiva
+    ? "Quando a raiva entra, a prudência costuma sair: decida só depois de esfriar, e repare antes de exigir reparo."
+    : dinheiro
+      ? "Dinheiro: se precisa de parcela ou de cartão para caber, ainda não cabe. Fidelidade no pouco vem antes."
+      : largar
+        ? "Desistir pode ser prudência ou fuga. A pergunta é: você está saindo de algo ruim ou fugindo do que é difícil?"
+        : "";
+  return `${nome}não vou concordar só para agradar. Passe a sua posição por estes quatro testes e me diga onde ela falha:\n` +
+    bullets([
+      `**Verdade:** os fatos são esses mesmo, ou é a sua versão deles? O que a outra parte diria?`,
+      `**Justiça:** cada um recebeu o que lhe é devido, inclusive você mesmo e a sua família?`,
+      `**Prudência:** qual a consequência daqui a 1 mês e daqui a 1 ano? É reversível?`,
+      `**Caridade:** se fosse com quem você ama, você faria igual?`,
+    ]) +
+    (alerta ? `\n\n**Atenção:** ${alerta}` : "") +
+    "\n\nMe conte os fatos, sem adjetivos, e eu dou o veredito: certo, parcialmente certo ou errado, com a objeção mais forte contra você.";
+}
+
+const DECLARA_META = /(minha meta|meu objetivo|quero (muito )?(perder|ganhar|juntar|guardar|economizar|aprender|passar|conquistar|terminar|correr|ler|largar|parar de)|vou (perder|ganhar|juntar|aprender|passar|terminar))/i;
+
+/** Modos sem plano próprio para metas (planejador, estudos, finanças etc. já montam o plano deles). */
+const MISSAO_NOS_MODOS = new Set<ModeId>(["jarvis", "mente", "espiritualidade"]);
+
+/** Meta declarada: em vez de conselho, devolve uma missão com ordens. */
+function missao(ultima: string, nome: string): string {
+  const alvo = ultima.replace(/^.*?(minha meta [eé]|meu objetivo [eé]|quero muito|quero|vou)\s*/i, "").replace(/[.!?]+$/, "").slice(0, 120) || "a sua meta";
+  const semanas = prazoEmSemanas(ultima);
+  const prazo = semanas ? `${semanas} semana${semanas > 1 ? "s" : ""}` : "12 semanas (defina outro prazo se quiser)";
+  return `${nome}entendido. Isso agora é uma **missão**, não um desejo.\n` +
+    bullets([
+      `**Objetivo:** ${alvo}. **Prazo:** ${prazo}.`,
+      "**Padrão mínimo diário:** a menor ação que você faz até no pior dia. Ela não se negocia.",
+      "**Marcos:** um por semana, com critério de pronto que dê para medir.",
+      "**Risco principal:** o dia em que você não estiver com vontade. A resposta já está combinada: faz o mínimo e segue.",
+    ]) +
+    `\n\n**Primeira ordem:** nas próximas 24 horas, faça o primeiro passo concreto e me reporte aqui. Você consegue; o que falta não é capacidade, é constância.\n\nSe quiser, digite **/plano ${alvo}** e eu detalho marcos e riscos. Para registrar no painel: "crie a meta ${alvo}".`;
 }
 
 /* --------------------------------------------------------------- pensamento */
@@ -475,6 +533,16 @@ function pensar({ mode, profile, messages, goals }: BrainInput): BrainOutput {
 
   const patch = extract(ultima);
   const perfil: Profile = { ...profile, ...patch };
+
+  const chamado = lerMetodo(ultima);
+  if (chamado) return { text: metodo(chamado.metodo, chamado.assunto) };
+  if (/c[oó]digo (de honra|moral)|regra de vida|minha moral/i.test(ultima)) {
+    return { text: "**Código de honra do MAXIMUS.** É a régua com que eu julgo os planos, inclusive os seus:\n" + bullets(CODIGO.map((a) => `**${a.titulo}:** ${a.texto} _(${a.ref})_`)) + "\n\nEscolha um artigo para treinar esta semana. Eu cobro." };
+  }
+  if (PEDE_VEREDITO.test(ultima)) return { text: veredito(t, abertura(perfil)) };
+  if (DECLARA_META.test(ultima) && !/\?\s*$/.test(ultima) && MISSAO_NOS_MODOS.has(mode)) {
+    return { text: missao(ultima, abertura(perfil)), profilePatch: Object.keys(patch).length ? patch : undefined };
+  }
 
   // Atalho: cálculo de IMC pedido explicitamente.
   if (has(t, /\bimc\b/) && perfil.pesoKg && perfil.alturaCm) {

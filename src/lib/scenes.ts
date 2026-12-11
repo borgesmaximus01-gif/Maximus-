@@ -1,7 +1,7 @@
 import type { ModeId } from "./security";
 
 /** Cenas extras (ferramentas) além dos modos. Cada uma tem seu próprio modelo 3D e cor. */
-export const TOOL_IDS = ["hoje", "imperio", "aula", "estudio", "midia", "camera", "cerebro", "lab", "pesquisa", "biblioteca"] as const;
+export const TOOL_IDS = ["hoje", "imperio", "conexoes", "aula", "estudio", "midia", "camera", "cerebro", "lab", "pesquisa", "biblioteca"] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type SceneId = ModeId | ToolId;
 
@@ -17,6 +17,12 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     funcao: "A sede dos seus agentes: cada andar é uma área, cada mesa um especialista. Veja quem está trabalhando, no quê, e leia os relatórios.",
     status: "Sede operando",
     cor: "#e6bb5a",
+  },
+  conexoes: {
+    nome: "Conexões",
+    funcao: "Spotify, YouTube, o seu PC e o cofre que sincroniza o MAXIMUS entre computador e celular. Você conecta, ele usa.",
+    status: "Pontes prontas",
+    cor: "#d9b064",
   },
   camera: {
     nome: "Câmera",

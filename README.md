@@ -4,7 +4,7 @@ Inteligência pessoal no estilo JARVIS que atua como **treinador de vida**: trei
 
 ## Visual
 
-Preto profundo e ouro envelhecido, sem azul; vinho só em alertas e gravação. Títulos em Cormorant Garamond e texto em Jost leve, para uma letra mais fina. À esquerda, um trilho compacto: **Central** e quatro **pilares** (I Corpo, II Mente e espírito, III Prosperidade, IV Rotina) que abrem os modos de cada um. À direita, o console com abas verticais discretas (Conversa, Hoje, Império · Aula, Biblioteca, Pesquisa · Estúdio, Mídia, Câmera · Cérebro, Lab, Perfil). Os modelos 3D usam metal polido com verniz, reflexos de um ambiente procedural (sem baixar nada), sombras de contato e antialiasing; o chão é um piso escuro polido e, ao longe, um horizonte de prédios. Os gráficos têm traço fino, sem brilho.
+Preto profundo e ouro envelhecido, sem azul; vinho só em alertas e gravação. Títulos em Cormorant Garamond e texto em Jost leve. À esquerda, **um menu só**, com poucos itens à vista e muita coisa dentro: **Central**, os quatro pilares (**I Mente, II Espiritualidade, III Saúde** com treino, nutrição e sono, **IV Prosperidade** com finanças e carreira) e quatro grupos de ferramentas (**Rotina**: hoje, hábitos, planejamento; **Aprendizado**: aula, estudos, biblioteca, pesquisa; **Império**: sede e agentes, conexões; **Oficina**: estúdio 3D, mídia, câmera, laboratório, cérebro). À direita, o console tem só três abas: **Conversa**, a ferramenta aberta e **Perfil**. Os botões de voz, ditado e enviar são esferas de metal com brilho e soltam faíscas ao toque. Sem cantoneiras nem losangos de "interface de IA"; só um grão leve de filme no fundo. Os modelos 3D usam metal polido com verniz, reflexos de um ambiente procedural, sombras de contato e antialiasing.
 
 ## Como rodar
 
@@ -16,35 +16,44 @@ npm run dev                  # http://localhost:3000
 
 Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e filtros de segurança, no servidor e no navegador). Com `AI_GATEWAY_API_KEY` (Vercel AI Gateway), as respostas passam a vir de um modelo de linguagem com a personalidade e as referências de cada modo. O modelo é configurável em `MAXIMUS_MODEL`. Para **gerar imagens** defina também `MAXIMUS_IMAGE_MODEL` e, para **gerar vídeos**, `MAXIMUS_VIDEO_MODEL` (modelos de imagem e de vídeo do seu gateway); sem ele (ou sem chave), a imagem e o Estúdio por IA respondem 503 com a explicação, e o resto do app segue igual.
 
-## Os onze modos, em quatro pilares
+## Os onze modos, no menu
 
-| Pilar | Modo | Modelo 3D | Função |
+| Onde | Modo | Modelo 3D | Função |
 |---|---|---|---|
-| — | Central | Reator | Briefing, prioridades, triagem de decisões |
-| I Corpo | Treino | Corpo com varredura muscular | Planos, progressão, dor e lesão |
-| I Corpo | Nutrição | Anéis de macros | TMB, calorias, macros, hidratação |
-| I Corpo | Sono | Lua com órbita | Rotina da noite, insônia, energia |
-| II Mente e espírito | Mente | Rede neural com pulsos | Foco, ansiedade, procrastinação |
-| II Mente e espírito | Espiritualidade | Rosácea, cruz de luz e velas | Oração, exame de consciência, leitura, sentido |
-| II Mente e espírito | Estudos | Livro aberto + curva de revisão espaçada | Plano de estudo, prova, memorização |
-| III Prosperidade | Finanças | Pilhas de moedas | Orçamento 50/30/20, reserva, dívidas, metas |
-| III Prosperidade | Carreira | Escada com farol | Plano de estudo, entrevista, transição |
-| III Prosperidade | Planejador | Cronograma com linha do "hoje" | Objetivo + prazo vira plano reverso por semana, pré-mortem |
-| IV Rotina | Rotina | Anel de 7 dias | Missões diárias, XP, sequência |
+| Central | Central | Reator | Relatório do dia, prioridades, triagem de decisões |
+| I | Mente | Rede neural com pulsos | Foco, ansiedade, procrastinação |
+| II | Espiritualidade | Rosácea, cruz de luz e velas | Oração, exame de consciência, código de honra |
+| III Saúde | Treino | Corpo com varredura muscular | Planos, progressão, dor e lesão |
+| III Saúde | Nutrição | Anéis de macros | TMB, calorias, macros, hidratação |
+| III Saúde | Sono | Lua com órbita | Rotina da noite, insônia, energia |
+| IV Prosperidade | Finanças | Pilhas de moedas | Orçamento 50/30/20, reserva, dívidas, metas |
+| IV Prosperidade | Carreira | Escada com farol | Plano de estudo, entrevista, transição |
+| Rotina | Hábitos | Anel de 7 dias | Missões diárias, XP, sequência |
+| Rotina | Planejamento | Cronograma com linha do "hoje" | Objetivo + prazo vira plano reverso por semana, pré-mortem |
+| Aprendizado | Estudos | Livro aberto + curva de revisão | Plano de estudo, prova, memorização |
 
 Também há **memória local** (as conversas de cada modo ficam salvas neste navegador e a IA recebe o contexto recente), **exportar/importar backup** em JSON validado, app **instalável** (PWA) e **metas** de médio prazo (o MAXIMUS usa as abertas para orientar os conselhos; concluir uma vale 30 XP), voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
 
 ## Império: a torre dos agentes
 
-A aba **Império** (comando: "império", "torre", "agentes") mostra uma torre de vidro e ouro em corte, no meio de uma cidade com ruas, trânsito e prédios iluminados. Cada andar é uma área (Assistência pessoal, Educação, Design e multimídia, Engenharia, Pesquisa, Negócios, Diretoria, Núcleo) e cada mesa é um dos especialistas. Você vê quem está **trabalhando** (digitando, tela acesa), **relatando** (de pé, com halo) ou **aguardando**; passe o mouse ou clique para destacar e "Falar com" o agente.
+A tela **Império › Sede e agentes** (comando: "império", "torre", "agentes") mostra uma torre de vidro e ouro em corte, no meio de uma cidade com avenidas molhadas, faixas, postes, prédios iluminados e carros com farol e lanterna. Cada andar é uma área e cada mesa é um dos especialistas. Você vê quem está **trabalhando**, **relatando** ou **aguardando**; passe o mouse ou clique para destacar e "Falar com" o agente.
 
-O que eles fazem é real e roda no seu navegador, sem IA paga (`src/lib/operacao.ts`), a partir dos seus dados:
+**Ordens.** Escolha um agente e escreva a ordem (ou, na barra: "Rocky, monte meu treino da semana", "manda o Prime planejar o concurso"). O agente fica "trabalhando" na torre e entrega o **trabalho pronto**, não um conselho: Concórdia e Virtus dão horário a tudo o que está solto hoje e protegem um bloco de foco; Prime e Invictus transformam o pedido em missão com primeiro passo, marco de 7 dias e revisão de 14; Rocky agenda três treinos em dias alternados; Aurélio, Logos e companhia montam um plano de estudo com obras do acervo; Honor audita a semana e dá veredito. Com a IA ligada, o texto vem do modelo; sem ela, do motor local com os seus dados. O que mexe na agenda só entra quando você toca em **Aplicar**.
 
-- **Relatórios**: briefing do dia, auditoria dos últimos 7 dias, conflitos e atrasos na agenda, livro sugerido pela área mais fraca da Roda da Vida, revisão das aulas com nota baixa, metas sem próximo passo.
-- **Planos**: para a sua meta principal, três planos (Firme e leve, Equilibrado, Intensivo), com o recomendado conforme a sua sequência; "Adotar este plano" cria as tarefas.
-- **Decisões**: propostas pequenas (mover uma tarefa atrasada, marcar um treino, criar o próximo passo de uma meta) com **Aprovar** ou **Dispensar**.
-- **Autonomia**: "Só sugerir" (padrão: nada muda sem você) ou "Agir no que é pequeno": o MAXIMUS aplica sozinho uma proposta pequena por vez, avisa e oferece **Desfazer**. Tudo fica no **Registro**. Com "Avisar no navegador", chega uma notificação quando a aba está em segundo plano (notificação do navegador, não push no celular).
-- **Mundo**: manchetes de fontes fixas (BBC Brasil, g1, Agência Brasil, DW, Vatican News) lidas pelo servidor (`/api/noticias`: lista fechada de feeds https, sem redirecionamento, 7 s, 2 MB, cache de 10 min). O MAXIMUS pede para separar fato de opinião em qualquer veículo.
+O que eles fazem sozinhos roda no navegador, sem IA paga (`src/lib/operacao.ts`):
+
+- **Relatórios**: briefing do dia, auditoria dos últimos 7 dias, conflitos e atrasos, tarefas sem horário, compromisso depois das 23h (rouba sono), revisão da semana aos domingos, livro sugerido pela área mais fraca da Roda da Vida, metas sem próximo passo.
+- **Relatório da manhã**: na primeira abertura do dia, o MAXIMUS já chega na Central com a análise da equipe e a ordem do dia, sem você pedir.
+- **Planos**: para cada meta, três planos (Firme e leve, Equilibrado, Intensivo), com o recomendado conforme a sua sequência.
+- **Decisões**: propostas com **Aprovar** ou **Dispensar**; à noite, "fechar o dia" propõe passar o que sobrou para amanhã.
+- **Autonomia**: "Só sugerir" (padrão) ou "Agir no que é pequeno": aplica sozinho uma proposta pequena por vez, avisa e oferece **Desfazer**. Tudo fica no **Registro**.
+- **Mundo**: manchetes de fontes fixas (BBC Brasil, g1, Agência Brasil, DW, Vatican News) lidas pelo servidor, com o lembrete de separar fato de opinião.
+
+## Código de honra, postura e métodos
+
+O MAXIMUS age como um comandante, não como um bajulador. Diante de uma meta, devolve uma **missão** (objetivo com número e prazo, padrão mínimo diário, marcos, primeira ordem para as próximas 24 horas) e cobra depois. Quando você pede validação ("estou certo?"), ele **examina antes de concordar**: veredito (certo, parcialmente certo ou errado) pelos testes de verdade, justiça, prudência e caridade, com a objeção mais forte contra você. O **código de honra** (`src/lib/codigo.ts`) tem doze artigos com base nas virtudes cardeais e teologais e referências bíblicas e do Catecismo; aparece em Espiritualidade e no prompt da IA. O caráter reúne, como virtudes, o melhor dos modelos que você admira (resistência, disciplina de tropa, formação clássica, rigor e serviço, lealdade de mordomo, antecipação); ele **não imita a voz** de ninguém, não atribui frases a pessoas reais e não toma partido político.
+
+**Métodos** (como as habilidades de um agente de código): digite `/` na barra para ver a lista. `/plano` (missão), `/decidir` (decisão com pré-morte e teste moral), `/depurar` (achar a causa de algo que não funciona), `/revisao` (revisão pós-ação), `/exame` (exame de consciência), `/brainstorm` (três caminhos e uma recomendação), `/verificar` (prova de que está pronto). Funcionam com ou sem IA.
 
 ## Modo câmera (leitura de mão)
 
@@ -52,7 +61,15 @@ A aba **Câmera** liga a webcam (só quando você aperta *Ligar*) e usa o **Medi
 
 ## Conexões
 
-No **Perfil**, "Instalar o MAXIMUS" instala o app (PWA) no computador ou no celular. A lista de conexões é honesta: notícias e Wikipédia funcionam; **Spotify, WhatsApp e ligações** estão planejados (precisam de conta de desenvolvedor e autorização OAuth de cada serviço); **ligar o PC** depende de um aparelho na sua rede (por exemplo um Raspberry Pi com Wake-on-LAN), porque um site não alcança a sua rede local.
+Na tela **Império › Conexões**:
+
+- **Cofre (conta do MAXIMUS, PC e celular sincronizados)**: você escolhe um nome e uma frase-senha (12+ caracteres). O navegador deriva as chaves (PBKDF2-SHA-512, 210 mil voltas, depois HKDF) e **cifra** perfil, metas, agenda e conversas com AES-GCM antes de enviar. O servidor (`/api/cofre`) só guarda texto cifrado num Vercel Blob **privado** e o hash da prova de posse; não vê nada do conteúdo e não tem como recuperar a senha (se esquecer, o cofre não abre). Com "sincronizar sozinho", o app envia 20 s depois de cada mudança e, ao abrir, traz o que o outro aparelho gravou (versão otimista: conflito traz a versão mais nova antes de gravar).
+- **Spotify**: login com PKCE (sem segredo no site), mostra o que está tocando, toca, pausa, pula, busca músicas e abre as suas playlists. Controlar a reprodução exige **Spotify Premium** e um aparelho com o Spotify aberto. Você cria um app grátis no painel de desenvolvedor do Spotify, cadastra o endereço de retorno `https://SEU-SITE/conectar` e cola o Client ID (ou define `NEXT_PUBLIC_SPOTIFY_CLIENT_ID`).
+- **YouTube (conta Google)**: busca vídeos, lista os seus curtidos e toca no player sem cookies (`youtube-nocookie.com`). Permissão só de leitura; o acesso do Google dura 1 hora e depois pede para entrar de novo. Client ID do Google Cloud (OAuth, aplicativo da Web, origem e retorno cadastrados) ou `NEXT_PUBLIC_GOOGLE_CLIENT_ID`.
+- **Seu PC (ponte local)**: um site não consegue mexer no seu computador sozinho, então o MAXIMUS usa uma ponte que **você** roda: baixe `maximus_ponte.py` (só Python, sem dependências) e rode `python3 maximus_ponte.py`. Ela escuta só em `127.0.0.1:47800`, aceita apenas a origem do MAXIMUS e um token que ela imprime, e oferece: abrir sites e apps, teclas de mídia e volume, bloquear a tela, suspender e desligar (com confirmação no terminal), comandos que você cadastrou, ler arquivos das pastas que você liberou e **Wake-on-LAN**. Para **acesso total** (qualquer comando), rode com `--total`: cada comando ainda pede "Permitir? [s/N]" no terminal. O Chrome pode pedir permissão de "rede local" na primeira vez; Safari pode bloquear a ponte.
+- **Instalar o MAXIMUS** (PWA) no computador ou no celular. WhatsApp, ligações e e-mail seguem planejados.
+
+As credenciais dessas conexões ficam só neste aparelho e **nunca** vão para o backup nem para o cofre.
 
 ## Escreva e o MAXIMUS faz
 
@@ -102,7 +119,10 @@ A aba **Cérebro** (comando: "cérebro", "rede neural", "memória") roda redes n
 
 Não existe site "100% seguro", e quem promete isso está errado. O que este projeto faz é reduzir a superfície de ataque e **provar** cada defesa com testes:
 
-- **Sem banco de dados, sem login, sem cookies.** Perfil, missões e XP ficam só no `localStorage` do navegador e são revalidados com Zod ao carregar.
+- **Sem banco de dados, sem senha no servidor, sem cookies.** Perfil, missões e XP ficam no `localStorage` do navegador e são revalidados com Zod ao carregar. O cofre de sincronização é opcional e guarda só texto cifrado no navegador (o servidor nunca recebe a senha nem a chave).
+- **Conexões na CSP**: `connect-src` só libera a própria origem, as contas e a API do Spotify, a API do Google e a ponte em `http://127.0.0.1:47800`; `frame-src` só o player do `youtube-nocookie.com`; imagens só dos CDNs do Spotify e do YouTube. Tiramos `upgrade-insecure-requests`, que transformaria a chamada à ponte local em https; o site continua só em HTTPS pelo HSTS com preload.
+- **API `/api/cofre`**: mesma porta de entrada das outras (POST, JSON, origem, taxa, 3 MB), schema estrito, prova de posse comparada em tempo constante, versão otimista (409 em conflito) e Blob privado.
+- **Ponte do PC**: escuta só em loopback, confere `Host` (contra DNS rebinding), `Origin`, token de 256 bits e responde ao preflight de rede privada; sem shell, exceto no modo `--total`, que pede confirmação no terminal a cada comando; leitura de arquivos só dentro das pastas liberadas (resolve links e `..`); 60 ações por minuto. Testes em `tests/test_ponte.py`.
 - **CSP com nonce por requisição** (`src/proxy.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'` e `style-src 'self' 'nonce-…'`, sem `unsafe-inline`/`unsafe-eval` e com `style-src-attr 'none'` (o app aplica estilos dinâmicos pelo CSSOM, `src/lib/estilo.ts`, e o HTML não tem nenhum `style=""`); **Trusted Types** obrigatórios (`require-trusted-types-for 'script'; trusted-types default`): `innerHTML`, `eval` e `script.src`/`Worker` de outra origem são recusados, e a única política (`default`, no `<head>`) só aceita URLs de script da mesma origem; `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`. Em dev, estilos são relaxados porque o Next injeta `<style>` próprios.
 - HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP, Permissions-Policy (câmera só da própria origem, microfone da própria origem, sem geolocalização), sem `X-Powered-By`.
 - **WebAssembly**: `script-src` inclui `'wasm-unsafe-eval'`, exigido pelo MediaPipe do modo câmera. Ele libera só a compilação de WebAssembly; `eval` e `new Function` com texto continuam bloqueados (a sonda no navegador confere).
@@ -116,17 +136,17 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 319 testes (cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 343 testes (código de honra e métodos, ordens aos agentes, cofre cifrado e conexões, cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
-npm run security:probe -- http://localhost:3000     # em outro: 147 verificações reais contra o servidor
+npm run security:probe -- http://localhost:3000     # em outro: 158 verificações reais contra o servidor
 # e, sem a variável, prova que cabeçalhos de IP forjados não burlam o limite:
 npm start   # outro terminal / porta
 npm run security:probe -- http://localhost:3000 --untrusted   # verificações com cabeçalhos de IP forjados
 npm run security:audit
 ```
 
-A sonda (`scripts/security-probe.mjs`) verifica as três rotas de IA (`/api/chat`, `/api/chat/stream`, `/api/estudio`, `/api/imagem`, `/api/video`, e o leitor `/api/web`: método, origem, tipo, tamanho, schema, taxa), cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
+A sonda (`scripts/security-probe.mjs`) verifica as rotas (`/api/chat`, `/api/chat/stream`, `/api/estudio`, `/api/imagem`, `/api/video`, o leitor `/api/web` e o cofre `/api/cofre`: método, origem, tipo, tamanho, schema, taxa), cabeçalhos, unicidade do nonce, CSRF, métodos, corpo gigante, prototype pollution, XSS, SQLi, injeção de prompt, path traversal, vazamento de erros e rate limit.
 
 ### Limitações conhecidas (leia antes de publicar)
 
@@ -138,7 +158,10 @@ A sonda (`scripts/security-probe.mjs`) verifica as três rotas de IA (`/api/chat
 - O texto das conversas é enviado ao servidor (e ao provedor de IA, se configurado). Não digite dados sensíveis.
 - **Notícias**: os endereços dos feeds não puderam ser testados a partir do ambiente de desenvolvimento (rede restrita); a leitura foi testada com XML de exemplo. Se um veículo mudar o feed, ele aparece em "falhas" e os outros seguem.
 - **Modo câmera**: testado no Chromium com câmera simulada (o reconhecedor carregou e rodou sob a CSP estrita). Precisa de câmera, boa luz e um navegador com WebGL ou WebAssembly; em máquina fraca ele cai para CPU.
-- **Agentes**: são regras locais determinísticas, não modelos de linguagem; não têm consciência. Agem só dentro do app (tarefas e agenda) e só no que é pequeno e reversível.
+- **Agentes**: sem IA, são regras locais determinísticas; com IA, o texto da entrega vem do modelo, mas as mudanças na agenda continuam vindo do motor local. Não têm consciência. Agem só dentro do app (tarefas e agenda) e só no que é pequeno e reversível, ou quando você aplica.
+- **Inteligência**: o MAXIMUS não treina um modelo do zero (isso custa milhões e meses de computação). O que dá para fazer, e foi feito, é dar a ele personalidade, método e código moral no prompt, autocrítica em duas etapas, memória dos seus documentos, dados reais da sua vida e um núcleo local com testes. O nível de raciocínio, com IA ligada, é o do modelo escolhido em `MAXIMUS_MODEL` no AI Gateway.
+- **Conexões**: Spotify, Google e a ponte foram testados com respostas simuladas e servidor local, não com contas reais (não havia credenciais nesta sessão). Spotify só controla a reprodução com Premium. O token do Google dura 1 hora. A ponte depende do Python no seu PC e de o navegador permitir acesso a `127.0.0.1` a partir de um site HTTPS (Chrome e Edge permitem, com aviso; Safari costuma bloquear).
+- **Cofre**: a senha não tem recuperação. Se dois aparelhos gravarem ao mesmo tempo, o segundo recebe 409 e traz a versão nova antes de tentar de novo; mudanças feitas no intervalo podem ser sobrescritas pela versão do outro aparelho.
 - O conteúdo é educativo. Não substitui médico, nutricionista, psicólogo ou consultor financeiro.
 
 ## CLI Máximo (Python)
@@ -167,8 +190,16 @@ src/lib/ponte.ts          ponte entre o painel (React) e a torre 3D
 src/lib/noticias.ts, src/app/api/noticias/   feeds fixos e leitor RSS/Atom
 src/components/Imperio.tsx, ImperioPainel.tsx   torre, cidade e painel do Império
 src/components/Camera.tsx  modo câmera (MediaPipe, cursor por pinça, desenho no ar)
-src/components/Trilho.tsx  trilho de pilares
-src/components/Conexoes.tsx  instalar o app e lista de conexões
+src/lib/menu.ts, src/components/Trilho.tsx   menu único (Central, pilares e grupos)
+src/lib/codigo.ts         código de honra, traços de caráter e métodos (/plano, /decidir...)
+src/lib/ordens.ts, ordemTipos.ts   ordens aos agentes e entregas
+src/lib/conexoes.ts, spotify.ts, google.ts, pc.ts   conexões (credenciais só no aparelho)
+src/lib/cofre.ts, cofreCliente.ts, src/app/api/cofre/   cofre cifrado de sincronização
+src/app/conectar/         retorno dos logins do Spotify e do Google
+src/components/Conexoes.tsx  cofre, Spotify, YouTube, PC e instalação
+src/lib/faisca.ts         faíscas ao tocar nos botões redondos
+ponte/maximus_ponte.py    ponte local do PC (Python puro; copiada para public/ no build)
+scripts/copiar-ponte.mjs  copia a ponte para public/ponte/
 scripts/copiar-mediapipe.mjs   copia o WebAssembly do MediaPipe para public/
 src/lib/commands.ts       interpretador de comandos em português
 src/lib/agenda.ts         tarefas, conflitos, horário livre, semana
@@ -200,8 +231,8 @@ src/lib/neural/           redes neurais: mlp (retropropagação, Adam), roteador
 src/lib/web/, src/app/api/web/   leitor da web contra SSRF e busca na Wikipédia
 src/components/Cerebro.tsx, CerebroModel.tsx   aba Cérebro e mapa 3D
 tests/                    vitest
-scripts/security-probe.mjs     ataques ao servidor (147 verificações)
-scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright, 75 verificações)
+scripts/security-probe.mjs     ataques ao servidor (158 verificações)
+scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright, 76 verificações)
 ```
 
 ## Identidade e fé

@@ -57,6 +57,31 @@ async function fresh(viewport = { width: 1280, height: 860 }) {
 }
 
 /** Procura sinais de XSS bem-sucedido no DOM. */
+
+/** Abre uma tela pelo menu único: Conversa e Perfil são abas do console; o resto fica dentro dos grupos do menu. */
+const NO_MENU = {
+  Hoje: ["Rotina", "Hoje"],
+  Império: ["Império", "Sede e agentes"],
+  Conexões: ["Império", "Conexões"],
+  Aula: ["Aprendizado", "Aula"],
+  Biblioteca: ["Aprendizado", "Biblioteca"],
+  Pesquisa: ["Aprendizado", "Pesquisa"],
+  Estúdio: ["Oficina", "Estúdio 3D"],
+  Mídia: ["Oficina", "Mídia"],
+  Câmera: ["Oficina", "Câmera"],
+  Lab: ["Oficina", "Laboratório"],
+  Cérebro: ["Oficina", "Cérebro"],
+};
+async function abrir(page, nome) {
+  if (!NO_MENU[nome]) return page.getByRole("tab", { name: nome, exact: true }).click();
+  const [grupo, item] = NO_MENU[nome];
+  const menu = page.getByRole("navigation", { name: "Menu" });
+  const cab = menu.getByRole("button", { name: new RegExp(`^${grupo}\\b`) });
+  if ((await cab.getAttribute("aria-expanded")) === "false") await cab.click();
+  await menu.getByRole("button", { name: item, exact: true }).click();
+}
+const TELAS = ["Conversa", "Hoje", "Império", "Conexões", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Câmera", "Cérebro", "Perfil"];
+
 const vereditoXss = (page) =>
   page.evaluate(() => ({
     exec: window.__xss === 1 || parent.__xss === 1,
@@ -83,21 +108,21 @@ console.log("\nXSS por todos os campos de entrada");
     await cmd.press("Enter");
   }
   await page.waitForTimeout(1500);
-  for (const tab of ["Conversa", "Hoje", "Império", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Câmera", "Cérebro", "Perfil"]) {
-    await page.getByRole("tab", { name: tab }).click();
+  for (const tab of TELAS) {
+    await abrir(page, tab);
     await page.waitForTimeout(tab === "Cérebro" ? 1500 : 250);
   }
-  await page.getByRole("tab", { name: "Perfil" }).click();
+  await abrir(page, "Perfil");
   await page.getByLabel("Como devo te chamar?").fill(PAYLOADS[0]);
-  await page.getByRole("tab", { name: "Pesquisa" }).click();
+  await abrir(page, "Pesquisa");
   await page.getByLabel("Buscar em biblioteca, conversas e metas").fill(PAYLOADS[1]);
-  await page.getByRole("tab", { name: "Biblioteca" }).click();
+  await abrir(page, "Biblioteca");
   await page.getByRole("button", { name: "Clássicos e Internet Archive" }).click();
   await page.getByLabel("Buscar no Internet Archive").fill(PAYLOADS[2]);
   await page.getByRole("button", { name: "Procurar", exact: true }).click();
   await page.waitForTimeout(3000);
   // controle positivo: o texto hostil chegou ao app e aparece como TEXTO, não como marcação
-  await page.getByRole("tab", { name: "Hoje" }).click();
+  await abrir(page, "Hoje");
   const dia = page.locator(".week button").nth(1);
   await dia.click();
   const textoNoDom = await page.locator(".tasks, .goals").allInnerTexts();
@@ -138,8 +163,8 @@ console.log("\nlocalStorage adulterado");
     const v = await vereditoXss(page);
     const vivo = await page.getByLabel("Comando ou mensagem").isVisible();
     const polu = await page.evaluate(() => ({}).admin === undefined && ({}).x === undefined);
-    await page.getByRole("tab", { name: "Hoje" }).click();
-    await page.getByRole("tab", { name: "Conversa" }).click();
+    await abrir(page, "Hoje");
+    await abrir(page, "Conversa");
     ok(`${nome}: o app abre, nada executa e o protótipo segue limpo`, vivo && !v.exec && v.js === 0 && v.handlers === 0 && polu, JSON.stringify(v));
     ok(`${nome}: sem erros de console`, problemas.length === 0, problemas.join(" | "));
     await ctx.close();
@@ -159,7 +184,7 @@ console.log("\nMeus documentos (arquivo hostil)");
   const { ctx, page, problemas, externos } = await fresh();
   await page.goto(base);
   await page.waitForTimeout(2200);
-  await page.getByRole("tab", { name: "Biblioteca" }).click();
+  await abrir(page, "Biblioteca");
   await page.getByRole("button", { name: "Meus documentos" }).click();
   await page.locator("input[type=file]").setInputFiles([hostil, exe]);
   await page.waitForTimeout(1500);
@@ -249,7 +274,7 @@ console.log("\nMídia (vídeo, áudio e geração) com conteúdo hostil");
   await page.route("**/api/video", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 502, contentType: "application/json", body: JSON.stringify({ error: HOST }) }) : r.continue()));
   await page.goto(base);
   await page.waitForTimeout(2500);
-  await page.getByRole("tab", { name: "Mídia" }).click();
+  await abrir(page, "Mídia");
   // arquivos que não são mídia, com extensão de mídia
   await page.getByLabel("Abrir arquivo de vídeo").setInputFiles({ name: "falso.mp4", mimeType: "video/mp4", buffer: Buffer.from("<html><script>window.__xss=1</script></html>") });
   await page.waitForTimeout(1500);
@@ -328,7 +353,7 @@ console.log("\nCérebro (redes neurais e memória) com conteúdo hostil");
     st.put({ id: "../etc/passwd", url: "https://exemplo.org/x", titulo: "id ruim", texto, quando: 3 });
     await new Promise((r) => (tx.oncomplete = r));
   });
-  await page.getByRole("tab", { name: "Cérebro" }).click();
+  await abrir(page, "Cérebro");
   await page.waitForFunction(() => /conceitos em/.test(document.querySelector(".cerebro .lead")?.textContent ?? ""), null, { timeout: 90000 });
   await page.getByLabel("Pergunte à memória").fill("sono memória");
   await page.locator("form button[type=submit]").first().click();
@@ -435,8 +460,8 @@ console.log("\nCelular (390x844)");
   const { ctx, page } = await fresh({ width: 390, height: 844 });
   await page.goto(base);
   await page.waitForTimeout(2500);
-  for (const tab of ["Conversa", "Hoje", "Império", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Câmera", "Cérebro", "Perfil"]) {
-    await page.getByRole("tab", { name: tab }).click();
+  for (const tab of TELAS) {
+    await abrir(page, tab);
     await page.waitForTimeout(tab === "Cérebro" ? 1500 : 250);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
     ok(`sem rolagem horizontal em ${tab}`, !over);

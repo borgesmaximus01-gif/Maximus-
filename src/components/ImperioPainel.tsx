@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Markdown from "./Markdown";
 import { AGENTS } from "@/lib/agents";
 import { addTask } from "@/lib/agenda";
 import { somaDias } from "@/lib/calc";
 import { ANDARES, agentesDoAndar, aplicar, autonomiaDe, descreverProposta, dispensadosDe, dispensar, logDe, registrar, setAutonomia, type Operacao, type Relatorio } from "@/lib/operacao";
+import { concluirOrdem, cumprirOrdem, inserirOrdem, novaOrdem, ordensDe, removerOrdem, type Ordem } from "@/lib/ordens";
 import { ponte, usePonte } from "@/lib/ponte";
 import type { State } from "@/lib/store";
 
@@ -42,6 +44,33 @@ export default function ImperioPainel({ state, op, hojeIso, onChange, onFalar }:
       return registrar(n, `Plano “${nome}” adotado para “${meta}”: 2 passos agendados.`);
     });
 
+  const ordens = ordensDe(state);
+  const [quem, setQuem] = useState("prime");
+  const [pedido, setPedido] = useState("");
+  const alvo = foco && AGENTS[foco] ? foco : quem;
+
+  const executar = async (agente: string, texto: string, ordemId: string) => {
+    const agora = new Date();
+    const r = await cumprirOrdem(agente, texto, state, hojeIso, agora.getHours() * 60 + agora.getMinutes());
+    onChange((s) => registrar(concluirOrdem(s, ordemId, { status: "entregue", ...r }), `${AGENTS[agente]?.name ?? agente} entregou: ${texto}`.slice(0, 200)));
+  };
+
+  const ordenar = (agente: string, texto: string) => {
+    const t = texto.trim();
+    if (t.length < 3) return;
+    const ordem = novaOrdem(agente, t);
+    onChange((s) => inserirOrdem(s, ordem));
+    setPedido("");
+    void executar(agente, t, ordem.id);
+  };
+
+  const aplicarOrdem = (o: Ordem) =>
+    onChange((s) => {
+      let n = s;
+      for (const p of o.propostas ?? []) n = aplicar(n, p);
+      return registrar(concluirOrdem(n, o.id, { aplicada: true }), `Entrega de ${AGENTS[o.agente]?.name ?? o.agente} aplicada na agenda (${o.propostas?.length ?? 0} item(ns)).`);
+    });
+
   const pedirAvisos = async () => {
     if (!("Notification" in window)) return setAviso("Este navegador não mostra avisos.");
     const r = await Notification.requestPermission();
@@ -53,6 +82,68 @@ export default function ImperioPainel({ state, op, hojeIso, onChange, onFalar }:
       <section className="imp-resumo">
         <h3 className="sec">Relatório do Max</h3>
         <p>{op.resumo}</p>
+      </section>
+
+      <section className="imp-ordem">
+        <h3 className="sec">Dar uma ordem</h3>
+        <form
+          className="linha-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            ordenar(alvo, pedido);
+          }}
+        >
+          <select value={alvo} onChange={(e) => (foco ? ponte.selecionar(e.target.value) : setQuem(e.target.value))} aria-label="Agente">
+            {Object.entries(AGENTS).map(([id, a]) => (
+              <option key={id} value={id}>
+                {a.name} · {a.area}
+              </option>
+            ))}
+          </select>
+          <input value={pedido} onChange={(e) => setPedido(e.target.value)} maxLength={300} placeholder="Ex.: organize meu dia, monte meu treino da semana, plano para passar no concurso" aria-label="Ordem" />
+          <button className="ask" disabled={pedido.trim().length < 3}>
+            Dar ordem
+          </button>
+        </form>
+        <p className="note">O agente trabalha na hora e entrega o resultado pronto. O que mexe na agenda só entra quando você toca em Aplicar.</p>
+        {ordens.length > 0 && (
+          <ul className="ledger imp-lista imp-entregas">
+            {ordens.slice(0, 8).map((o) => {
+              const parada = o.status === "trabalhando" && Date.now() - o.criada > 90_000;
+              return (
+                <li key={o.id} className={o.status}>
+                  <div className="ledger-head">
+                    <strong>{o.pedido}</strong>
+                    <small>
+                      {AGENTS[o.agente]?.name ?? o.agente} · {o.status === "trabalhando" ? (parada ? "interrompida" : "trabalhando…") : o.status === "entregue" ? (o.aplicada ? "aplicada" : o.fonte === "ia" ? "entregue (IA)" : "entregue") : "falhou"}
+                    </small>
+                    {o.entrega && (
+                      <details open={!o.aplicada}>
+                        <summary>Entrega</summary>
+                        <Markdown text={o.entrega} />
+                      </details>
+                    )}
+                  </div>
+                  <div className="ledger-act">
+                    {o.status === "entregue" && !o.aplicada && (o.propostas?.length ?? 0) > 0 && (
+                      <button className="ask" onClick={() => aplicarOrdem(o)}>
+                        Aplicar ({o.propostas!.length})
+                      </button>
+                    )}
+                    {parada && (
+                      <button className="ghost" onClick={() => void executar(o.agente, o.pedido, o.id)}>
+                        Refazer
+                      </button>
+                    )}
+                    <button className="ghost" onClick={() => onChange((s) => removerOrdem(s, o.id))}>
+                      Remover
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       <section className="imp-autonomia">

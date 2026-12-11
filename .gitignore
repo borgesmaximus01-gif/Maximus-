@@ -16,3 +16,4 @@ __pycache__/
 
 # runtime do MediaPipe (copiado de node_modules no predev/prebuild)
 public/mediapipe/wasm/
+public/ponte/

@@ -68,7 +68,7 @@ export default function Icon({ id, size = 20 }: { id: ModeId; size?: number }) {
   );
 }
 
-export type TabIconId = "chat" | "hoje" | "imperio" | "camera" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "perfil";
+export type TabIconId = "chat" | "hoje" | "imperio" | "conexoes" | "camera" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "perfil";
 
 const T: Record<TabIconId, React.ReactNode> = {
   chat: <path d="M4.4 17.6V6.4c0-1 .8-1.8 1.8-1.8h11.6c1 0 1.8.8 1.8 1.8v8c0 1-.8 1.8-1.8 1.8H9l-4.6 3.4zM8.4 9.4h7.2M8.4 12.4h4.6" />,
@@ -80,6 +80,16 @@ const T: Record<TabIconId, React.ReactNode> = {
     </>
   ),
   imperio: <path d="M9 21V7.6L12 3l3 4.6V21M5 21v-8.4l4-2M19 21v-8.4l-4-2M3 21h18M12 9.6v1.4M12 13.4v1.4M12 17.2v1.4" />,
+  conexoes: (
+    <>
+      <circle cx="12" cy="12" r="2.4" />
+      <circle cx="5" cy="6" r="1.6" />
+      <circle cx="19" cy="6" r="1.6" />
+      <circle cx="5" cy="18" r="1.6" />
+      <circle cx="19" cy="18" r="1.6" />
+      <path d="M6.3 7.1l3.8 3.3M17.7 7.1l-3.8 3.3M6.3 16.9l3.8-3.3M17.7 16.9l-3.8-3.3" />
+    </>
+  ),
   camera: (
     <>
       <path d="M3.6 8.2c0-.9.7-1.6 1.6-1.6h2.4l1.6-2.2h5.6l1.6 2.2h2.4c.9 0 1.6.7 1.6 1.6v9.4c0 .9-.7 1.6-1.6 1.6H5.2c-.9 0-1.6-.7-1.6-1.6z" />

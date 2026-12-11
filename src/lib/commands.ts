@@ -8,7 +8,7 @@ import { CORES, type Alvo, type Dir, type Forma } from "./studio";
  * (adicione, abra, agende, conclua...). Todo o resto vai para a conversa normalmente.
  */
 
-export type TabId = "chat" | "hoje" | "imperio" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "perfil";
+export type TabId = "chat" | "hoje" | "imperio" | "conexoes" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "perfil";
 
 export type Action =
   | { kind: "addTask"; texto: string; data: string; hora?: string; dur?: number; prio?: 1 | 2 | 3 }
@@ -24,6 +24,7 @@ export type Action =
   | { kind: "library"; q: string }
   | { kind: "aula"; q: string }
   | { kind: "agente"; id: string }
+  | { kind: "ordem"; agente: string; pedido: string }
   | { kind: "estAdd"; forma: Forma; n: number; cor?: string; esc?: number; pos?: [number, number, number] }
   | { kind: "estMudar"; alvo: Alvo; cor?: string; fator?: number; dir?: Dir }
   | { kind: "estRemover"; alvo: Alvo }
@@ -190,6 +191,7 @@ const ABAS: [RegExp, TabId][] = [
   [/\b(agenda|hoje|tarefas?|missoes|metas?|compromissos)\b/, "hoje"],
   [/\b(imperio|torre|escritorio|agentes)\b/, "imperio"],
   [/\b(camera|webcam|gestos?)\b/, "camera"],
+  [/\b(conexoes|conexao|integracoes|spotify|youtube|cofre|sincronizacao|ponte do pc|meu pc|computador)\b/, "conexoes"],
   [/\b(aula|sala de aula|curso)\b/, "aula"],
   [/\b(estudio|cena 3d|modelagem)\b/, "estudio"],
   [/\b(midia|editor de video|editar video|editar audio|editor de audio)\b/, "midia"],
@@ -425,6 +427,16 @@ export function interpret(texto: string, now: Date = new Date()): Interpretation
       const quando = `${rotuloData(data, hojeIso)}${t ? ` às ${t.hora}` : ""}`;
       return { action, preview: `Criar tarefa “${texto.slice(0, 90)}” para ${quando}${p ? (p.prio === 1 ? " · prioridade alta" : " · prioridade baixa") : ""}` };
     }
+  }
+
+  /* ---- ordem a um agente do Império: "Rocky, monte meu treino" / "manda o Prime planejar o concurso" ---- */
+  if (
+    (m = new RegExp(`^(${NOMES_AGENTES.join("|")})[,:]\\s+(.{3,250})$`).exec(n)) ||
+    (m = new RegExp(`^(?:manda|mande|mandar|ordena|ordene|ordenar|pede|pede para|peca|peca para|pedir para)\\s+(?:o\\s+|a\\s+)?(?:agente\\s+)?(${NOMES_AGENTES.join("|")})\\s+(.{3,250})$`).exec(n))
+  ) {
+    const pedido = orig.slice(orig.length - m[2].length).replace(/[.!]+$/, "");
+    const nome = m[1][0].toUpperCase() + m[1].slice(1);
+    return { action: { kind: "ordem", agente: m[1], pedido }, preview: `Ordem para ${nome}: ${pedido.slice(0, 80)}` };
   }
 
   /* ---- agente ---- */

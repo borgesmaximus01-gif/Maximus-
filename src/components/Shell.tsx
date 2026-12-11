@@ -40,6 +40,11 @@ import {
 import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
+import { nomeDaAba } from "@/lib/menu";
+import { CODIGO, METODOS } from "@/lib/codigo";
+import { concluirOrdem, cumprirOrdem, inserirOrdem, novaOrdem } from "@/lib/ordens";
+import { Conflito, cofreAuto, enviarCofre, puxarCofre } from "@/lib/cofreCliente";
+import { ligarFaiscas } from "@/lib/faisca";
 import { ATLAS_MAP } from "@/lib/atlas";
 import { CenaSchema, MAX_OBJS, casa, criar, mudar, remover } from "@/lib/studio";
 import Estudio from "./Estudio";
@@ -73,21 +78,6 @@ const Camera = dynamic(() => import("./Camera"), { ssr: false });
 
 type Msg = ChatMsg;
 type Tab = TabId;
-/** Abas do console em grupos: o dia, o saber, a criação e o sistema. */
-const TABS: [Tab, string, number][] = [
-  ["chat", "Conversa", 0],
-  ["hoje", "Hoje", 0],
-  ["imperio", "Império", 0],
-  ["aula", "Aula", 1],
-  ["biblioteca", "Biblioteca", 1],
-  ["pesquisa", "Pesquisa", 1],
-  ["estudio", "Estúdio", 2],
-  ["midia", "Mídia", 2],
-  ["camera", "Câmera", 2],
-  ["cerebro", "Cérebro", 3],
-  ["lab", "Lab", 3],
-  ["perfil", "Perfil", 3],
-];
 const ACCENT = "#e6bb5a";
 
 const INTRO: Record<ModeId, string> = {
@@ -138,6 +128,15 @@ export default function Shell() {
   const logRef = useRef<HTMLDivElement>(null);
   const m = MODE_MAP[mode];
   const scene: SceneId = isTool(tab) ? tab : mode;
+  const [ultimaFerramenta, setUltimaFerramenta] = useState<Tab | null>(null);
+  useEffect(() => {
+    if (isTool(tab)) setUltimaFerramenta(tab);
+  }, [tab]);
+  const abasConsole: [Tab, string][] = [
+    ["chat", "Conversa"],
+    ...(ultimaFerramenta ? ([[ultimaFerramenta, nomeDaAba(ultimaFerramenta) ?? TOOLS[ultimaFerramenta as keyof typeof TOOLS]?.nome ?? ultimaFerramenta]] as [Tab, string][]) : []),
+    ["perfil", "Perfil"],
+  ];
   const info = isTool(scene) ? { ...TOOLS[scene], id: scene } : { nome: m.nome, funcao: m.funcao, status: m.status, cor: m.cor, id: mode };
 
   /* carrega estado salvo (apenas no navegador) */
@@ -146,6 +145,10 @@ export default function Shell() {
     setState(load());
     setChats(Object.fromEntries(MODES.map((x) => [x.id, [...intro(x.id), ...(stored[x.id] ?? [])]])) as Record<ModeId, Msg[]>);
     setReady(true);
+    if (location.hash === "#conexoes") {
+      setTab("conexoes");
+      history.replaceState(null, "", "/");
+    }
   }, []);
   useEffect(() => {
     if (ready) save(state);
@@ -153,6 +156,38 @@ export default function Shell() {
   useEffect(() => {
     if (ready) saveChats(chats);
   }, [chats, ready]);
+
+  useEffect(() => ligarFaiscas(), []);
+
+  /* cofre: traz a versão de outro aparelho ao abrir e envia as mudanças daqui (cifradas), se estiver ligado */
+  const restaurarCofre = useCallback((texto: string) => {
+    const parsed = parseBackup(texto);
+    if (!parsed) return false;
+    setState(parsed.state);
+    setChats(Object.fromEntries(MODES.map((x) => [x.id, [...intro(x.id), ...(parsed.chats[x.id] ?? [])]])) as Record<ModeId, Msg[]>);
+    return true;
+  }, []);
+  const cofrePronto = useRef(false);
+  useEffect(() => {
+    if (!ready || !cofreAuto()) return;
+    puxarCofre()
+      .then((t) => {
+        if (t && restaurarCofre(t)) setToast({ msg: "Sincronizado: trouxe as novidades do seu outro aparelho." });
+      })
+      .catch(() => {})
+      .finally(() => (cofrePronto.current = true));
+  }, [ready, restaurarCofre]);
+  useEffect(() => {
+    if (!ready || !cofrePronto.current || !cofreAuto()) return;
+    const t = setTimeout(() => {
+      enviarCofre(exportBackup(state, chats)).catch(async (e) => {
+        if (!(e instanceof Conflito)) return;
+        const remoto = await puxarCofre(true).catch(() => null);
+        if (remoto && restaurarCofre(remoto)) setToast({ msg: "Outro aparelho mudou o cofre; fiquei com a versão mais nova." });
+      });
+    }, 20_000);
+    return () => clearTimeout(t);
+  }, [state, chats, ready, restaurarCofre]);
   const [note, setNote] = useState("");
   const [libFilter, setLibFilter] = useState<LibFilter>(LIB_DEFAULT);
   const [openBook, setOpenBook] = useState<string | undefined>();
@@ -224,6 +259,34 @@ export default function Shell() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [op, ready]);
+
+  /* Relatório da manhã: na primeira abertura do dia, o MAXIMUS já chega com a análise, sem esperar pergunta. */
+  const relatou = useRef(false);
+  useEffect(() => {
+    if (!ready || relatou.current) return;
+    relatou.current = true;
+    try {
+      if (localStorage.getItem("maximus.relatorio") === day) return;
+      localStorage.setItem("maximus.relatorio", day);
+    } catch {
+      return;
+    }
+    const disp = new Set(dispensadosDe(state));
+    const pontos = op.relatorios.filter((r) => r.nivel !== "info" && !disp.has(r.id)).slice(0, 4);
+    const brief = op.relatorios.find((r) => r.id.startsWith("briefing:"));
+    const metas = state.goals.filter((g) => !g.feito).slice(0, 3);
+    const h = new Date().getHours();
+    const linhas = [
+      `**${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}${state.profile.nome ? `, ${state.profile.nome}` : ""}. Relatório da equipe:**`,
+      brief ? `- ${brief.texto}` : "",
+      ...pontos.map((r) => `- **${r.titulo}** (${AGENTS[r.agente]?.name ?? r.agente}): ${r.texto}`),
+      metas.length ? `- **Metas em campo:** ${metas.map((g) => g.texto).join("; ")}.` : "- **Nenhuma meta aberta.** Sem alvo não há missão: diga a sua meta dos próximos 90 dias.",
+      "",
+      pontos.some((r) => r.proposta) ? "**Ordem do dia:** resolva as decisões no Império antes do meio-dia e execute a primeira tarefa sem negociar." : "**Ordem do dia:** escolha a tarefa que faz o dia valer a pena e comece por ela.",
+    ].filter((x) => x !== "");
+    setChats((c) => ({ ...c, jarvis: [...c.jarvis, { role: "assistant" as const, content: linhas.join("\n") }].slice(-40) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   const send = useCallback(
     async (text: string, forceMode?: ModeId, calado = false, memoriaExtra?: TrechoChat[]): Promise<string | undefined> => {
@@ -466,6 +529,18 @@ export default function Shell() {
       case "jarvis":
         setVoz(true);
         return ok("Modo voz ligado.", false);
+      case "ordem": {
+        if (!(a.agente in AGENTS)) return null;
+        const ordem = novaOrdem(a.agente, a.pedido);
+        const agora = new Date();
+        setState((s) => inserirOrdem(s, ordem));
+        setTab("imperio");
+        void cumprirOrdem(a.agente, a.pedido, state, day, agora.getHours() * 60 + agora.getMinutes()).then((r) => {
+          setState((s) => registrar(concluirOrdem(s, ordem.id, { status: "entregue", ...r }), `${AGENTS[a.agente].name} entregou: ${a.pedido}`.slice(0, 200)));
+          setToast({ msg: `${AGENTS[a.agente].name} entregou: ${a.pedido.slice(0, 60)}.` });
+        });
+        return ok(`${AGENTS[a.agente].name} recebeu a ordem e já está trabalhando.`, false);
+      }
       case "agente":
         if (!(a.id in AGENTS)) return null;
         setState((s) => ({ ...s, agente: a.id }));
@@ -590,10 +665,12 @@ export default function Shell() {
 
       <Trilho
         mode={mode}
+        aba={tab}
         onMode={(id) => {
           setMode(id);
-          if (isTool(scene)) setTab("chat");
+          setTab("chat");
         }}
+        onAba={(id) => setTab(id)}
       />
 
       <section className="hero" aria-label={isTool(scene) ? info.nome : `Modo ${m.nome}`}>
@@ -628,10 +705,10 @@ export default function Shell() {
       </section>
 
       <aside className="console">
-        <div className="tabs" role="tablist" aria-label="Painel" aria-orientation="vertical">
-          {TABS.map(([id, label, g], i) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={`${tab === id ? "on" : ""} ${i > 0 && TABS[i - 1][2] !== g ? "grupo" : ""}`} onClick={() => setTab(id)} title={label}>
-              <TabIcon id={id} size={20} />
+        <div className="tabs" role="tablist" aria-label="Painel">
+          {abasConsole.map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`${tab === id ? "on" : ""} ${id === "perfil" ? "perfil" : ""}`} onClick={() => setTab(id)} title={label}>
+              <TabIcon id={id} size={18} />
               <span>{label}</span>
             </button>
           ))}
@@ -667,7 +744,26 @@ export default function Shell() {
                         {a}
                       </button>
                     ))}
-                    <p className="note">Dica: escreva comandos direto na barra abaixo. Ex.: “agende dentista amanhã às 14h”, “foco 25 minutos”, “abra a biblioteca”.</p>
+                    <div className="metodos-rapidos" aria-label="Métodos">
+                      {METODOS.map((x) => (
+                        <button key={x.id} type="button" onClick={() => setInput(`/${x.id} `)} title={x.quando}>
+                          /{x.id}
+                        </button>
+                      ))}
+                    </div>
+                    {mode === "espiritualidade" && (
+                      <details className="codigo-honra">
+                        <summary>Código de honra</summary>
+                        <ol>
+                          {CODIGO.map((a) => (
+                            <li key={a.titulo}>
+                              <b>{a.titulo}.</b> {a.texto} <small>{a.ref}</small>
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    )}
+                    <p className="note">Dica: escreva comandos direto na barra abaixo. Ex.: “agende dentista amanhã às 14h”, “foco 25 minutos”, “abra a biblioteca”. Digite / para ver os métodos.</p>
                   </div>
                 )}
               </div>
@@ -743,9 +839,16 @@ export default function Shell() {
             <Library filter={libFilter} onFilter={setLibFilter} favoritos={state.favoritos} onFav={(id) => setState((s) => toggleFavorito(s, id))} onAsk={ask} openId={openBook} auto={autoLib} />
           )}
 
+          {tab === "conexoes" && (
+            <Conexoes
+              backup={() => exportBackup(state, chats)}
+              restaurar={restaurarCofre}
+              onToast={(msg) => setToast({ msg })}
+            />
+          )}
+
           {tab === "perfil" && (
             <ProfilePanel
-              extra={<Conexoes />}
               profile={state.profile}
               onChange={(p) => setState((s) => ({ ...s, profile: p }))}
               note={note}
@@ -798,6 +901,18 @@ export default function Shell() {
             submit(input);
           }}
         >
+          {/^\/[\p{L}]*$/u.test(input) && (
+            <ul className="metodos" aria-label="Métodos">
+              {METODOS.filter((x) => x.id.startsWith(input.slice(1).toLowerCase())).map((x) => (
+                <li key={x.id}>
+                  <button type="button" onClick={() => setInput(`/${x.id} `)}>
+                    <b>/{x.id}</b> {x.nome}
+                    <small>{x.quando}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className={`cmd-read ${preview ? "on" : ""}`} aria-live="polite">
             {input.trim() ? (
               preview ? (
@@ -831,22 +946,35 @@ export default function Shell() {
               }}
               maxLength={LIMITS.messageChars}
               rows={1}
-              placeholder="Ex.: agende treino sexta 18h"
+              placeholder="Ex.: agende treino sexta 18h, ou / para métodos"
               aria-label="Comando ou mensagem"
             />
             <button type="button" className="icon conversar" onClick={() => setVoz(true)} aria-label="Conversar por voz com o MAXIMUS" title="Conversar por voz">
-              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
-                <path d="M8.2 8.6a5 5 0 0 0 0 6.8M15.8 8.6a5 5 0 0 1 0 6.8" />
-                <path d="M5.4 6a8.6 8.6 0 0 0 0 12M18.6 6a8.6 8.6 0 0 1 0 12" opacity="0.55" />
+              <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                <defs>
+                  <linearGradient id="g-conv" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0" stopColor="#fbe7b2" />
+                    <stop offset="0.55" stopColor="#d9b064" />
+                    <stop offset="1" stopColor="#8a6428" />
+                  </linearGradient>
+                </defs>
+                <path d="M12 3.6c-4.9 0-8.6 3.2-8.6 7.3 0 2.3 1.2 4.3 3.1 5.6l-.7 3.5 3.8-2.1c.8.2 1.6.3 2.4.3 4.9 0 8.6-3.2 8.6-7.3S16.9 3.6 12 3.6z" fill="url(#g-conv)" />
+                <path d="M8.6 10.9v.6M10.8 9.4v3.6M13.2 8.6v5.2M15.4 10v2.4" stroke="#1a140a" strokeWidth="1.5" strokeLinecap="round" />
               </svg>
             </button>
             {speech.supported && (
               <button type="button" className={`icon ditar ${speech.listening ? "rec" : ""}`} onClick={speech.toggle} aria-pressed={speech.listening} aria-label={speech.listening ? "Parar de ouvir" : "Ditar mensagem"} title={speech.listening ? "Parar de ouvir" : "Ditar mensagem"}>
-                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true">
-                  <rect x="9.3" y="3" width="5.4" height="11" rx="2.7" />
-                  <path d="M10.6 6.5h2.8M10.6 9h2.8" opacity="0.6" />
-                  <path d="M6.2 11.2a5.8 5.8 0 0 0 11.6 0M12 17v3.5M9.4 20.5h5.2" />
+                <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="g-mic" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0" stopColor="#8a6428" />
+                      <stop offset="0.45" stopColor="#fbe7b2" />
+                      <stop offset="1" stopColor="#a87d36" />
+                    </linearGradient>
+                  </defs>
+                  <rect x="8.6" y="2.6" width="6.8" height="11.8" rx="3.4" fill="url(#g-mic)" />
+                  <path d="M9.6 6.4h4.8M9.6 8.6h4.8M9.6 10.8h4.8" stroke="#1a140a" strokeWidth="0.9" opacity="0.55" />
+                  <path d="M5.8 11.4a6.2 6.2 0 0 0 12.4 0M12 17.6v3M9 20.8h6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                 </svg>
               </button>
             )}

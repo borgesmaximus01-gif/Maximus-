@@ -1,23 +1,423 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { lerConexoes, mudarConexoes, type Conexoes as C } from "@/lib/conexoes";
+import { entrarCofre, enviarCofre, puxarCofre, sairCofre, Conflito } from "@/lib/cofreCliente";
+import * as sp from "@/lib/spotify";
+import * as yt from "@/lib/google";
+import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
 
 /**
- * Conexões: o que o MAXIMUS já alcança e o que depende de você ligar.
- * Nada aqui finge estar conectado: cada item diz o estado real e o que falta.
+ * Conexões: cofre (PC e celular iguais), Spotify, YouTube e o seu computador.
+ * Cada cartão diz o estado real e o que falta; nada finge estar conectado.
  */
-type Evento = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type Props = { backup: () => string; restaurar: (texto: string) => boolean; onToast: (msg: string) => void };
+type Evento = Event & { prompt: () => Promise<void> };
 
-const LISTA: { nome: string; estado: "ativo" | "falta" | "planejado"; texto: string }[] = [
-  { nome: "Notícias do mundo", estado: "ativo", texto: "Manchetes de cinco fontes públicas de linhas diferentes, na aba Império (Knight). Sem login." },
-  { nome: "Wikipédia e páginas da web", estado: "ativo", texto: "Leitura segura de páginas que você pedir, no Cérebro." },
-  { nome: "Spotify", estado: "planejado", texto: "Exige um app no Spotify for Developers e login OAuth seu; controlar a música pede conta Premium. Quando você criar o app, o MAXIMUS conecta." },
-  { nome: "WhatsApp", estado: "planejado", texto: "Exige a plataforma oficial do WhatsApp Business (Meta), número verificado e modelos aprovados. Mensagens só sairiam com sua confirmação." },
-  { nome: "Ligações", estado: "planejado", texto: "Exige um provedor de telefonia pago por minuto. Desligado para não gerar cobrança sem você decidir." },
-  { nome: "Ligar o computador por voz", estado: "falta", texto: "O navegador não envia o sinal de rede (Wake-on-LAN). Precisa de um aparelho sempre ligado na sua rede, como um Raspberry Pi, para receber o comando." },
-];
+const ENV_SPOTIFY = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID ?? "";
+const ENV_GOOGLE = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 
-export default function Conexoes() {
+export default function Conexoes({ backup, restaurar, onToast }: Props) {
+  const [c, setC] = useState<C>({});
+  const recarregar = useCallback(() => setC(lerConexoes()), []);
+  useEffect(recarregar, [recarregar]);
+  const retorno = typeof location !== "undefined" ? `${location.origin}/conectar` : "/conectar";
+
+  return (
+    <section className="panel conexoes" role="tabpanel" aria-label="Conexões">
+      <p className="lead">Ligue o MAXIMUS ao que você usa. As chaves ficam só neste aparelho; o cofre leva os seus dados ao celular cifrados.</p>
+      <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
+      <Spotify c={c} retorno={retorno} mudou={recarregar} />
+      <YouTube c={c} retorno={retorno} mudou={recarregar} />
+      <SeuPC c={c} mudou={recarregar} />
+      <Instalar />
+      <ul className="ledger planejado">
+        <li>
+          <strong>WhatsApp, ligações e e-mail</strong>
+          <p>Planejados. WhatsApp exige a plataforma oficial da Meta com número verificado; ligações, um provedor pago por minuto. Ficam desligados até você decidir, para não gerar cobrança.</p>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function Cartao({ titulo, estado, children }: { titulo: string; estado: "ligado" | "desligado" | "atencao"; children: React.ReactNode }) {
+  return (
+    <article className={`cartao-conexao ${estado}`}>
+      <header>
+        <h3>{titulo}</h3>
+        <span className="selo">{estado === "ligado" ? "Conectado" : estado === "atencao" ? "Precisa de atenção" : "Desconectado"}</span>
+      </header>
+      {children}
+    </article>
+  );
+}
+
+/* ------------------------------------------------------------------ cofre */
+function Cofre({ c, backup, restaurar, onToast, mudou }: { c: C; backup: () => string; restaurar: (t: string) => boolean; onToast: (m: string) => void; mudou: () => void }) {
+  const [nome, setNome] = useState("");
+  const [senha, setSenha] = useState("");
+  const [auto, setAuto] = useState(true);
+  const [ocupado, setOcupado] = useState(false);
+  const [msg, setMsg] = useState("");
+  const faz = async (f: () => Promise<void>) => {
+    setOcupado(true);
+    setMsg("");
+    try {
+      await f();
+    } catch (e) {
+      setMsg((e as Error).message);
+    } finally {
+      setOcupado(false);
+      mudou();
+    }
+  };
+  if (!c.cofre)
+    return (
+      <Cartao titulo="Cofre: o mesmo MAXIMUS no PC e no celular" estado="desligado">
+        <p>Crie um cofre com um nome e uma senha longa. No outro aparelho, abra com os mesmos dois. Tudo é cifrado aqui antes de subir; o servidor nunca vê a senha nem os dados. Se esquecer a senha, ninguém recupera.</p>
+        <form
+          className="linha-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            faz(async () => {
+              const remoto = await entrarCofre(nome, senha, auto);
+              setSenha("");
+              if (remoto) {
+                if (!restaurar(remoto)) throw new Error("O conteúdo do cofre não é um backup válido. Nada foi alterado.");
+                onToast("Cofre aberto: trouxe os seus dados do outro aparelho.");
+              } else {
+                await enviarCofre(backup());
+                onToast("Cofre criado e os seus dados foram guardados.");
+              }
+            });
+          }}
+        >
+          <input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} placeholder="Nome do cofre (ex.: seu e-mail)" aria-label="Nome do cofre" autoComplete="username" required />
+          <input value={senha} onChange={(e) => setSenha(e.target.value)} type="password" minLength={12} maxLength={200} placeholder="Senha (12+ caracteres, uma frase)" aria-label="Senha do cofre" autoComplete="current-password" required />
+          <label className="check">
+            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> Sincronizar sozinho
+          </label>
+          <button className="ask" disabled={ocupado}>{ocupado ? "Abrindo…" : "Abrir cofre"}</button>
+        </form>
+        {msg && <p className="erro" role="alert">{msg}</p>}
+      </Cartao>
+    );
+  const quando = c.cofre.ultima ? new Date(c.cofre.ultima).toLocaleString("pt-BR") : "nunca";
+  return (
+    <Cartao titulo="Cofre: o mesmo MAXIMUS no PC e no celular" estado="ligado">
+      <p>
+        Cofre <b>{c.cofre.nome}</b>, versão {c.cofre.versao}, última sincronização {quando}.
+      </p>
+      <div className="botoes">
+        <button className="ask" disabled={ocupado} onClick={() => faz(async () => {
+          try {
+            await enviarCofre(backup());
+            onToast("Dados enviados ao cofre.");
+          } catch (e) {
+            if (!(e instanceof Conflito)) throw e;
+            throw new Error("O cofre tem uma versão mais nova de outro aparelho. Use “Trazer do cofre” primeiro.");
+          }
+        })}>Enviar agora</button>
+        <button className="ask" disabled={ocupado} onClick={() => faz(async () => {
+          const t = await puxarCofre(true);
+          if (!t) return onToast("O cofre está vazio.");
+          if (!restaurar(t)) throw new Error("O conteúdo do cofre não é um backup válido.");
+          onToast("Trouxe a versão do cofre.");
+        })}>Trazer do cofre</button>
+        <label className="check">
+          <input type="checkbox" checked={c.cofre.auto} onChange={(e) => { mudarConexoes((x) => (x.cofre ? { ...x, cofre: { ...x.cofre, auto: e.target.checked } } : x)); mudou(); }} /> Sincronizar sozinho
+        </label>
+        <button className="ask fraco" onClick={() => { sairCofre(); mudou(); }}>Sair do cofre neste aparelho</button>
+      </div>
+      {msg && <p className="erro" role="alert">{msg}</p>}
+    </Cartao>
+  );
+}
+
+/* ---------------------------------------------------------------- spotify */
+function Spotify({ c, retorno, mudou }: { c: C; retorno: string; mudou: () => void }) {
+  const [id, setId] = useState(c.spotify?.clientId ?? ENV_SPOTIFY);
+  const [agora, setAgora] = useState<sp.Tocando>(null);
+  const [q, setQ] = useState("");
+  const [faixas, setFaixas] = useState<sp.Faixa[]>([]);
+  const [listas, setListas] = useState<sp.Lista[]>([]);
+  const [msg, setMsg] = useState("");
+  const ligado = Boolean(c.spotify?.access);
+  const faz = async (f: () => Promise<unknown>) => {
+    setMsg("");
+    try {
+      await f();
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  const atualizar = useCallback(() => faz(async () => setAgora(await sp.tocandoAgora())), []);
+  useEffect(() => {
+    if (!ligado) return;
+    atualizar();
+    const t = setInterval(atualizar, 15_000);
+    return () => clearInterval(t);
+  }, [ligado, atualizar]);
+  useEffect(() => setId(c.spotify?.clientId ?? ENV_SPOTIFY), [c.spotify?.clientId]);
+
+  if (!ligado)
+    return (
+      <Cartao titulo="Spotify" estado="desligado">
+        <ol className="passos">
+          <li>Em developer.spotify.com, crie um app (Web API).</li>
+          <li>
+            Em Redirect URIs, cadastre exatamente: <code>{retorno}</code>
+          </li>
+          <li>Copie o Client ID e cole aqui.</li>
+        </ol>
+        <form className="linha-form" onSubmit={(e) => { e.preventDefault(); faz(() => sp.entrarSpotify(id.trim())); }}>
+          <input value={id} onChange={(e) => setId(e.target.value)} placeholder="Client ID do Spotify" aria-label="Client ID do Spotify" pattern="[A-Za-z0-9]{16,64}" required />
+          <button className="ask">Conectar Spotify</button>
+        </form>
+        <p className="note">Tocar, pausar e pular exigem Spotify Premium (regra do Spotify). Ver o que está tocando funciona em qualquer conta.</p>
+        {msg && <p className="erro" role="alert">{msg}</p>}
+      </Cartao>
+    );
+  return (
+    <Cartao titulo="Spotify" estado="ligado">
+      <div className="tocando">
+        {agora?.faixa.capa ? <img src={agora.faixa.capa} alt="" width={56} height={56} /> : <span className="capa-vazia" aria-hidden="true" />}
+        <div>
+          <b>{agora ? agora.faixa.nome : "Nada tocando"}</b>
+          <small>{agora?.faixa.artistas ?? "Abra o Spotify em algum aparelho."}</small>
+        </div>
+      </div>
+      <div className="botoes controles" role="group" aria-label="Controles do Spotify">
+        <button className="redondo" aria-label="Anterior" onClick={() => faz(async () => { await sp.anterior(); setTimeout(atualizar, 600); })}>⏮</button>
+        <button className="redondo grande" aria-label={agora?.tocando ? "Pausar" : "Tocar"} onClick={() => faz(async () => { await (agora?.tocando ? sp.pausar() : sp.tocar()); setTimeout(atualizar, 600); })}>{agora?.tocando ? "⏸" : "▶"}</button>
+        <button className="redondo" aria-label="Próxima" onClick={() => faz(async () => { await sp.proxima(); setTimeout(atualizar, 600); })}>⏭</button>
+        <button className="ask fraco" onClick={() => faz(async () => setListas(await sp.minhasListas()))}>Minhas playlists</button>
+      </div>
+      <form className="linha-form" onSubmit={(e) => { e.preventDefault(); faz(async () => setFaixas(await sp.buscarFaixas(q))); }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} placeholder="Buscar música" aria-label="Buscar no Spotify" />
+        <button className="ask">Buscar</button>
+      </form>
+      {faixas.length > 0 && (
+        <ul className="midia-lista">
+          {faixas.map((f) => (
+            <li key={f.uri}>
+              {f.capa && <img src={f.capa} alt="" width={40} height={40} />}
+              <span>
+                {f.nome}
+                <small>{f.artistas}</small>
+              </span>
+              <button className="ask fraco" onClick={() => faz(async () => { await sp.tocar([f.uri]); setTimeout(atualizar, 800); })}>Tocar</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {listas.length > 0 && (
+        <ul className="midia-lista">
+          {listas.map((l) => (
+            <li key={l.uri}>
+              {l.capa && <img src={l.capa} alt="" width={40} height={40} />}
+              <span>{l.nome}</span>
+              <button className="ask fraco" onClick={() => faz(async () => { await sp.tocarLista(l.uri); setTimeout(atualizar, 800); })}>Tocar</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {msg && <p className="erro" role="alert">{msg}</p>}
+      <button className="ask fraco" onClick={() => { sp.sairSpotify(); mudou(); }}>Desconectar Spotify</button>
+    </Cartao>
+  );
+}
+
+/* ---------------------------------------------------------------- youtube */
+function YouTube({ c, retorno, mudou }: { c: C; retorno: string; mudou: () => void }) {
+  const [id, setId] = useState(c.google?.clientId ?? ENV_GOOGLE);
+  const [q, setQ] = useState("");
+  const [videos, setVideos] = useState<yt.Video[]>([]);
+  const [tocando, setTocando] = useState<string | null>(null);
+  const [msg, setMsg] = useState("");
+  const ligado = Boolean(c.google?.access && (!c.google.expira || Date.now() < c.google.expira));
+  const faz = async (f: () => Promise<unknown>) => {
+    setMsg("");
+    try {
+      await f();
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  useEffect(() => setId(c.google?.clientId ?? ENV_GOOGLE), [c.google?.clientId]);
+  if (!ligado)
+    return (
+      <Cartao titulo="Conta Google e YouTube" estado={c.google?.access ? "atencao" : "desligado"}>
+        <ol className="passos">
+          <li>No Google Cloud Console, crie um projeto e ative a “YouTube Data API v3”.</li>
+          <li>
+            Crie um ID do cliente OAuth do tipo “Aplicativo da Web”. Origem: <code>{retorno.replace("/conectar", "")}</code>. Redirecionamento: <code>{retorno}</code>
+          </li>
+          <li>Cole o Client ID aqui. O login vale 1 hora (regra do Google para apps no navegador).</li>
+        </ol>
+        <form className="linha-form" onSubmit={(e) => { e.preventDefault(); yt.entrarGoogle(id.trim()); }}>
+          <input value={id} onChange={(e) => setId(e.target.value)} placeholder="Client ID do Google" aria-label="Client ID do Google" pattern="[A-Za-z0-9._\-]{20,200}" required />
+          <button className="ask">{c.google?.access ? "Entrar de novo" : "Conectar Google"}</button>
+        </form>
+      </Cartao>
+    );
+  return (
+    <Cartao titulo="Conta Google e YouTube" estado="ligado">
+      <form className="linha-form" onSubmit={(e) => { e.preventDefault(); faz(async () => setVideos(await yt.buscarVideos(q))); }}>
+        <input value={q} onChange={(e) => setQ(e.target.value)} maxLength={100} placeholder="Buscar no YouTube" aria-label="Buscar no YouTube" />
+        <button className="ask">Buscar</button>
+        <button type="button" className="ask fraco" onClick={() => faz(async () => setVideos(await yt.curtidos()))}>Meus curtidos</button>
+      </form>
+      {tocando && (
+        <div className="player">
+          <iframe src={yt.urlPlayer(tocando)} title="Vídeo do YouTube" allow="encrypted-media; picture-in-picture; fullscreen" referrerPolicy="strict-origin-when-cross-origin" sandbox="allow-scripts allow-same-origin allow-presentation" />
+        </div>
+      )}
+      {videos.length > 0 && (
+        <ul className="midia-lista">
+          {videos.map((v) => (
+            <li key={v.id}>
+              {v.miniatura && <img src={v.miniatura} alt="" width={72} height={40} />}
+              <span>
+                {v.titulo}
+                <small>{v.canal}</small>
+              </span>
+              <button className="ask fraco" onClick={() => setTocando(v.id)}>Assistir</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {msg && <p className="erro" role="alert">{msg}</p>}
+      <button className="ask fraco" onClick={() => { yt.sairGoogle(); mudou(); }}>Desconectar Google</button>
+    </Cartao>
+  );
+}
+
+/* ----------------------------------------------------------------- seu PC */
+function SeuPC({ c, mudou }: { c: C; mudou: () => void }) {
+  const [token, setToken] = useState("");
+  const [est, setEst] = useState<EstadoPC | null>(null);
+  const [msg, setMsg] = useState("");
+  const [saida, setSaida] = useState("");
+  const [url, setUrl] = useState("");
+  const [linha, setLinha] = useState("");
+  const [pasta, setPasta] = useState("");
+  const [itens, setItens] = useState<{ nome: string; pasta: boolean }[]>([]);
+  const faz = async (f: () => Promise<unknown>) => {
+    setMsg("");
+    try {
+      await f();
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  const ac = (a: AcaoPC) => faz(async () => setSaida((await acaoPC(a)).texto));
+  useEffect(() => {
+    if (c.pc) faz(async () => setEst(await estadoPC()));
+  }, [c.pc]);
+
+  if (!c.pc)
+    return (
+      <Cartao titulo="Seu PC" estado="desligado">
+        <ol className="passos">
+          <li>
+            Baixe a ponte: <a href="/ponte/maximus_ponte.py" download>maximus_ponte.py</a> (precisa do Python 3 instalado).
+          </li>
+          <li>
+            No PC, rode <code>python maximus_ponte.py</code>. Para comandos livres: <code>python maximus_ponte.py --total</code>.
+          </li>
+          <li>Cole aqui o token que aparecer no terminal.</li>
+        </ol>
+        <form
+          className="linha-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            faz(async () => {
+              const cred = { token: token.trim(), porta: PORTA_PONTE };
+              setEst(await estadoPC(cred));
+              mudarConexoes((x) => ({ ...x, pc: cred }));
+              setToken("");
+              mudou();
+            });
+          }}
+        >
+          <input value={token} onChange={(e) => setToken(e.target.value)} placeholder="Token de pareamento" aria-label="Token de pareamento da ponte" pattern="[A-Za-z0-9_\-]{16,128}" required autoComplete="off" />
+          <button className="ask">Parear</button>
+        </form>
+        <p className="note">A ponte só escuta no próprio PC (127.0.0.1) e só aceita este site. Desligar, suspender e qualquer comando livre pedem “s” no teclado do PC. Funciona no Chrome e no Edge do mesmo computador; o navegador pode pedir permissão para “acessar apps neste dispositivo”.</p>
+        {msg && <p className="erro" role="alert">{msg}</p>}
+      </Cartao>
+    );
+  return (
+    <Cartao titulo="Seu PC" estado={est ? "ligado" : "atencao"}>
+      <p>{est ? <>Pareado com <b>{est.nome}</b> ({est.sistema}), modo {est.total ? "total" : "seguro"}.</> : "Pareado, mas a ponte não respondeu. Ela está rodando?"}</p>
+      <div className="botoes controles" role="group" aria-label="Mídia do PC">
+        <button className="redondo" aria-label="Faixa anterior" onClick={() => ac({ acao: "midia", tecla: "anterior" })}>⏮</button>
+        <button className="redondo grande" aria-label="Tocar ou pausar" onClick={() => ac({ acao: "midia", tecla: "tocar_pausar" })}>⏯</button>
+        <button className="redondo" aria-label="Próxima faixa" onClick={() => ac({ acao: "midia", tecla: "proxima" })}>⏭</button>
+        <button className="redondo" aria-label="Diminuir volume" onClick={() => ac({ acao: "midia", tecla: "volume_menos" })}>−</button>
+        <button className="redondo" aria-label="Aumentar volume" onClick={() => ac({ acao: "midia", tecla: "volume_mais" })}>+</button>
+      </div>
+      {est && est.apps.length > 0 && (
+        <div className="botoes">
+          {est.apps.map((a) => (
+            <button key={a} className="ask fraco" onClick={() => ac({ acao: "abrir_app", nome: a })}>Abrir {a}</button>
+          ))}
+        </div>
+      )}
+      <form className="linha-form" onSubmit={(e) => { e.preventDefault(); ac({ acao: "abrir_url", url }); }}>
+        <input value={url} onChange={(e) => setUrl(e.target.value)} type="url" placeholder="https://… abrir no PC" aria-label="Endereço para abrir no PC" />
+        <button className="ask">Abrir</button>
+      </form>
+      {est && est.comandos.length > 0 && (
+        <div className="botoes">
+          {est.comandos.map((n) => (
+            <button key={n} className="ask fraco" onClick={() => ac({ acao: "comando", nome: n })}>Rodar “{n}”</button>
+          ))}
+        </div>
+      )}
+      {est && est.pastas.length > 0 && (
+        <div className="linha-form">
+          <select value={pasta} onChange={(e) => setPasta(e.target.value)} aria-label="Pasta do PC">
+            <option value="">Pasta…</option>
+            {est.pastas.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+          <button className="ask fraco" disabled={!pasta} onClick={() => faz(async () => setItens((await acaoPC({ acao: "listar", pasta })).itens ?? []))}>Listar</button>
+        </div>
+      )}
+      {itens.length > 0 && (
+        <ul className="midia-lista">
+          {itens.slice(0, 50).map((i) => (
+            <li key={i.nome}>
+              <span>{i.pasta ? `${i.nome}/` : i.nome}</span>
+              {!i.pasta && <button className="ask fraco" onClick={() => ac({ acao: "ler", pasta, caminho: i.nome })}>Ler</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {est?.total && (
+        <form className="linha-form" onSubmit={(e) => { e.preventDefault(); ac({ acao: "executar", linha }); }}>
+          <input value={linha} onChange={(e) => setLinha(e.target.value)} maxLength={500} placeholder="Comando livre (confirme no PC)" aria-label="Comando livre para o PC" />
+          <button className="ask">Executar</button>
+        </form>
+      )}
+      <div className="botoes">
+        <button className="ask fraco" onClick={() => ac({ acao: "bloquear" })}>Bloquear</button>
+        <button className="ask fraco" onClick={() => ac({ acao: "suspender" })}>Suspender</button>
+        <button className="ask fraco" onClick={() => ac({ acao: "desligar" })}>Desligar</button>
+        <button className="ask fraco" onClick={() => { mudarConexoes((x) => ({ ...x, pc: undefined })); setEst(null); mudou(); }}>Desparear</button>
+      </div>
+      {saida && <pre className="saida">{saida}</pre>}
+      {msg && <p className="erro" role="alert">{msg}</p>}
+    </Cartao>
+  );
+}
+
+/* ---------------------------------------------------------------- instalar */
+function Instalar() {
   const [evento, setEvento] = useState<Evento | null>(null);
   const [instalado, setInstalado] = useState(false);
   useEffect(() => {
@@ -35,37 +435,14 @@ export default function Conexoes() {
     };
   }, []);
   return (
-    <section className="conexoes">
-      <h3 className="sec">Conexões</h3>
-      <div className="conexao">
-        <b>App no computador e no celular</b>
-        {instalado ? (
-          <p>Instalado. O MAXIMUS abre em janela própria.</p>
-        ) : evento ? (
-          <button
-            className="ask"
-            onClick={async () => {
-              await evento.prompt();
-              setEvento(null);
-            }}
-          >
-            Instalar o MAXIMUS
-          </button>
-        ) : (
-          <p>No Chrome ou Edge: menu do navegador, “Instalar MAXIMUS”. No celular: “Adicionar à tela inicial”.</p>
-        )}
-      </div>
-      <ul className="ledger">
-        {LISTA.map((c) => (
-          <li key={c.nome} className={`conexao ${c.estado}`}>
-            <div className="ledger-head">
-              <strong>{c.nome}</strong>
-              <small>{c.estado === "ativo" ? "Ativo" : c.estado === "falta" ? "Depende de um aparelho seu" : "Planejado: precisa da sua conta"}</small>
-              <p>{c.texto}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <Cartao titulo="App no computador e no celular" estado={instalado ? "ligado" : "desligado"}>
+      {instalado ? (
+        <p>Instalado. O MAXIMUS abre em janela própria.</p>
+      ) : evento ? (
+        <button className="ask" onClick={async () => { await evento.prompt(); setEvento(null); }}>Instalar o MAXIMUS</button>
+      ) : (
+        <p>No Chrome ou Edge: menu do navegador, “Instalar MAXIMUS”. No celular: “Adicionar à tela inicial”.</p>
+      )}
+    </Cartao>
   );
 }

@@ -48,7 +48,7 @@ export async function POST(req: Request) {
         const timer = setTimeout(() => ctrl.abort(), 45_000);
         try {
           const ultima = body.messages[body.messages.length - 1]?.content ?? "";
-          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
+          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
           const base = [{ role: "system" as const, content: sistema }, ...body.messages];
 
           // Etapa 1: rascunho (vai para o painel de raciocínio).

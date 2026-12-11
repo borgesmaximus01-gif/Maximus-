@@ -23,7 +23,25 @@ Seguidos de memória, não consultados durante esta sessão: OWASP Cheat Sheet S
 
 ## Projetos de chat de código aberto citados no prompt (open-webui, lobe-chat, LibreChat, vercel/ai-chatbot, chatbot-ui, arwes, agents-starter)
 
-**Não foram estudados nesta sessão e nenhum código deles foi copiado.** O ambiente em que o MAXIMUS foi construído só alcança hosts liberados e eles não estavam na lista. Se o autor quiser essa comparação (e a conferência de licença de cada um), ela precisa ser feita à parte.
+**O código deles não foi estudado nem copiado.** O que entrou no MAXIMUS são **funções que esses projetos são conhecidos por ter**, reimplementadas do zero e do jeito do MAXIMUS: conversa em fluxo com raciocínio visível, agentes especializados com ordens e entregas (`src/lib/ordens.ts`), comandos com barra que acionam métodos (`/plano`, `/decidir`...), memória de documentos, sincronização entre aparelhos com cifragem no navegador e integrações por OAuth. Se o autor quiser portar algo específico de um deles, é preciso conferir a licença de cada um antes.
+
+## Métodos inspirados nas habilidades "superpowers" (agentes de código)
+
+Os métodos de `src/lib/codigo.ts` adaptam para a vida a ideia de habilidades que um agente segue passo a passo, como as do pacote *superpowers* (explorar ideias antes de criar, escrever o plano, depuração sistemática, verificar antes de dizer que terminou). O texto é próprio e voltado a metas pessoais; o exame de consciência vem da tradição inaciana.
+
+## Código de honra
+
+Os doze artigos se apoiam nas virtudes cardeais e teologais do **Catecismo da Igreja Católica** (CIC 1805-1829, 2427, 2468) e em passagens bíblicas indicadas por "cf." (Mt 5,37; Pr 15,22; Js 1,9; Hb 12,11; 1Cor 6,19; Cl 3,23; Lc 16,10; 2Tm 4,7; Pr 24,16; Pr 27,17; Mt 18,15; 1Cor 13; Ex 20; Sl 90,12; Ef 5,16; Mt 11,28). São paráfrases, não citações literais de uma tradução. Os "traços de caráter" descrevem virtudes que o autor admira em figuras públicas e personagens; o MAXIMUS não usa o nome nem imita a voz dessas pessoas.
+
+## Conexões (documentação seguida, de memória)
+
+- **Spotify Web API**: Authorization Code com PKCE para apps sem servidor, endpoints `/me/player/*`, `/search`, `/me/playlists`. Controlar a reprodução exige Premium.
+- **Google OAuth 2.0 para apps da Web (fluxo implícito)** e **YouTube Data API v3** (`search`, `videos?myRating=like`), escopo `youtube.readonly`; player em `youtube-nocookie.com`.
+- **Vercel Blob privado** (`@vercel/blob` 2.9: `get` com `access: "private"`, `put` com `allowOverwrite`).
+- **Web Crypto**: PBKDF2-SHA-512 com 210 mil iterações (número recomendado pela OWASP para PBKDF2-HMAC-SHA512), HKDF-SHA-256 e AES-GCM de 256 bits.
+- **Private Network Access** (Chrome): a ponte responde ao preflight com `Access-Control-Allow-Private-Network: true`.
+
+Nada disso foi testado contra contas reais nesta sessão; os testes usam respostas simuladas e servidor local.
 
 ## Fontes de dados externas
 

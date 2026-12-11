@@ -124,44 +124,73 @@ function Predios() {
 }
 
 type Carro = { anel: boolean; dir: 1 | -1; eixo: 0 | 1 | 2 | 3; v: number; t: number };
+const CORES_CARRO = ["#141518", "#1d1f24", "#2a2c31", "#3b3e44", "#5b1420", "#0f1b33", "#8a8d93", "#c9c6bd"];
+/** Carros com carroceria, para-brisa escuro, farol na frente e lanterna atrás; seguem a curva do anel e as avenidas. */
 function Transito() {
-  const ref = useRef<THREE.InstancedMesh>(null!);
+  const corpo = useRef<THREE.InstancedMesh>(null!);
+  const cabine = useRef<THREE.InstancedMesh>(null!);
+  const farol = useRef<THREE.InstancedMesh>(null!);
+  const lanterna = useRef<THREE.InstancedMesh>(null!);
   const carros = useMemo<Carro[]>(() => {
     const r = rng(3);
     return Array.from({ length: 64 }, (_, i) => ({ anel: i < 22, dir: r() < 0.5 ? 1 : -1, eixo: (i % 4) as 0 | 1 | 2 | 3, v: 0.35 + r() * 0.45, t: r() * 100 }));
   }, []);
   useEffect(() => {
     const c = new THREE.Color();
-    carros.forEach((k, i) => ref.current.setColorAt(i, c.set(k.dir > 0 ? "#fff0cf" : "#ff3b26")));
-    ref.current.instanceColor!.needsUpdate = true;
+    const r = rng(9);
+    carros.forEach((_, i) => corpo.current.setColorAt(i, c.set(CORES_CARRO[Math.floor(r() * CORES_CARRO.length)])));
+    corpo.current.instanceColor!.needsUpdate = true;
   }, [carros]);
   const m = useMemo(() => new THREE.Object3D(), []);
+  const aux = useMemo(() => new THREE.Object3D(), []);
   useFrame((_, dt) => {
     carros.forEach((k, i) => {
       k.t += dt * k.v;
       if (k.anel) {
         const a = (k.t * 0.25 * k.dir) % (Math.PI * 2);
         const r = 3.9 + k.dir * 0.17;
-        m.position.set(Math.cos(a) * r, CHAO + 0.035, Math.sin(a) * r);
-        m.rotation.set(0, -a, 0);
+        m.position.set(Math.cos(a) * r, CHAO + 0.03, Math.sin(a) * r);
+        // de frente para onde anda: tangente do círculo no sentido do movimento
+        m.rotation.set(0, -a + (k.dir > 0 ? 0 : Math.PI), 0);
       } else {
         const s = 4.4 + ((k.t * 1.6) % 13.5);
         const pos = k.dir > 0 ? s : 22.3 - s;
         const lado = k.dir * 0.2;
         const [x, z] = k.eixo === 0 ? [pos, lado] : k.eixo === 1 ? [-pos, -lado] : k.eixo === 2 ? [lado, pos] : [-lado, -pos];
-        m.position.set(x, CHAO + 0.035, z);
-        m.rotation.set(0, k.eixo < 2 ? 0 : Math.PI / 2, 0);
+        m.position.set(x, CHAO + 0.03, z);
+        const sentido = k.eixo === 0 ? k.dir : k.eixo === 1 ? -k.dir : k.eixo === 2 ? k.dir : -k.dir;
+        m.rotation.set(0, k.eixo < 2 ? (sentido > 0 ? Math.PI / 2 : -Math.PI / 2) : sentido > 0 ? 0 : Math.PI, 0);
       }
       m.updateMatrix();
-      ref.current.setMatrixAt(i, m.matrix);
+      corpo.current.setMatrixAt(i, m.matrix);
+      for (const [ref, dy, dz] of [[cabine, 0.028, -0.01], [farol, 0.006, 0.078], [lanterna, 0.008, -0.078]] as const) {
+        aux.position.set(0, dy, dz).applyEuler(m.rotation).add(m.position);
+        aux.rotation.copy(m.rotation);
+        aux.updateMatrix();
+        ref.current.setMatrixAt(i, aux.matrix);
+      }
     });
-    ref.current.instanceMatrix.needsUpdate = true;
+    for (const ref of [corpo, cabine, farol, lanterna]) ref.current.instanceMatrix.needsUpdate = true;
   });
   return (
-    <instancedMesh ref={ref} args={[undefined, undefined, carros.length]}>
-      <boxGeometry args={[0.07, 0.035, 0.15]} />
-      <meshBasicMaterial toneMapped={false} />
-    </instancedMesh>
+    <group>
+      <instancedMesh ref={corpo} args={[undefined, undefined, carros.length]} castShadow>
+        <boxGeometry args={[0.07, 0.03, 0.15]} />
+        <meshPhysicalMaterial metalness={0.6} roughness={0.28} clearcoat={1} clearcoatRoughness={0.1} />
+      </instancedMesh>
+      <instancedMesh ref={cabine} args={[undefined, undefined, carros.length]}>
+        <boxGeometry args={[0.058, 0.024, 0.07]} />
+        <meshPhysicalMaterial color="#050608" metalness={0.2} roughness={0.05} clearcoat={1} />
+      </instancedMesh>
+      <instancedMesh ref={farol} args={[undefined, undefined, carros.length]}>
+        <boxGeometry args={[0.062, 0.01, 0.006]} />
+        <meshBasicMaterial color="#fff4d8" toneMapped={false} />
+      </instancedMesh>
+      <instancedMesh ref={lanterna} args={[undefined, undefined, carros.length]}>
+        <boxGeometry args={[0.062, 0.008, 0.006]} />
+        <meshBasicMaterial color="#ff2a18" toneMapped={false} />
+      </instancedMesh>
+    </group>
   );
 }
 
@@ -183,16 +212,16 @@ function Ruas() {
     <group>
       <mesh position={[0, CHAO - 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[26, 72]} />
-        <meshStandardMaterial color="#070708" roughness={0.95} />
+        <meshStandardMaterial color="#08080a" roughness={0.82} metalness={0.15} />
       </mesh>
       <mesh position={[0, CHAO + 0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[3.55, 4.25, 120]} />
-        <meshStandardMaterial color="#121215" roughness={0.6} metalness={0.2} />
+        <meshPhysicalMaterial color="#0e0e11" roughness={0.32} metalness={0.45} clearcoat={0.8} clearcoatRoughness={0.25} />
       </mesh>
       {[0, Math.PI / 2].map((r) => (
         <mesh key={r} position={[0, CHAO + 0.001, 0]} rotation={[-Math.PI / 2, 0, r]}>
           <planeGeometry args={[36, 0.9]} />
-          <meshStandardMaterial color="#121215" roughness={0.6} metalness={0.2} />
+          <meshPhysicalMaterial color="#0e0e11" roughness={0.32} metalness={0.45} clearcoat={0.8} clearcoatRoughness={0.25} />
         </mesh>
       ))}
       {/* praça da torre: pedra escura e um filete de ouro */}
@@ -204,10 +233,37 @@ function Ruas() {
         <ringGeometry args={[3.0, 3.03, 128]} />
         <meshBasicMaterial color={GOLD} toneMapped={false} />
       </mesh>
+      <Faixas />
       <points geometry={postes}>
         <pointsMaterial color="#ffcf8a" size={0.07} sizeAttenuation toneMapped={false} />
       </points>
     </group>
+  );
+}
+
+/** Faixas tracejadas no meio das avenidas, para a cidade ler como cidade. */
+function Faixas() {
+  const ref = useRef<THREE.InstancedMesh>(null!);
+  const pos = useMemo(() => {
+    const out: [number, number, number][] = [];
+    for (let s = 4.6; s < 17.6; s += 0.42) for (const [ax, az] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) out.push([ax * s, az * s, az ? 0 : Math.PI / 2]);
+    return out;
+  }, []);
+  useEffect(() => {
+    const o = new THREE.Object3D();
+    pos.forEach(([x, z, r], i) => {
+      o.position.set(x, CHAO + 0.004, z);
+      o.rotation.set(-Math.PI / 2, 0, r);
+      o.updateMatrix();
+      ref.current.setMatrixAt(i, o.matrix);
+    });
+    ref.current.instanceMatrix.needsUpdate = true;
+  }, [pos]);
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, pos.length]}>
+      <planeGeometry args={[0.018, 0.2]} />
+      <meshBasicMaterial color="#6b6152" />
+    </instancedMesh>
   );
 }
 

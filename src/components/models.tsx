@@ -1172,6 +1172,57 @@ function Lens({ color }: P) {
   );
 }
 
+/** Conexões: um núcleo e quatro satélites (cofre, música, vídeo, computador) ligados por fios de luz. */
+function Rede({ color }: P) {
+  const g = useRef<THREE.Group>(null!);
+  const pulsos = useRef<THREE.Mesh[]>([]);
+  const nos = useMemo(
+    () =>
+      [0, 1, 2, 3].map((i) => {
+        const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+        return new THREE.Vector3(Math.cos(a) * 1.7, (i % 2 ? 0.45 : -0.35), Math.sin(a) * 1.7);
+      }),
+    [],
+  );
+  useFrame((s, dt) => {
+    g.current.rotation.y += dt * 0.18;
+    const t = s.clock.elapsedTime;
+    pulsos.current.forEach((m, i) => {
+      if (!m) return;
+      const k = (t * 0.45 + i * 0.25) % 1;
+      m.position.copy(nos[i]).multiplyScalar(1 - k);
+    });
+  });
+  return (
+    <group ref={g} position={[0, 0.25, 0]}>
+      <mesh>
+        <icosahedronGeometry args={[0.5, 3]} />
+        <meshPhysicalMaterial color="#141210" metalness={0.95} roughness={0.22} clearcoat={1} />
+      </mesh>
+      <mesh>
+        <icosahedronGeometry args={[0.56, 1]} />
+        <meshBasicMaterial color={GOLD} wireframe transparent opacity={0.45} />
+      </mesh>
+      {nos.map((p, i) => (
+        <group key={i}>
+          <mesh position={p}>
+            <sphereGeometry args={[0.2, 48, 48]} />
+            <meshPhysicalMaterial color={i === 0 ? GOLD : "#1b1916"} metalness={0.9} roughness={0.25} emissive={i === 0 ? GOLD : color} emissiveIntensity={i === 0 ? 0.25 : 0.08} />
+          </mesh>
+          <mesh position={p.clone().multiplyScalar(0.5)} quaternion={new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().normalize())}>
+            <cylinderGeometry args={[0.008, 0.008, p.length(), 6]} />
+            <meshBasicMaterial color={GOLD} transparent opacity={0.5} />
+          </mesh>
+          <mesh ref={(m) => { if (m) pulsos.current[i] = m; }}>
+            <sphereGeometry args={[0.035, 12, 12]} />
+            <Glow color={GOLD} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
 export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   jarvis: Reactor,
   treino: Body,
@@ -1187,6 +1238,7 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   hoje: Today,
   imperio: () => <Imperio />,
   camera: Lens,
+  conexoes: Rede,
   aula: Classroom,
   estudio: () => <group />,
   midia: Media,

@@ -95,6 +95,12 @@ await check("Referrer-Policy no-referrer", () => home.headers["referrer-policy"]
 await check("COOP e CORP same-origin", () => home.headers["cross-origin-opener-policy"] === "same-origin" && home.headers["cross-origin-resource-policy"] === "same-origin");
 // câmera só para a própria origem (modo câmera com leitura de mão); geolocalização desligada
 await check("Permissions-Policy: câmera só da própria origem, sem geo", () => /camera=\(self\)/.test(home.headers["permissions-policy"] ?? "") && /geolocation=\(\)/.test(home.headers["permissions-policy"] ?? ""));
+await check("CSP: conexões só para a origem, Spotify, Google e a ponte local; frames só do YouTube sem cookies", () => {
+  const conn = csp.match(/connect-src ([^;]*)/)?.[1] ?? "";
+  const frame = csp.match(/frame-src ([^;]*)/)?.[1] ?? "";
+  const permitidos = ["'self'", "https://accounts.spotify.com", "https://api.spotify.com", "https://www.googleapis.com", "http://127.0.0.1:47800", "ws:", "wss:"];
+  return conn.split(/\s+/).filter(Boolean).every((x) => permitidos.includes(x)) && frame.trim() === "https://www.youtube-nocookie.com" || `${conn} | ${frame}`;
+});
 await check("sem X-Powered-By", () => !home.headers["x-powered-by"]);
 await check("HTML não é cacheável por intermediários", () => /no-store|private/.test(home.headers["cache-control"] ?? ""));
 
@@ -291,6 +297,34 @@ section("API /api/web e /api/web/busca (leitor da web: SSRF)", "trusted");
     return true;
   });
   await check("/api/web/busca: Origin de outro site → 403 e POST → 405", async () => (await bu("?q=sono", { origin: "https://evil.example" })).status === 403 && (await req({ method: "POST", path: "/api/web/busca", headers: own(), body: "{}" })).status === 405);
+}
+
+section("API /api/cofre (sincronização cifrada)", "trusted");
+{
+  const H = "ab".repeat(32);
+  const postC = (obj, h = {}, raw) => req({ method: "POST", path: "/api/cofre", headers: own(h), body: raw ?? JSON.stringify(obj) });
+  const ler = { op: "ler", id: H, auth: H };
+  await check("/api/cofre: GET → 405 com Allow: POST", async () => {
+    const r = await req({ path: "/api/cofre", headers: own() });
+    return r.status === 405 && r.headers.allow === "POST";
+  });
+  for (const m of ["PUT", "DELETE", "PATCH"]) await check(`/api/cofre: ${m} → 405`, async () => (await req({ method: m, path: "/api/cofre", headers: own(), body: "{}" })).status === 405);
+  await check("/api/cofre: Content-Type errado → 415", async () => (await postC(ler, { "content-type": "text/plain" })).status === 415);
+  await check("/api/cofre: Origin de outro site → 403", async () => (await postC(ler, { origin: "https://evil.example" })).status === 403);
+  await check("/api/cofre: Sec-Fetch-Site: cross-site → 403", async () => (await postC(ler, { "sec-fetch-site": "cross-site" })).status === 403);
+  await check("/api/cofre: sem cofre ligado responde 503, ou valida o pedido (id malicioso → 400)", async () => {
+    const r = await postC({ op: "ler", id: "../../etc/passwd", auth: H });
+    return r.status === 400 || r.status === 503 || `${r.status}`;
+  });
+  await check("/api/cofre: campo extra e operação desconhecida → 400 (ou 503 sem cofre)", async () => {
+    const a = await postC({ ...ler, extra: 1 });
+    const b = await postC({ op: "apagar", id: H, auth: H });
+    return [a.status, b.status].every((x) => x === 400 || x === 503) || `${a.status} ${b.status}`;
+  });
+  await check("/api/cofre: resposta sem cache e sem vazar token do Blob", async () => {
+    const r = await postC(ler);
+    return [200, 403, 503, 502].includes(r.status) && r.headers["cache-control"] === "no-store" && !/vercel_blob_rw|BLOB_READ_WRITE/i.test(r.body) || `${r.status} ${r.headers["cache-control"]}`;
+  });
 }
 
 section("API /api/books (Internet Archive)");
