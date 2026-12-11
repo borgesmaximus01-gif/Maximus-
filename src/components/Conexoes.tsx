@@ -8,6 +8,7 @@ import * as sp from "@/lib/spotify";
 import * as yt from "@/lib/google";
 import { PROVEDORES, ehProvedor, lerCerebro, removerCerebro, salvarCerebro, type ProvedorId } from "@/lib/cerebroia";
 import { conversarEmFluxo } from "@/lib/chatclient";
+import { MODELOS_LOCAIS, MODELO_LOCAL_PADRAO, apagarModelo, descarregarLocal, gerarLocal, lerLocal, modeloBaixado, removerLocal, salvarLocal, webgpuSuportado, type ModeloLocalId } from "@/lib/llmlocal";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
 
 /**
@@ -29,6 +30,7 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
   return (
     <section className="panel conexoes" role="tabpanel" aria-label="Conexões">
       <p className="lead">Ligue o MAXIMUS ao que você usa. As chaves ficam só neste aparelho; o cofre leva os seus dados ao celular cifrados.</p>
+      <IANavegador onToast={onToast} />
       <CerebroIA onToast={onToast} />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />
@@ -54,6 +56,117 @@ function Cartao({ titulo, estado, children }: { titulo: string; estado: "ligado"
       </header>
       {children}
     </article>
+  );
+}
+
+/* ------------------------------------------------------------------ IA no navegador */
+function IANavegador({ onToast }: { onToast: (m: string) => void }) {
+  const [ativo, setAtivo] = useState<ModeloLocalId | null>(null);
+  const [escolhido, setEscolhido] = useState<ModeloLocalId>(MODELO_LOCAL_PADRAO);
+  const [baixado, setBaixado] = useState(false);
+  const [gpu, setGpu] = useState(true);
+  const [frac, setFrac] = useState<number | null>(null);
+  const [texto, setTexto] = useState("");
+  const [msg, setMsg] = useState("");
+  const [ok, setOk] = useState(false);
+  useEffect(() => {
+    setGpu(webgpuSuportado());
+    const c = lerLocal();
+    if (c) {
+      setAtivo(c.modelo);
+      setEscolhido(c.modelo);
+    }
+  }, []);
+  useEffect(() => {
+    void modeloBaixado(escolhido).then(setBaixado);
+  }, [escolhido, ativo, frac]);
+  const M = MODELOS_LOCAIS.find((m) => m.id === escolhido) ?? MODELOS_LOCAIS[0];
+  const ocupado = frac !== null;
+
+  const ativar = async () => {
+    setMsg("");
+    setOk(false);
+    setFrac(0);
+    try {
+      const { prepararLocal } = await import("@/lib/llmlocal");
+      await prepararLocal(escolhido, (f, t) => {
+        setFrac(f);
+        setTexto(t.slice(0, 120));
+      });
+      const r = await gerarLocal(escolhido, [{ role: "user", content: "Responda só com o número: quanto é 8 vezes 7?" }], () => {});
+      salvarLocal(escolhido);
+      setAtivo(escolhido);
+      setOk(true);
+      setMsg(`Funcionou. O modelo respondeu: “${r.slice(0, 80)}”. A IA agora roda no seu aparelho.`);
+      onToast("IA do navegador ligada.");
+    } catch (e) {
+      descarregarLocal();
+      const m = (e as Error)?.message;
+      setMsg(`Não deu certo: ${m && m !== "erro" ? m.slice(0, 160) : "não consegui baixar ou iniciar o modelo (confira a internet e se o navegador tem WebGPU)"}. Tente outro modelo ou use uma chave grátis abaixo.`);
+    }
+    setFrac(null);
+  };
+
+  return (
+    <Cartao titulo="IA no seu aparelho (sem chave)" estado={ativo ? "ligado" : gpu ? "desligado" : "atencao"}>
+      <p>
+        {ativo
+          ? <>Ligada: <b>{MODELOS_LOCAIS.find((m) => m.id === ativo)?.nome}</b>. As conversas não saem do seu aparelho e não gastam limite nenhum. Se você também colar uma chave abaixo, a chave tem prioridade.</>
+          : "Um modelo de IA que roda na placa de vídeo do seu próprio aparelho: grátis, sem conta, sem chave e sem cartão. É menor e erra mais que as IAs grandes, mas responde assuntos gerais."}
+      </p>
+      {!gpu ? (
+        <p className="erro" role="alert">Este navegador não tem WebGPU. Use o Chrome ou o Edge atualizado (PC ou Android), ou a chave grátis do cartão abaixo.</p>
+      ) : (
+        <>
+          <div className="linha-form">
+            <select aria-label="Modelo da IA do navegador" value={escolhido} onChange={(e) => setEscolhido(e.target.value as ModeloLocalId)} disabled={ocupado}>
+              {MODELOS_LOCAIS.map((m) => (
+                <option key={m.id} value={m.id}>{m.nome}, baixa {m.baixar}</option>
+              ))}
+            </select>
+            <button className="ask" onClick={ativar} disabled={ocupado}>{ocupado ? "Carregando…" : ativo === escolhido ? "Testar de novo" : baixado ? "Ativar" : "Baixar e ativar"}</button>
+            {ativo && (
+              <button
+                className="ask"
+                disabled={ocupado}
+                onClick={() => {
+                  removerLocal();
+                  descarregarLocal();
+                  setAtivo(null);
+                  setMsg("");
+                  onToast("IA do navegador desligada.");
+                }}
+              >
+                Desligar
+              </button>
+            )}
+            {baixado && !ocupado && (
+              <button
+                className="ask"
+                onClick={async () => {
+                  if (ativo === escolhido) {
+                    removerLocal();
+                    setAtivo(null);
+                  }
+                  await apagarModelo(escolhido).catch(() => {});
+                  setBaixado(false);
+                  onToast("Download do modelo apagado do aparelho.");
+                }}
+              >
+                Apagar download
+              </button>
+            )}
+          </div>
+          <p className="note">{M.nota} {M.memoria}. O download acontece uma vez (use Wi-Fi) e fica guardado no navegador.</p>
+          {ocupado && (
+            <p role="status" aria-live="polite">
+              <progress max={1} value={frac ?? 0} aria-label="Progresso do carregamento" /> {Math.round((frac ?? 0) * 100)}% {texto}
+            </p>
+          )}
+        </>
+      )}
+      {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
+    </Cartao>
   );
 }
 

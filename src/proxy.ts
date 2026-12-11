@@ -19,8 +19,9 @@ export function proxy(request: NextRequest) {
     // capas do Spotify e miniaturas do YouTube (só imagens; o código continua só daqui)
     "img-src 'self' blob: data: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com https://i.ytimg.com https://*.ggpht.com https://*.googleusercontent.com",
     "font-src 'self'",
-    // Spotify (login PKCE e API), YouTube Data API e a Ponte do PC, que só escuta em 127.0.0.1:47800 no computador do usuário
-    "connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://www.googleapis.com http://127.0.0.1:47800" + (isDev ? " ws: wss:" : ""),
+    // Spotify (login PKCE e API), YouTube Data API e a Ponte do PC, que só escuta em 127.0.0.1:47800 no computador do usuário.
+    // huggingface.co/hf.co e raw.githubusercontent.com: só para baixar o modelo da "IA no seu aparelho" (pesos e programa da GPU).
+    "connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://www.googleapis.com http://127.0.0.1:47800 https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com" + (isDev ? " ws: wss:" : ""),
     "frame-src https://www.youtube-nocookie.com",
     "worker-src 'self' blob:",
     "media-src 'self' blob:",

@@ -1,5 +1,6 @@
 import type { Profile } from "./security";
-import { cabecalhosCerebro } from "./cerebroia";
+import { cabecalhosCerebro, lerCerebro } from "./cerebroia";
+import { lerLocal } from "./llmlocal";
 
 export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; profilePatch?: Partial<Profile> };
 export type Ouvintes = {
@@ -11,6 +12,8 @@ export type Ouvintes = {
   rascunho?: (s: string) => void;
   /** texto da resposta final, aos poucos */
   resposta?: (s: string) => void;
+  /** só no modelo do navegador: baixando/carregando o modelo (0..1) */
+  carregando?: (frac: number, texto: string) => void;
 };
 
 /**
@@ -18,6 +21,12 @@ export type Ouvintes = {
  * quem chama usa então o cérebro local, no navegador.
  */
 export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: AbortSignal): Promise<RespostaChat> {
+  // Sem chave de provedor, mas com o modelo do navegador ligado: a conversa nem sai do aparelho.
+  const noNavegador = !lerCerebro() ? lerLocal() : null;
+  if (noNavegador) {
+    const { conversarNoNavegador } = await import("./chatlocal");
+    return conversarNoNavegador(payload, noNavegador, on, signal);
+  }
   const res = await fetch("/api/chat/stream", {
     method: "POST",
     headers: { "Content-Type": "application/json", ...cabecalhosCerebro() },

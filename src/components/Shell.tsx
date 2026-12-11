@@ -356,6 +356,7 @@ export default function Shell() {
             raciocinio: (t) => ((raz += t), mostra()),
             rascunho: (t) => ((rasc += t), mostra()),
             resposta: (t) => ((resp += t), mostra()),
+            carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },
         );
         reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source, ...(data.source === "llm" && pensou() ? { pensamento: pensou() } : {}) };
