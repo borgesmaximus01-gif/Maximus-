@@ -60,12 +60,12 @@ describe("aula sem IA: a partir da Wikipédia", () => {
       expect(p.fala.length).toBeGreaterThan(40);
       expect(p.quadro.length).toBeGreaterThan(0);
       expect(p.quadro.every((q) => q.length <= 81)).toBe(true);
-      expect(p.pergunta.opcoes).toHaveLength(3);
-      expect(new Set(p.pergunta.opcoes).size).toBe(3);
-      const certa = p.pergunta.opcoes[p.pergunta.certa];
+      expect(p.pergunta!.opcoes).toHaveLength(3);
+      expect(new Set(p.pergunta!.opcoes).size).toBe(3);
+      const certa = p.pergunta!.opcoes[p.pergunta!.certa];
       expect(p.fala).toContain(certa); // a resposta certa está no texto que o professor leu
-      expect(p.pergunta.texto).toContain("_____");
-      expect(p.pergunta.texto).not.toContain(certa + " "); // a lacuna escondeu a resposta
+      expect(p.pergunta!.texto).toContain("_____");
+      expect(p.pergunta!.texto).not.toContain(certa + " "); // a lacuna escondeu a resposta
     }
     expect(c!.resumo).toMatch(/sem IA/);
   });

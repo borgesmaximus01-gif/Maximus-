@@ -4,8 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AGENTS } from "@/lib/agents";
 import { addTask } from "@/lib/agenda";
 import { CURSOS, CURSO_MAP, buscarCurso, embaralhar, falasDoPasso, linhaDoQuadro, notaFinal, paraVoz, type Curso } from "@/lib/aula";
-import { interpretarPedido, lerCursoJson, type PedidoAula } from "@/lib/aulaIA";
+import { cursoDeAula, falaDoTexto, interpretarPedido, lerGuardada } from "@/lib/aulaIA";
+import type { AulaVerificada } from "@/lib/aulaUni";
+import { montarAula } from "@/lib/aulaLivre";
+import { PALCO_VAZIO, definirPalco, limparPalco } from "@/lib/aulaPalco";
 import { cabecalhosIA, temIA } from "@/lib/conselho";
+import Markdown from "./Markdown";
 import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
@@ -18,7 +22,7 @@ type Props = {
   hojeIso: string;
   /** curso pedido por comando ("comece a aula de sono") */
   cursoInicial?: string;
-  /** pedido livre que não casou com nenhuma aula pronta: vai direto para a criação sob medida */
+  /** tema livre pedido por comando ("me ensina sobre buracos negros"): a aula é montada na hora */
   temaInicial?: string;
   speak?: (t: string) => void;
 };
@@ -27,7 +31,7 @@ const reduzido = () => typeof window !== "undefined" && !!window.matchMedia?.("(
 
 /* ----------------------------------------------------------------- voz do professor */
 const LS_VOZ = "maximus.aula.voz";
-const LS_GERADAS = "maximus.aula.geradas";
+const LS_GERADAS = "maximus.aula.geradas.v2";
 
 export const vozLigadaPadrao = () => {
   try {
@@ -114,80 +118,97 @@ function falar(texto: string, fim: () => void): () => void {
 }
 
 /* ----------------------------------------------------------------- aulas geradas */
-type Guardada = { pedido: PedidoAula; curso: unknown };
+type Guardada = { aula: AulaVerificada; minutos: number };
 function lerGeradas(): Curso[] {
   try {
-    const l = JSON.parse(localStorage.getItem(LS_GERADAS) ?? "[]") as Guardada[];
+    const l = JSON.parse(localStorage.getItem(LS_GERADAS) ?? "[]") as { aula: unknown; minutos?: number }[];
     return l.flatMap((g) => {
-      const c = g?.pedido && lerCursoJson(JSON.stringify(g.curso), g.pedido);
-      return c ? [c] : [];
+      const a = lerGuardada(g?.aula);
+      return a ? [cursoDeAula(a, typeof g.minutos === "number" ? g.minutos : 30)] : [];
     });
   } catch {
     return [];
   }
 }
-function guardarGerada(pedido: PedidoAula, curso: Curso) {
+function guardarGerada(aula: AulaVerificada, minutos: number) {
   try {
-    const atuais = (JSON.parse(localStorage.getItem(LS_GERADAS) ?? "[]") as Guardada[]).filter((g) => (g.curso as Curso)?.id !== curso.id);
-    localStorage.setItem(LS_GERADAS, JSON.stringify([{ pedido, curso }, ...atuais].slice(0, 8)));
+    const id = cursoDeAula(aula).id;
+    const atuais = (JSON.parse(localStorage.getItem(LS_GERADAS) ?? "[]") as Guardada[]).filter((g) => cursoDeAula(g.aula).id !== id);
+    localStorage.setItem(LS_GERADAS, JSON.stringify([{ aula, minutos }, ...atuais].slice(0, 8)));
   } catch {
     /* armazenamento cheio ou bloqueado */
   }
 }
 
 /* ----------------------------------------------------------------- tela */
-export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, temaInicial, speak }: Props) {
+/** Linha do quadro: aulas da IA trazem Markdown e fórmulas LaTeX; as escritas à mão são texto puro. */
+const Linha = ({ t, md }: { t: string; md: boolean }) => (md ? <Markdown text={t} /> : <>{t}</>);
+
+/** O que a sala 3D escreve no quadro dela: texto simples, sem marcas. */
+const planoPalco = (t: string) => t.replace(/\$\$?([^$]+)\$\$?/g, "$1").replace(/\\[a-zA-Z]+/g, "").replace(/[{}*_`]/g, "");
+
+export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, temaInicial }: Props) {
   const [ativo, setAtivo] = useState<Curso | null>(cursoInicial && CURSO_MAP[cursoInicial] ? CURSO_MAP[cursoInicial] : null);
   const [geradas, setGeradas] = useState<Curso[]>([]);
   const [pedido, setPedido] = useState(temaInicial ?? "");
   const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
   const [criando, setCriando] = useState(false);
   const ctrl = useRef<AbortController | null>(null);
-  void speak;
 
   useEffect(() => setGeradas(lerGeradas()), []);
   useEffect(() => {
     if (cursoInicial && CURSO_MAP[cursoInicial]) setAtivo(CURSO_MAP[cursoInicial]);
   }, [cursoInicial]);
   useEffect(() => () => ctrl.current?.abort(), []);
+  // sala 3D vazia (convida a digitar um tema) enquanto nenhuma aula está aberta
+  useEffect(() => {
+    if (!ativo) definirPalco({ ...PALCO_VAZIO });
+  }, [ativo]);
 
-  const criar = useCallback(
-    async (texto: string) => {
-      const p = interpretarPedido(texto);
-      if (p.tema.length < 2) return;
-      const local = buscarCurso(texto);
-      if (!temIA()) {
-        if (local) {
-          setMsg({ tipo: "info", texto: `Sem IA configurada, abri a aula pronta mais próxima: ${local.titulo}. Para aulas sob medida sobre qualquer assunto, configure um modelo em Conexões → Conselho de IAs.` });
-          setAtivo(local);
-        } else setMsg({ tipo: "erro", texto: "Para criar uma aula sobre esse assunto é preciso um modelo de IA: configure em Conexões → Conselho de IAs. As aulas prontas estão logo abaixo." });
-        return;
-      }
-      ctrl.current?.abort();
-      const c = new AbortController();
-      ctrl.current = c;
-      setCriando(true);
-      setMsg({ tipo: "info", texto: `Entendi: “${p.tema}”, nível ${p.nivel === "graduacao" ? "universitário" : p.nivel === "pos" ? "pós-graduação" : p.nivel === "medio" ? "ensino médio" : "introdutório"}, cerca de ${p.minutos} min, foco em ${p.foco}. O professor está preparando a aula (pode levar um ou dois minutos)…` });
-      try {
-        const r = await fetch("/api/aula", { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhosIA() }, body: JSON.stringify({ pedido: texto.slice(0, 300) }), credentials: "same-origin", signal: c.signal });
-        const j = (await r.json().catch(() => ({}))) as { curso?: unknown; pedido?: PedidoAula; error?: string };
-        const curso = r.ok && j.pedido ? lerCursoJson(JSON.stringify(j.curso), j.pedido) : null;
-        if (!curso || !j.pedido) {
-          setMsg({ tipo: "erro", texto: j.error ?? "A IA não devolveu uma aula utilizável. Tente de novo." });
+  const criar = useCallback(async (texto: string) => {
+    const p = interpretarPedido(texto);
+    if (p.tema.length < 2) return;
+    ctrl.current?.abort();
+    const c = new AbortController();
+    ctrl.current = c;
+    setCriando(true);
+    definirPalco({ ...PALCO_VAZIO, titulo: p.tema.slice(0, 80), linhas: ["O professor está preparando a aula…"], falando: false });
+    const resumo = `Entendi: “${p.tema}”, ${p.disciplina}, nível ${p.nivel}, cerca de ${p.minutos} min, foco em ${p.foco}.`;
+    try {
+      if (temIA()) {
+        setMsg({ tipo: "info", texto: `${resumo} O professor escreve a aula e confere os exercícios com uma segunda leitura (de 30 s a 2 min)…` });
+        const r = await fetch("/api/aula", { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhosIA() }, body: JSON.stringify({ tema: p.tema, disciplina: p.disciplina, nivel: p.nivel }), credentials: "same-origin", signal: c.signal });
+        const j = (await r.json().catch(() => ({}))) as { aula?: unknown; error?: string };
+        const aula = r.ok ? lerGuardada(j.aula) : null;
+        if (aula) {
+          const curso = cursoDeAula(aula, p.minutos);
+          guardarGerada(aula, p.minutos);
+          setGeradas(lerGeradas());
+          setMsg(null);
+          setAtivo(curso);
           return;
         }
-        guardarGerada(j.pedido, curso);
-        setGeradas(lerGeradas());
-        setMsg(null);
-        setAtivo(curso);
-      } catch (e) {
-        if ((e as Error)?.name !== "AbortError") setMsg({ tipo: "erro", texto: "Sem conexão com o servidor." });
-      } finally {
-        setCriando(false);
+        setMsg({ tipo: "info", texto: `${j.error ?? "A IA não devolveu uma aula utilizável."} Vou tentar montar pelo verbete da Wikipédia.` });
+      } else {
+        const local = buscarCurso(texto);
+        if (local) {
+          setMsg({ tipo: "info", texto: `Sem IA ligada, abri a aula pronta mais próxima: ${local.titulo}. Para aulas sob medida sobre qualquer assunto, ligue a IA (Conexões → Conselho de IAs).` });
+          setAtivo(local);
+          return;
+        }
+        setMsg({ tipo: "info", texto: `${resumo} Sem IA ligada, vou montar a aula pelo verbete da Wikipédia (mais simples, perguntas de completar).` });
       }
-    },
-    [],
-  );
+      const pronta = await montarAula(p.tema, c.signal, { semIA: true });
+      setMsg(pronta.aviso ? { tipo: "info", texto: pronta.aviso } : null);
+      setAtivo(pronta.curso);
+    } catch (e) {
+      if ((e as Error)?.name === "AbortError" || c.signal.aborted) setMsg(null);
+      else setMsg({ tipo: "erro", texto: (e as Error)?.message || "Não consegui montar a aula." });
+      definirPalco({ ...PALCO_VAZIO });
+    } finally {
+      setCriando(false);
+    }
+  }, []);
 
   const pedidoFeito = useRef<string | null>(null);
   useEffect(() => {
@@ -199,10 +220,30 @@ export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, te
   }, [temaInicial, criar]);
 
   if (!ativo) {
-    const todas = [...geradas, ...CURSOS];
+    const uni = CURSOS.filter((c) => c.nivel === "graduacao");
+    const intro = CURSOS.filter((c) => c.nivel !== "graduacao");
+    const card = (c: Curso) => {
+      const nota = state.aulas[c.id];
+      return (
+        <li key={c.id}>
+          <div className="ledger-head">
+            <strong>{c.titulo}</strong>
+            <small>
+              {c.geradoPorIA ? "Criada pela IA · " : ""}
+              {AGENTS[c.professor]?.name ?? "Professor"} · {c.minutos} min · {c.passos.length} passos
+            </small>
+            <p>{c.resumo}</p>
+          </div>
+          <div className="ledger-act">
+            {nota !== undefined && <span className="nota" title="Melhor nota">{nota}%</span>}
+            <button onClick={() => setAtivo(c)}>{nota === undefined ? "Entrar na aula" : "Refazer"}</button>
+          </div>
+        </li>
+      );
+    };
     return (
       <div className="panel" role="tabpanel">
-        <p className="lead">Aulas de nível de graduação: o professor explica em voz alta, a lousa escreve cada ponto e cada fórmula, depois ele resolve um exemplo junto com você e confere o que você entendeu.</p>
+        <p className="lead">Aulas de nível de graduação: o professor explica em voz alta na sala ao lado, a lousa escreve cada ponto e cada fórmula, ele resolve um exemplo com você e confere o que você entendeu.</p>
         <form
           className="pedido-aula"
           onSubmit={(e) => {
@@ -228,38 +269,27 @@ export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, te
             </p>
           )}
         </form>
-        <ul className="ledger cursos">
-          {todas.map((c) => {
-            const nota = state.aulas[c.id];
-            return (
-              <li key={c.id}>
-                <div className="ledger-head">
-                  <strong>{c.titulo}</strong>
-                  <small>
-                    {c.nivel === "graduacao" ? "Nível universitário · " : ""}
-                    {c.geradoPorIA ? "Criada pela IA · " : ""}
-                    {AGENTS[c.professor]?.name ?? "Professor"} · {c.minutos} min · {c.passos.length} passos
-                  </small>
-                  <p>{c.resumo}</p>
-                </div>
-                <div className="ledger-act">
-                  {nota !== undefined && <span className="nota" title="Melhor nota">{nota}%</span>}
-                  <button onClick={() => setAtivo(c)}>{nota === undefined ? "Entrar na aula" : "Refazer"}</button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="note">Aulas criadas pela IA podem conter erros: confira contas e fatos importantes numa fonte. As introduções de saúde e dinheiro não substituem profissionais.</p>
+        {geradas.length > 0 && (
+          <>
+            <h3 className="sec">Suas aulas criadas</h3>
+            <ul className="ledger cursos">{geradas.map(card)}</ul>
+          </>
+        )}
+        <h3 className="sec">Graduação</h3>
+        <ul className="ledger cursos">{uni.map(card)}</ul>
+        <h3 className="sec">Introduções</h3>
+        <ul className="ledger cursos">{intro.map(card)}</ul>
+        <p className="note">Aulas criadas pela IA podem conter erros: confira contas e fatos importantes num livro-texto. As introduções de saúde e dinheiro não substituem profissionais.</p>
       </div>
     );
   }
-  return <Lesson key={ativo.id} curso={ativo} state={state} onChange={onChange} onAsk={onAsk} hojeIso={hojeIso} onExit={() => setAtivo(null)} />;
+  return <Lesson key={ativo.id} curso={ativo} state={state} onChange={onChange} onAsk={onAsk} hojeIso={hojeIso} onExit={() => { limparPalco(); setAtivo(null); }} />;
 }
 
 type Beat = { k: "fala" | "enun" | "res"; t: string };
 
 function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Curso; state: State; onChange: Props["onChange"]; onAsk: Props["onAsk"]; hojeIso: string; onExit: () => void }) {
+  void state;
   const [i, setI] = useState(0);
   const [beat, setBeat] = useState(0);
   const [chars, setChars] = useState(0);
@@ -274,19 +304,25 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
   const seed = useRef(Math.floor(Math.random() * 1e6) + 1);
   const passo = curso.passos[i];
   const prof = AGENTS[curso.professor]?.name ?? "Professor";
-  const opcoes = useMemo(() => embaralhar(passo.pergunta, seed.current + i * 7), [passo, i]);
+  const md = Boolean(curso.geradoPorIA);
+  const perg = passo.pergunta;
+  const opcoes = useMemo(() => (perg ? embaralhar(perg, seed.current + i * 7) : null), [perg, i]);
+  const total = curso.passos.length;
+  const nPerguntas = curso.passos.filter((p) => p.pergunta).length;
+  const nota = notaFinal(acertos, nPerguntas);
 
   useEffect(() => setVoz(vozLigadaPadrao()), []);
-  useEffect(() => () => cancelarFala(), []);
+  useEffect(() => () => { cancelarFala(); limparPalco(); }, []);
 
   const beats = useMemo<Beat[]>(() => {
-    const b: Beat[] = falasDoPasso(passo).map((t) => ({ k: "fala", t }));
+    const t = (x: string) => (md ? falaDoTexto(x) : x);
+    const b: Beat[] = falasDoPasso(passo).map((x) => ({ k: "fala", t: t(x) }));
     if (passo.exemplo) {
-      b.push({ k: "enun", t: `Vamos a um exemplo. ${passo.exemplo.enunciado}` });
-      for (const r of passo.exemplo.resolucao) b.push({ k: "res", t: r });
+      b.push({ k: "enun", t: `Vamos a um exemplo. ${t(passo.exemplo.enunciado)}` });
+      for (const r of passo.exemplo.resolucao) b.push({ k: "res", t: t(r) });
     }
     return b;
-  }, [passo]);
+  }, [passo, md]);
   const nFala = falasDoPasso(passo).length;
 
   // novo passo: recomeça
@@ -348,8 +384,12 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
   const ponto = Math.min(L, Math.ceil(frac * L - 1e-9));
   const passosEx = beats.slice(nFala);
   const exVisivel = Math.max(0, Math.min(passosEx.length, beat - nFala + (terminouFala ? 0 : 1)));
-  const total = curso.passos.length;
-  const nota = notaFinal(acertos, total);
+
+  // a sala 3D mostra o mesmo passo: título e pontos no quadro, professor falando
+  useEffect(() => {
+    if (fim) return;
+    definirPalco({ ativo: true, titulo: passo.titulo, linhas: passo.quadro.slice(0, ponto).map((q) => planoPalco(linhaDoQuadro(q).texto)), falando, passo: i, total });
+  }, [passo, ponto, falando, fim, i, total]);
 
   const alternarVoz = () => {
     const n = !voz;
@@ -368,6 +408,12 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
   const terminar = () => {
     onChange((s) => concluirAula(s, curso.id, nota));
     setFim(true);
+    definirPalco({ ativo: true, titulo: "Fim da aula", linhas: [`Você acertou ${acertos} de ${nPerguntas} (${nota}%).`], falando: false, passo: total, total });
+  };
+  const proximo = () => {
+    cancelarFala();
+    if (i + 1 < total) setI(i + 1);
+    else terminar();
   };
 
   if (fim) {
@@ -375,7 +421,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
       <div className="panel aula" role="tabpanel">
         <h3 className="sec first">Fim da aula</h3>
         <p className="big-read">
-          Você acertou <b>{acertos}</b> de {total} ({nota}%). {nota >= 80 ? "Domínio sólido. Agora é espaçar as revisões." : nota >= 50 ? "Bom começo. Releia os pontos que errou e refaça em alguns dias." : "Sem problema: errar aqui é parte do aprender. Refaça a aula amanhã."}
+          Você acertou <b>{acertos}</b> de {nPerguntas} ({nota}%). {nota >= 80 ? "Domínio sólido. Agora é espaçar as revisões." : nota >= 50 ? "Bom começo. Releia os pontos que errou e refaça em alguns dias." : "Sem problema: errar aqui é parte do aprender. Refaça a aula amanhã."}
         </p>
         <div className="row">
           <button
@@ -402,14 +448,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
   return (
     <div className="panel aula" role="tabpanel">
       <div className="aula-top">
-        <button
-          className="ghost"
-          onClick={() => {
-            cancelarFala();
-            onExit();
-          }}
-          aria-label="Sair da aula"
-        >
+        <button className="ghost" onClick={() => { cancelarFala(); onExit(); }} aria-label="Sair da aula">
           ‹ Aulas
         </button>
         <div>
@@ -419,9 +458,10 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
           </small>
         </div>
         <span className="bar" role="progressbar" aria-valuenow={i} aria-valuemin={0} aria-valuemax={total} aria-label="Progresso da aula">
-          <i ref={estilo({ width: `${((i + (resp !== null ? 1 : 0)) / total) * 100}%` })} />
+          <i ref={estilo({ width: `${((i + (resp !== null || !perg ? 1 : 0)) / total) * 100}%` })} />
         </span>
       </div>
+      {curso.geradoPorIA && <p className="note">Aula escrita por IA. Os exercícios marcados como conferidos passaram por uma segunda leitura independente; mesmo assim, confirme o essencial num livro-texto.</p>}
 
       <section className="lousa" aria-label="Lousa">
         <header>
@@ -435,7 +475,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
             const l = linhaDoQuadro(q);
             return (
               <li key={q} className={l.formula ? "formula" : ""}>
-                {l.texto}
+                <Linha t={l.texto} md={md} />
               </li>
             );
           })}
@@ -443,10 +483,14 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
         {passo.exemplo && exVisivel > 0 && (
           <div className="exemplo" aria-live="polite">
             <b>Exemplo resolvido</b>
-            <p className="enunciado">{passo.exemplo.enunciado}</p>
+            <div className="enunciado">
+              <Linha t={passo.exemplo.enunciado} md={md} />
+            </div>
             <ol>
-              {passosEx.slice(1, exVisivel).map((r) => (
-                <li key={r.t}>{r.t}</li>
+              {passo.exemplo.resolucao.slice(0, Math.max(0, exVisivel - 1)).map((r) => (
+                <li key={r}>
+                  <Linha t={r} md={md} />
+                </li>
               ))}
             </ol>
           </div>
@@ -483,11 +527,13 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
         <p className="legenda">{terminouFala ? beats[beats.length - 1].t : atual.t.slice(0, chars)}{!terminouFala && <span className="cursor" aria-hidden="true" />}</p>
       </section>
 
-      {terminouFala && (
+      {terminouFala && perg && opcoes && (
         <section className="pergunta">
-          <p>
-            <b>{passo.pergunta.texto}</b>
-          </p>
+          <div>
+            <b>
+              <Linha t={perg.texto} md={md} />
+            </b>
+          </div>
           <div role="radiogroup" aria-label="Alternativas">
             {opcoes.opcoes.map((o, k) => {
               const marcada = resp === k;
@@ -504,23 +550,31 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
                     if (k === opcoes.certa) setAcertos((a) => a + 1);
                   }}
                 >
-                  {o}
+                  <Linha t={o} md={md} />
                 </button>
               );
             })}
           </div>
           {resp !== null && (
             <div role="status">
-              <p className={`feedback ${resp === opcoes.certa ? "ok" : "no"}`}>
+              <div className={`feedback ${resp === opcoes.certa ? "ok" : "no"}`}>
                 <b>{resp === opcoes.certa ? "Correto. " : "Não foi dessa vez. "}</b>
-                {passo.pergunta.porque}
-              </p>
-              <button className="ask" onClick={() => { cancelarFala(); if (i + 1 < total) setI(i + 1); else terminar(); }}>
+                <Linha t={perg.porque} md={md} />
+                {curso.geradoPorIA && perg.verificado === false && <small> Gabarito não conferido por uma segunda leitura.</small>}
+              </div>
+              <button className="ask" onClick={proximo}>
                 {i + 1 < total ? "Próximo passo" : "Encerrar aula"}
               </button>
             </div>
           )}
         </section>
+      )}
+      {terminouFala && !perg && (
+        <div className="row">
+          <button className="ask" onClick={proximo}>
+            {i + 1 < total ? "Próximo passo" : "Encerrar aula"}
+          </button>
+        </div>
       )}
 
       <form

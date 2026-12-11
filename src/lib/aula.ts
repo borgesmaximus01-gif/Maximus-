@@ -1,7 +1,7 @@
 import type { ModeId } from "./security";
-import { CURSOS_UNI } from "./aulaUni";
+import { CURSOS_UNI } from "./aulasProntas";
 
-export type Pergunta = { texto: string; opcoes: string[]; certa: number; porque: string };
+export type Pergunta = { texto: string; opcoes: string[]; certa: number; porque: string; /** gabarito conferido por uma segunda leitura (aulas geradas) */ verificado?: boolean };
 export type Exemplo = { enunciado: string; resolucao: string[] };
 export type Passo = {
   titulo: string;
@@ -13,7 +13,8 @@ export type Passo = {
   quadro: string[];
   /** exemplo resolvido, mostrado passo a passo */
   exemplo?: Exemplo;
-  pergunta: Pergunta;
+  /** passos de fechamento ou de leitura podem não ter pergunta */
+  pergunta?: Pergunta;
 };
 export type Curso = {
   id: string;

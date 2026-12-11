@@ -5,7 +5,7 @@ import type { sanitizeRequest } from "@/lib/security";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { semPensamento } from "@/lib/pensamento";
 import { ErroProvedor, avisoDoErro } from "@/lib/cerebroia";
-import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, reunirVozes, type ConselhoServidor } from "@/lib/conselho";
+import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, modeloParaPergunta, reunirVozes, type ConselhoServidor } from "@/lib/conselho";
 import { conversarUmaVez } from "@/lib/llmstream";
 
 export const runtime = "nodejs";
@@ -93,11 +93,24 @@ async function askModel(cfg: Cfg, body: ReturnType<typeof sanitizeRequest>, cons
         return respostas[0].texto.slice(0, 4000);
       }
     }
-    const draft = await chatOnce(cfg, base, ctrl.signal, 1000);
+    // Roteamento por complexidade e cadeia de reserva entre provedores (conselho do ambiente).
+    const rota = modeloParaPergunta({ key: cfg.key, cfg: { base: cfg.base, model: cfg.model, extra: cfg.extra } }, conselho, ultima);
+    const cadeia: Cfg[] = [{ ...cfg, base: rota.cfg.base, model: rota.cfg.model, key: rota.key, extra: rota.cfg.extra }];
+    if (conselho?.origem === "ambiente") for (const v of [conselho.juiz, ...conselho.vozes]) if (!cadeia.some((c) => c.model === v.cfg.model)) cadeia.push({ base: v.cfg.base, model: v.cfg.model, key: v.key, extra: v.cfg.extra, proprio: true });
+    let draft = "";
+    let usado = cadeia[0];
+    for (let n = 0; n < cadeia.length && !draft; n++) {
+      try {
+        draft = await chatOnce(cadeia[n], base, ctrl.signal, 1000);
+        usado = cadeia[n];
+      } catch (e) {
+        if (n === cadeia.length - 1) throw e;
+      }
+    }
     if (!draft) return "";
     if (draft.length < 450) return draft; // rascunho curto já é a resposta
     try {
-      const final = await chatOnce(cfg, [...base, { role: "assistant", content: draft }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, 600);
+      const final = await chatOnce(usado, [...base, { role: "assistant", content: draft }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, 600);
       return final || draft;
     } catch {
       return draft;

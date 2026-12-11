@@ -1361,3 +1361,8 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .quadro li::before { content: counter(ponto, decimal-leading-zero); color: var(--gold, #e6bb5a); font: 600 0.72rem var(--display); letter-spacing: 0.08em; }
 .prof p { font-size: 1.04rem; line-height: 1.7; }
 .prof header button { font-size: 0.74rem; padding: 3px 8px; }
+/* aula universitária: lousa grande, legível, sem decoração */
+.lousa li > p, .lousa .enunciado > p, .opcao > p, .feedback > p { display: inline; margin: 0; }
+.lousa .tex-bloco { margin: 4px 0; overflow-x: auto; }
+.lousa math { font-size: 1.15em; }
+.pedido-aula .erro { color: var(--danger); }

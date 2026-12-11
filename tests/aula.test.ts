@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CURSOS, CURSO_MAP, buscarCurso, falasDoPasso, linhaDoQuadro, paraVoz } from "../src/lib/aula";
-import { interpretarPedido, lerCursoJson, mensagensDaAula } from "../src/lib/aulaIA";
+import { blocos, cursoDeAula, interpretarPedido, lerGuardada, passosDaResolucao } from "../src/lib/aulaIA";
+import type { AulaVerificada } from "../src/lib/aulaUni";
 import { frases } from "../src/components/Aula";
 
 describe("aulas de graduação", () => {
@@ -16,13 +17,13 @@ describe("aulas de graduação", () => {
         expect(p.quadro.length).toBeGreaterThanOrEqual(3);
         expect(p.quadro.some((l) => linhaDoQuadro(l).formula), `${c.id}/${p.titulo} sem fórmula`).toBe(true);
         expect(p.exemplo?.resolucao.length ?? 0).toBeGreaterThanOrEqual(3);
-        expect(p.pergunta.certa).toBeGreaterThanOrEqual(0);
-        expect(p.pergunta.certa).toBeLessThan(p.pergunta.opcoes.length);
-        expect(new Set(p.pergunta.opcoes).size).toBe(p.pergunta.opcoes.length);
+        expect(p.pergunta!.certa).toBeGreaterThanOrEqual(0);
+        expect(p.pergunta!.certa).toBeLessThan(p.pergunta!.opcoes.length);
+        expect(new Set(p.pergunta!.opcoes).size).toBe(p.pergunta!.opcoes.length);
       }
   });
   it("o gabarito não é sempre a mesma posição", () => {
-    const pos = uni.flatMap((c) => c.passos.map((p) => p.pergunta.certa));
+    const pos = uni.flatMap((c) => c.passos.map((p) => p.pergunta!.certa));
     expect(new Set(pos).size).toBeGreaterThan(1);
   });
   it("conta de conferência: contas do exemplo de Bayes e do dado", () => {
@@ -51,41 +52,58 @@ describe("voz", () => {
 });
 
 describe("pedido de aula", () => {
-  it("entende tema, nível, duração e foco", () => {
+  it("entende tema, disciplina, nível, duração e foco", () => {
     const p = interpretarPedido("Quero aprender integrais por partes, nível faculdade USP, 45 minutos, com bastante exercício");
     expect(p.tema.toLowerCase()).toContain("integrais por partes");
-    expect(p.nivel).toBe("graduacao");
+    expect(p.disciplina).toBe("Matemática");
+    expect(p.nivel).toBe("graduação (início)");
     expect(p.minutos).toBe(45);
     expect(p.foco).toMatch(/prática/);
   });
-  it("detecta outros níveis e limita a duração", () => {
-    expect(interpretarPedido("me ensina fotossíntese para o enem").nivel).toBe("medio");
-    expect(interpretarPedido("estatística do zero").nivel).toBe("basico");
-    expect(interpretarPedido("teoria de grupos, mestrado, 5 horas").nivel).toBe("pos");
-    expect(interpretarPedido("teoria de grupos, mestrado, 5 horas").minutos).toBe(90);
-  });
-  it("o prompt carrega tema, nível e formato", () => {
-    const m = mensagensDaAula(interpretarPedido("cálculo de limites"));
-    expect(m[1].content).toContain("cálculo de limites");
-    expect(m[0].content).toMatch(/SOMENTE/);
+  it("detecta nível, disciplina e limita a duração", () => {
+    const p = interpretarPedido("teoria de grupos, mestrado, 5 horas");
+    expect(p.nivel).toBe("pós-graduação");
+    expect(p.minutos).toBe(90);
+    expect(interpretarPedido("estequiometria avançada").disciplina).toBe("Química");
+    expect(interpretarPedido("oferta e demanda").disciplina).toBe("Economia e finanças");
+    expect(interpretarPedido("xyz qualquer coisa").disciplina).toBe("Outra");
   });
 });
 
-describe("leitura da aula devolvida pela IA", () => {
-  const p = interpretarPedido("derivadas");
-  const bom = { titulo: "Derivadas", resumo: "r", passos: [1, 2].map((n) => ({ titulo: `P${n}`, fala: "Abertura da aula.", quadro: ["ƒ f′(x)"], pergunta: { texto: "Quanto é 2+2?", opcoes: ["3", "4"], certa: 1, porque: "Porque sim." } })) };
-  it("aceita JSON válido, mesmo com texto em volta", () => {
-    const c = lerCursoJson("Aqui está:\n```json\n" + JSON.stringify(bom) + "\n```", p);
-    expect(c?.geradoPorIA).toBe(true);
-    expect(c?.passos).toHaveLength(2);
-    expect(c?.id.startsWith("ia-")).toBe(true);
+describe("aula da IA vira curso tocável", () => {
+  const aula: AulaVerificada = {
+    titulo: "Derivadas",
+    disciplina: "Matemática",
+    nivel: "graduação (início)",
+    objetivos: ["Entender a derivada", "Aplicar regras"],
+    prerequisitos: [],
+    secoes: [1, 2, 3].map((n) => ({ titulo: `Parte ${n}`, fala: "Primeira frase da fala. Segunda frase da fala. Terceira frase. Quarta frase da fala. Quinta frase.", quadro: ["$f'(x)$", "linha 2"], exemplo: { enunciado: "Derive $x^2$.", resolucao: "Use a regra da potência.\nResultado: $2x$." } })),
+    exercicios: [1, 2, 3, 4].map((n) => ({ enunciado: `Exercício ${n}`, opcoes: ["a", "b", "c", "d"], certa: n % 4, resolucao: "Resolução.", verificado: n !== 2 })),
+    erros_comuns: ["Esquecer a cadeia"],
+    leituras: [],
+    sintese: "Resumo final.",
+    relatorio: { gerados: 4, confirmados: 3, descartados: 0, naoConferidos: 1 },
+  };
+  it("seções viram passos; exercícios viram perguntas e a sobra vira prática; há fechamento", () => {
+    const c = cursoDeAula(aula, 40);
+    expect(c.geradoPorIA).toBe(true);
+    expect(c.passos).toHaveLength(3 + 1 + 1);
+    expect(c.passos[0].pergunta?.texto).toBe("Exercício 1");
+    expect(c.passos[3].titulo).toMatch(/Prática/);
+    expect(c.passos[4].pergunta).toBeUndefined();
+    expect(c.passos[0].exemplo?.resolucao).toHaveLength(2);
+    expect(c.passos[0].explicacao?.length).toBeGreaterThanOrEqual(1);
+    expect(c.passos[1].pergunta?.verificado).toBe(false);
   });
-  it("rejeita lixo, gabarito fora das opções e aulas curtas demais", () => {
-    expect(lerCursoJson("não é json", p)).toBeNull();
-    expect(lerCursoJson("{ quebrado", p)).toBeNull();
-    const ruim = structuredClone(bom);
-    ruim.passos[0].pergunta.certa = 5;
-    expect(lerCursoJson(JSON.stringify(ruim), p)).toBeNull();
-    expect(lerCursoJson(JSON.stringify({ ...bom, passos: [bom.passos[0]] }), p)).toBeNull();
+  it("relê o que foi guardado revalidando o formato", () => {
+    const g = lerGuardada(JSON.parse(JSON.stringify(aula)));
+    expect(g?.exercicios.map((e) => e.verificado)).toEqual([true, false, true, true]);
+    expect(lerGuardada({ titulo: "x" })).toBeNull();
+    expect(lerGuardada(null)).toBeNull();
+  });
+  it("blocos e passos da resolução", () => {
+    expect(blocos("A. B. C. D. E.", 2)).toHaveLength(3);
+    expect(passosDaResolucao("1. um\n2. dois")).toEqual(["um", "dois"]);
+    expect(passosDaResolucao("Primeiro faça isto. Depois aquilo.")).toHaveLength(2);
   });
 });
