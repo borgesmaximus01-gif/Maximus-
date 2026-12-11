@@ -1322,3 +1322,24 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .quadro li::before { content: counter(ponto, decimal-leading-zero); color: var(--gold, #e6bb5a); font: 600 0.72rem var(--display); letter-spacing: 0.08em; }
 .prof p { font-size: 1.04rem; line-height: 1.7; }
 .prof header button { font-size: 0.74rem; padding: 3px 8px; }
+
+/* ===== Camada JARVIS: retículo, telemetria e acabamento dos painéis ===== */
+.hud-jarvis { position: absolute; inset: 0 var(--console) 0 var(--rail); z-index: 1; pointer-events: none; color: var(--gold); }
+.hud-reticulo { position: absolute; top: 50%; left: 50%; width: min(78vh, 70%); transform: translate(-50%, -54%); opacity: 0.16; animation: hud-gira 90s linear infinite; }
+.hud-telemetria { position: absolute; top: 14px; right: 26px; display: grid; gap: 4px; font: 500 0.64rem var(--display); letter-spacing: 0.16em; text-transform: uppercase; text-align: right; margin: 0; }
+.hud-telemetria div { display: flex; gap: 10px; justify-content: flex-end; }
+.hud-telemetria dt { color: var(--dim); }
+.hud-telemetria dd { margin: 0; color: var(--pale); font-variant-numeric: tabular-nums; }
+.hud-telemetria dd.on { color: #f3dfa6; text-shadow: 0 0 8px rgba(230, 187, 90, 0.7); }
+@keyframes hud-gira { to { transform: translate(-50%, -54%) rotate(360deg); } }
+@media (max-width: 900px) { .hud-jarvis { position: absolute; inset: 0; } .hud-reticulo { width: 80%; } .hud-telemetria { top: 56px; right: 12px; font-size: 0.58rem; } }
+@media (prefers-reduced-motion: reduce) { .hud-reticulo { animation: none; } }
+
+/* acabamento: brilho dourado em botões e linhas, transições curtas, barra de rolagem fina */
+button, [role="tab"], .ledger li, input, select, textarea { transition: border-color 0.18s, background-color 0.18s, box-shadow 0.18s, color 0.18s; }
+button:not(:disabled):hover { box-shadow: 0 0 0 1px var(--line-strong), 0 0 18px rgba(230, 187, 90, 0.14); }
+[role="tab"][aria-selected="true"] { text-shadow: 0 0 12px rgba(230, 187, 90, 0.45); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 0 0 0 1px var(--gold), 0 0 16px rgba(230, 187, 90, 0.2); outline: none; }
+.ledger li:hover { background: rgba(230, 187, 90, 0.035); }
+* { scrollbar-width: thin; scrollbar-color: rgba(230, 187, 90, 0.28) transparent; }
+::selection { background: rgba(230, 187, 90, 0.35); color: #fff; }
