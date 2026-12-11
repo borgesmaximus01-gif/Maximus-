@@ -372,6 +372,35 @@ function planejador(t: string): string {
   return "Eu transformo um objetivo em **plano semanal**. Me diga: (1) qual é o **objetivo**, em uma frase, e (2) o **prazo** (ex.: \"60 dias\"). Com isso eu trabalho de trás para frente, divido em marcos e aponto o primeiro passo. Também faço o **pré-mortem**: o que pode dar errado.";
 }
 
+function espiritualidade(t: string): string {
+  if (has(t, /(rez|ora[cç][aã]o|ter[cç]o|liturgia)/i)) {
+    return "**Leitura:** oração constante nasce de hora e lugar fixos, não de inspiração.\n" + bullets([
+      "**Manhã (3 min):** sinal da cruz, oferecimento do dia e um Pai-Nosso, antes do celular.",
+      "**Dia:** o Angelus ao meio-dia ou uma jaculatória curta em cada intervalo.",
+      "**Noite (5 min):** exame de consciência em três perguntas: onde Deus esteve hoje, onde falhei, o que faço melhor amanhã.",
+      "**Semana:** a Missa de domingo como âncora; se puder, uma visita ao Santíssimo.",
+    ]) + "\n\n\"Orai sem cessar\" (1Ts 5,17); o Catecismo trata da oração na sua quarta parte (§2558 em diante).\n\n**Próximo passo:** em que horário fixo da manhã você consegue os primeiros 3 minutos?";
+  }
+  if (has(t, /(confiss|confessar|pecado|culpa|v[ií]cio)/i)) {
+    return "A confissão é encontro com a misericórdia, não tribunal. Um caminho simples:\n" + bullets([
+      "**Exame:** use os Dez Mandamentos como roteiro e anote o essencial.",
+      "**Procure um padre:** horários de confissão da paróquia ou marque um atendimento.",
+      "**Diga com simplicidade** o que fez e há quanto tempo não se confessa.",
+      "**Para vícios:** confissão frequente, um amigo de confiança e cortar a ocasião (ambiente, horário, aplicativo).",
+    ]) + "\n\nCatecismo §1422-1498. Para discernimento mais profundo, um diretor espiritual faz diferença.\n\n**Próximo passo:** quando é o próximo horário de confissão perto de você?";
+  }
+  if (has(t, /(ler|leitura|livro|b[ií]blia|agostinho|tom[aá]s|santo)/i)) {
+    return "Uma ordem que funciona para começar:\n" + bullets([
+      "**Evangelho de Marcos:** curto e direto, um capítulo por dia.",
+      "**Confissões (Santo Agostinho):** a história de uma conversão, livros I a IX primeiro.",
+      "**Introdução à Vida Devota (São Francisco de Sales):** prática para quem vive no mundo.",
+      "**Imitação de Cristo:** um capítulo curto por noite.",
+      "**Suma Teológica:** depois, por questões específicas (comece pela I-II, sobre as virtudes).",
+    ]) + "\n\n**Próximo passo:** 10 minutos por dia, no mesmo horário. Qual destes começamos?";
+  }
+  return "Cuido da sua **vida interior**: rotina de **oração**, **leitura espiritual**, **virtudes**, **sacramentos** e **exame de consciência**, com metas pequenas e constantes. Por onde você quer começar?";
+}
+
 function habitos(t: string, p: Profile): string {
   if (has(t, /(miss[õo]es|hoje|dia)/i) && has(t, /(crie|monte|quais|minhas)/i)) {
     return `${abertura(p)}suas 3 missões de hoje:\n` + bullets([
@@ -468,6 +497,7 @@ function pensar({ mode, profile, messages, goals }: BrainInput): BrainOutput {
     nutricao: () => nutricao(t, perfil),
     sono: () => sono(t, perfil),
     mente: () => mente(t),
+    espiritualidade: () => espiritualidade(t),
     financas: () => financas(t),
     carreira: () => carreira(t),
     estudos: () => estudos(t),

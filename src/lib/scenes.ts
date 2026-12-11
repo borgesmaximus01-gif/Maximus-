@@ -1,7 +1,7 @@
 import type { ModeId } from "./security";
 
-/** Cenas extras (ferramentas) além dos 10 modos. Cada uma tem seu próprio modelo 3D e cor. */
-export const TOOL_IDS = ["hoje", "aula", "estudio", "midia", "cerebro", "lab", "pesquisa", "biblioteca"] as const;
+/** Cenas extras (ferramentas) além dos modos. Cada uma tem seu próprio modelo 3D e cor. */
+export const TOOL_IDS = ["hoje", "imperio", "aula", "estudio", "midia", "camera", "cerebro", "lab", "pesquisa", "biblioteca"] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type SceneId = ModeId | ToolId;
 
@@ -12,11 +12,23 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     status: "Cronograma sincronizado",
     cor: "#e6bb5a",
   },
+  imperio: {
+    nome: "Império",
+    funcao: "A sede dos seus agentes: cada andar é uma área, cada mesa um especialista. Veja quem está trabalhando, no quê, e leia os relatórios.",
+    status: "Sede operando",
+    cor: "#e6bb5a",
+  },
+  camera: {
+    nome: "Câmera",
+    funcao: "Mostre a mão para a câmera: aponte para mover o cursor, junte polegar e indicador para clicar ou desenhar no ar. Nada sai do seu computador.",
+    status: "Visão pronta",
+    cor: "#d9cfb8",
+  },
   aula: {
     nome: "Sala de aula",
     funcao: "Aulas ao vivo, passo a passo: o professor explica, o quadro mostra e você responde.",
     status: "Aula pronta para começar",
-    cor: "#4a74ff",
+    cor: "#c9a86a",
   },
   estudio: {
     nome: "Estúdio 3D",
@@ -28,7 +40,7 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     nome: "Mídia",
     funcao: "Edite vídeo e áudio no navegador e gere vídeos por IA. Corte, cor, velocidade, título e exportação.",
     status: "Ilha de edição pronta",
-    cor: "#5b7dff",
+    cor: "#b08d57",
   },
   cerebro: {
     nome: "Cérebro",
@@ -40,7 +52,7 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     nome: "Laboratório",
     funcao: "Instrumentos para medir, simular e decidir: energia, força, sono, dinheiro, revisão e respiração.",
     status: "Instrumentos calibrados",
-    cor: "#b7bfd6",
+    cor: "#c2bcae",
   },
   pesquisa: {
     nome: "Pesquisa",

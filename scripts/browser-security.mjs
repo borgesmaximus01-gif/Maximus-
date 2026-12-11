@@ -83,7 +83,7 @@ console.log("\nXSS por todos os campos de entrada");
     await cmd.press("Enter");
   }
   await page.waitForTimeout(1500);
-  for (const tab of ["Conversa", "Hoje", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Cérebro", "Perfil"]) {
+  for (const tab of ["Conversa", "Hoje", "Império", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Câmera", "Cérebro", "Perfil"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(tab === "Cérebro" ? 1500 : 250);
   }
@@ -411,7 +411,7 @@ console.log("\nModo Jarvis (voz)");
     window.SpeechSynthesisUtterance = function(t){ this.text = t; };`);
   await page.goto(base);
   await page.waitForTimeout(2500);
-  await page.getByRole("button", { name: /Abrir o modo Jarvis/ }).click();
+  await page.getByRole("button", { name: /Abrir o modo Jarvis|Conversar por voz/ }).click();
   await page.waitForSelector(".jv");
   await page.waitForFunction(() => window.__falas.length === 0 && window.__ditas.length >= 3, null, { timeout: 20000 }).catch(() => {});
   const v = await vereditoXss(page);
@@ -435,7 +435,7 @@ console.log("\nCelular (390x844)");
   const { ctx, page } = await fresh({ width: 390, height: 844 });
   await page.goto(base);
   await page.waitForTimeout(2500);
-  for (const tab of ["Conversa", "Hoje", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Cérebro", "Perfil"]) {
+  for (const tab of ["Conversa", "Hoje", "Império", "Aula", "Estúdio", "Lab", "Pesquisa", "Biblioteca", "Mídia", "Câmera", "Cérebro", "Perfil"]) {
     await page.getByRole("tab", { name: tab }).click();
     await page.waitForTimeout(tab === "Cérebro" ? 1500 : 250);
     const over = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);

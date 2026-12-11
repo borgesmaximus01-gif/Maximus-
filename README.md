@@ -1,10 +1,10 @@
 # MAXIMUS
 
-Inteligência pessoal no estilo JARVIS que atua como **treinador de vida**: treino, nutrição, sono, mente, finanças, carreira e hábitos em um painel com **modelos 3D** que mudam a cada modo.
+Inteligência pessoal no estilo JARVIS que atua como **treinador de vida**: treino, nutrição, sono, mente, fé, estudos, finanças, carreira e rotina em um painel com **modelos 3D** que mudam a cada modo, uma **torre de agentes** que trabalha por você e um **modo câmera** que lê a sua mão.
 
 ## Visual
 
-Preto, marfim e ouro, com azul royal como segunda cor de interface (botões, mensagens suas, luzes do palco) e vinho só em alertas e gravação. Os modelos 3D usam metal polido com verniz, reflexos de um ambiente procedural (sem baixar nada), sombras de contato e antialiasing com várias amostras; a resolução nunca desce abaixo de 1,25x para não serrilhar. A conversa é um registro de operações: o MAXIMUS em painel escuro com fio dourado, você em painel azul royal, e o envio é uma seta.
+Preto profundo e ouro envelhecido, sem azul; vinho só em alertas e gravação. Títulos em Cormorant Garamond e texto em Jost leve, para uma letra mais fina. À esquerda, um trilho compacto: **Central** e quatro **pilares** (I Corpo, II Mente e espírito, III Prosperidade, IV Rotina) que abrem os modos de cada um. À direita, o console com abas verticais discretas (Conversa, Hoje, Império · Aula, Biblioteca, Pesquisa · Estúdio, Mídia, Câmera · Cérebro, Lab, Perfil). Os modelos 3D usam metal polido com verniz, reflexos de um ambiente procedural (sem baixar nada), sombras de contato e antialiasing; o chão é um piso escuro polido e, ao longe, um horizonte de prédios. Os gráficos têm traço fino, sem brilho.
 
 ## Como rodar
 
@@ -16,22 +16,43 @@ npm run dev                  # http://localhost:3000
 
 Sem chave, o MAXIMUS funciona com o **núcleo local** (regras, calculadoras e filtros de segurança, no servidor e no navegador). Com `AI_GATEWAY_API_KEY` (Vercel AI Gateway), as respostas passam a vir de um modelo de linguagem com a personalidade e as referências de cada modo. O modelo é configurável em `MAXIMUS_MODEL`. Para **gerar imagens** defina também `MAXIMUS_IMAGE_MODEL` e, para **gerar vídeos**, `MAXIMUS_VIDEO_MODEL` (modelos de imagem e de vídeo do seu gateway); sem ele (ou sem chave), a imagem e o Estúdio por IA respondem 503 com a explicação, e o resto do app segue igual.
 
-## Os dez modos
+## Os onze modos, em quatro pilares
 
-| Modo | Modelo 3D | Função |
-|---|---|---|
-| Central | Reator arc | Briefing, prioridades, triagem de decisões |
-| Treino | Corpo com varredura muscular | Planos, progressão, dor e lesão |
-| Nutrição | Anéis de macros | TMB, calorias, macros, hidratação |
-| Sono | Lua com órbita | Rotina da noite, insônia, energia |
-| Mente | Rede neural com pulsos | Foco, ansiedade, procrastinação |
-| Finanças | Pilhas de moedas | Orçamento 50/30/20, reserva, dívidas, metas |
-| Carreira | Escada com farol | Plano de estudo, entrevista, transição |
-| Estudos | Livro aberto + curva de revisão espaçada | Plano de estudo, prova, memorização |
-| Planejador | Cronograma com linha do "hoje" | Objetivo + prazo vira plano reverso por semana, pré-mortem |
-| Hábitos | Anel de 7 dias | Missões diárias, XP, sequência |
+| Pilar | Modo | Modelo 3D | Função |
+|---|---|---|---|
+| — | Central | Reator | Briefing, prioridades, triagem de decisões |
+| I Corpo | Treino | Corpo com varredura muscular | Planos, progressão, dor e lesão |
+| I Corpo | Nutrição | Anéis de macros | TMB, calorias, macros, hidratação |
+| I Corpo | Sono | Lua com órbita | Rotina da noite, insônia, energia |
+| II Mente e espírito | Mente | Rede neural com pulsos | Foco, ansiedade, procrastinação |
+| II Mente e espírito | Espiritualidade | Rosácea, cruz de luz e velas | Oração, exame de consciência, leitura, sentido |
+| II Mente e espírito | Estudos | Livro aberto + curva de revisão espaçada | Plano de estudo, prova, memorização |
+| III Prosperidade | Finanças | Pilhas de moedas | Orçamento 50/30/20, reserva, dívidas, metas |
+| III Prosperidade | Carreira | Escada com farol | Plano de estudo, entrevista, transição |
+| III Prosperidade | Planejador | Cronograma com linha do "hoje" | Objetivo + prazo vira plano reverso por semana, pré-mortem |
+| IV Rotina | Rotina | Anel de 7 dias | Missões diárias, XP, sequência |
 
 Também há **memória local** (as conversas de cada modo ficam salvas neste navegador e a IA recebe o contexto recente), **exportar/importar backup** em JSON validado, app **instalável** (PWA) e **metas** de médio prazo (o MAXIMUS usa as abertas para orientar os conselhos; concluir uma vale 30 XP), voz em português (ditado e leitura das respostas), painel de **missões** com XP/nível/sequência e **perfil** com IMC, metabolismo basal, gasto diário e água.
+
+## Império: a torre dos agentes
+
+A aba **Império** (comando: "império", "torre", "agentes") mostra uma torre de vidro e ouro em corte, no meio de uma cidade com ruas, trânsito e prédios iluminados. Cada andar é uma área (Assistência pessoal, Educação, Design e multimídia, Engenharia, Pesquisa, Negócios, Diretoria, Núcleo) e cada mesa é um dos especialistas. Você vê quem está **trabalhando** (digitando, tela acesa), **relatando** (de pé, com halo) ou **aguardando**; passe o mouse ou clique para destacar e "Falar com" o agente.
+
+O que eles fazem é real e roda no seu navegador, sem IA paga (`src/lib/operacao.ts`), a partir dos seus dados:
+
+- **Relatórios**: briefing do dia, auditoria dos últimos 7 dias, conflitos e atrasos na agenda, livro sugerido pela área mais fraca da Roda da Vida, revisão das aulas com nota baixa, metas sem próximo passo.
+- **Planos**: para a sua meta principal, três planos (Firme e leve, Equilibrado, Intensivo), com o recomendado conforme a sua sequência; "Adotar este plano" cria as tarefas.
+- **Decisões**: propostas pequenas (mover uma tarefa atrasada, marcar um treino, criar o próximo passo de uma meta) com **Aprovar** ou **Dispensar**.
+- **Autonomia**: "Só sugerir" (padrão: nada muda sem você) ou "Agir no que é pequeno": o MAXIMUS aplica sozinho uma proposta pequena por vez, avisa e oferece **Desfazer**. Tudo fica no **Registro**. Com "Avisar no navegador", chega uma notificação quando a aba está em segundo plano (notificação do navegador, não push no celular).
+- **Mundo**: manchetes de fontes fixas (BBC Brasil, g1, Agência Brasil, DW, Vatican News) lidas pelo servidor (`/api/noticias`: lista fechada de feeds https, sem redirecionamento, 7 s, 2 MB, cache de 10 min). O MAXIMUS pede para separar fato de opinião em qualquer veículo.
+
+## Modo câmera (leitura de mão)
+
+A aba **Câmera** liga a webcam (só quando você aperta *Ligar*) e usa o **MediaPipe Gesture Recognizer** (Google, Apache-2.0) para seguir a sua mão: o indicador vira um **cursor**, a **pinça** (polegar + indicador) clica no botão mais próximo, **"Desenhar no ar"** risca a tela, o **V** apaga o desenho e o **punho fechado** pausa. O vídeo e os pontos da mão **não saem do seu computador**: o modelo (`public/mediapipe/gesture_recognizer.task`) e o WebAssembly (copiado de `node_modules` no `predev`/`prebuild`) são servidos pelo próprio site. Para isso a CSP ganhou `'wasm-unsafe-eval'` (permite compilar WebAssembly, não permite `eval` de texto) e a Permissions-Policy passou a `camera=(self)`.
+
+## Conexões
+
+No **Perfil**, "Instalar o MAXIMUS" instala o app (PWA) no computador ou no celular. A lista de conexões é honesta: notícias e Wikipédia funcionam; **Spotify, WhatsApp e ligações** estão planejados (precisam de conta de desenvolvedor e autorização OAuth de cada serviço); **ligar o PC** depende de um aparelho na sua rede (por exemplo um Raspberry Pi com Wake-on-LAN), porque um site não alcança a sua rede local.
 
 ## Escreva e o MAXIMUS faz
 
@@ -53,7 +74,7 @@ Três abas ao lado de Conversa/Missões/Perfil. Cada uma tem a **própria cena 3
 - **Laboratório**: instrumentos que calculam no navegador e desenham gráficos 2D em SVG. Energia e macros (rosca), 1RM e tabela de cargas, ciclos de sono, dinheiro (orçamento 50/30/20, tempo para a meta com gráfico, reserva), agenda de revisão espaçada com curva de esquecimento (**ilustrativa**, e diz isso), respiração guiada (suspiro cíclico, caixa, 4-7-8) e **Roda da Vida** (radar, salva no navegador). Vários têm o botão "pedir ao MAXIMUS", que abre o chat do modo certo com o seu resultado.
 - **Pesquisa**: busca local em biblioteca, conversas salvas e metas, e **dossiê estruturado**: o MAXIMUS reformula a pergunta, separa o estabelecido do incerto, diz o nível de confiança e o que checar na fonte. **Ele não navega na internet**: com IA conectada o prompt proíbe inventar referências; sem IA, o núcleo local só estrutura a pesquisa e aponta fontes do acervo.
 - **Atlas 3D** (no Laboratório): água, CO₂, metano, amônia, benzeno, DNA, Sistema Solar, sólidos de Platão e uma superfície matemática, desenhados no palco com medidas reais (ligações em ångströms, ângulos, períodos orbitais) e legenda ao apontar cada peça. Vem do laboratório do repositório `Maximus` do mesmo autor; a geometria tem testes.
-- **Biblioteca**: 37 fontes reais (livros, diretrizes, estudos e métodos) com resumo, ideias-chave e "como aplicar", busca sem acento, filtros por tipo e modo e favoritos. Os resumos são pontos de partida, não substituem a fonte. Sem links, para não apontar para endereço desatualizado.
+- **Biblioteca**: 51 fontes reais (clássicos da fé e da filosofia, como Confissões, Suma Teológica, Imitação de Cristo e Ética a Nicômaco, além de literatura, livros de método, diretrizes e estudos) com resumo, ideias-chave e "como aplicar", busca sem acento, filtros por tipo e modo e favoritos. Os resumos são pontos de partida, não substituem a fonte. Sem links, para não apontar para endereço desatualizado.
 - **Clássicos e Internet Archive** (dentro da Biblioteca): 135 livros famosos em 12 áreas (literatura brasileira e mundial, filosofia, política, ciência, negócios, desenvolvimento pessoal, psicologia, saúde, espiritualidade, aventura, tecnologia). O app guarda só título, autor e ano; o botão "Procurar para ler" consulta o **Internet Archive** (`/api/books`) e abre a edição no site deles. Nenhum texto de livro é copiado ou hospedado aqui.
 - **Meus documentos** (dentro da Biblioteca): importe seus próprios `.txt`, `.md` e `.pdf` (até 20 MB). Ficam só no seu navegador (IndexedDB), a busca é local, o texto é sempre exibido como texto (nunca HTML) e só vai ao MAXIMUS se você clicar em "Perguntar" num trecho. PDFs são lidos com o pdf.js (Mozilla, Apache-2.0), servido do próprio site; PDF escaneado, sem camada de texto, não funciona.
 
@@ -61,7 +82,7 @@ Três abas ao lado de Conversa/Missões/Perfil. Cada uma tem a **própria cena 3
 
 A aba **Cérebro** (comando: "cérebro", "rede neural", "memória") roda redes neurais escritas do zero neste projeto (`src/lib/neural/`, sem biblioteca de IA), treinadas no seu navegador enquanto você olha:
 
-- **Rede de assuntos** (roteador): perceptron multicamada (2048 entradas por hash de palavras, 48 neurônios ReLU, 10 saídas softmax), com retropropagação escrita à mão (o teste confere os gradientes contra diferenças finitas), otimizador Adam, dropout de entrada e L2. Classifica sua frase em um dos dez modos. A aba **Redes** mostra as ativações reais, a curva de perda/validação e quais palavras pesaram (oclusão). Você pode corrigir a rede ("Ensinar") e a correção fica salva e entra no próximo treino. No chat, se a rede discordar do modo atual com confiança ≥ 60%, aparece uma sugestão discreta.
+- **Rede de assuntos** (roteador): perceptron multicamada (2048 entradas por hash de palavras, 48 neurônios ReLU, 11 saídas softmax), com retropropagação escrita à mão (o teste confere os gradientes contra diferenças finitas), otimizador Adam, dropout de entrada e L2. Classifica sua frase em um dos onze modos. A aba **Redes** mostra as ativações reais, a curva de perda/validação e quais palavras pesaram (oclusão). Você pode corrigir a rede ("Ensinar") e a correção fica salva e entra no próximo treino. No chat, se a rede discordar do modo atual com confiança ≥ 60%, aparece uma sugestão discreta.
 - **Memória associativa**: embeddings de palavras treinados por *skip-gram com amostragem negativa* (a ideia do word2vec), 24 dimensões, sobre o conteúdo do app, seus documentos e as páginas que você mandar ler. A busca combina similaridade de embeddings com BM25. O "pensamento" é **ativação em cascata** num grafo de conceitos (cada passo acende vizinhos e inibe os fracos), e o mapa 3D mostra exatamente isso: cada ponto é uma palavra, a posição vem de uma projeção PCA dos vetores aprendidos, as cores são grupos por k-means.
 - **Aprender da internet**: `aprenda https://…` lê **uma página pública que você indicar** (servidor `/api/web`, bloqueado contra SSRF: só http/https nas portas 80/443, sem IP privado/loopback/metadados de nuvem, DNS resolvido uma vez e fixado, redirecionamentos revalidados, limites de tamanho/tempo/tipo, só texto) e "aprenda sobre X" busca na Wikipédia (`/api/web/busca`). A página vira passagens na memória (até 60 páginas, só no seu navegador) e a rede reaprende sozinha.
 - **Memória no chat** (desligada por padrão): se você marcar a opção, até 3 trechos dos *seus* documentos/páginas relevantes à pergunta vão junto com ela, dentro de um bloco que o prompt marca como dado não confiável.
@@ -83,7 +104,8 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 
 - **Sem banco de dados, sem login, sem cookies.** Perfil, missões e XP ficam só no `localStorage` do navegador e são revalidados com Zod ao carregar.
 - **CSP com nonce por requisição** (`src/proxy.ts`): `script-src 'self' 'nonce-…' 'strict-dynamic'` e `style-src 'self' 'nonce-…'`, sem `unsafe-inline`/`unsafe-eval` e com `style-src-attr 'none'` (o app aplica estilos dinâmicos pelo CSSOM, `src/lib/estilo.ts`, e o HTML não tem nenhum `style=""`); **Trusted Types** obrigatórios (`require-trusted-types-for 'script'; trusted-types default`): `innerHTML`, `eval` e `script.src`/`Worker` de outra origem são recusados, e a única política (`default`, no `<head>`) só aceita URLs de script da mesma origem; `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`. Em dev, estilos são relaxados porque o Next injeta `<style>` próprios.
-- HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP, Permissions-Policy, sem `X-Powered-By`.
+- HSTS, `X-Frame-Options`, `nosniff`, `Referrer-Policy: no-referrer`, COOP/CORP, Permissions-Policy (câmera só da própria origem, microfone da própria origem, sem geolocalização), sem `X-Powered-By`.
+- **WebAssembly**: `script-src` inclui `'wasm-unsafe-eval'`, exigido pelo MediaPipe do modo câmera. Ele libera só a compilação de WebAssembly; `eval` e `new Function` com texto continuam bloqueados (a sonda no navegador confere).
 - **API `/api/chat`**: somente POST; JSON obrigatório; checagem de origem (CSRF) com `Origin` e `Sec-Fetch-Site`; corpo limitado a 24 KB mesmo em chunked; schema Zod estrito (rejeita campos extras e `__proto__`); o cliente **não pode** enviar papel `system`; limpeza de caracteres de controle e bidi; limite de taxa por IP e global; erros genéricos, sem stack. Os cabeçalhos de IP (`x-real-ip`, `x-forwarded-for`) só são confiáveis atrás de proxy que os reescreve (Vercel, ou `MAXIMUS_TRUST_PROXY=1`); sem isso são ignorados, então forjá-los não burla o limite.
 - **Dados locais validados:** estado, conversas e backups importados passam por Zod estrito; dado adulterado é descartado, nunca executado.
 - **Resiliência:** sem WebGL o 3D cai num aviso e o chat segue funcionando; páginas 404 e de erro têm o estilo do app.
@@ -94,7 +116,7 @@ Não existe site "100% seguro", e quem promete isso está errado. O que este pro
 ### Como testar
 
 ```bash
-npm test                                   # 310 testes (cálculos, comandos, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
+npm test                                   # 319 testes (cálculos, comandos, agentes do Império, notícias, Estúdio 3D, modo voz, documentos, laboratório, biblioteca, pesquisa, redes neurais, leitor da web, validação, rate limit, CSRF, caminho do LLM com fallback)
 npm run typecheck
 npm run build && MAXIMUS_TRUST_PROXY=1 npm start   # em um terminal
 npm run security:probe -- http://localhost:3000     # em outro: 147 verificações reais contra o servidor
@@ -114,6 +136,9 @@ A sonda (`scripts/security-probe.mjs`) verifica as três rotas de IA (`/api/chat
 - O rate limit é **em memória, por instância**. Em produção na Vercel, ative também o **Vercel Firewall / WAF** (rate limiting e BotID) para um limite global real. Na Vercel o IP vem de cabeçalhos definidos pela plataforma; fora dela, ponha um proxy confiável na frente e defina `MAXIMUS_TRUST_PROXY=1`.
 - **Nada do caminho com IA foi testado contra um provedor real** (não havia chave nesta sessão): conversa, fluxo, Estúdio por IA, imagem e vídeo foram testados contra um servidor falso compatível com a API da OpenAI. Os nomes dos campos de raciocínio dos provedores e o formato exato dos endpoints de imagem (`POST {base}/images/generations` com `b64_json`) e de vídeo (`POST {base}/videos`, `GET {base}/videos/{id}` e `/content`) do gateway seguem a convenção da OpenAI e **não foram confirmados** na documentação do gateway; se o seu provedor divergir, ajuste `src/lib/llmstream.ts` ou `src/app/api/imagem/route.ts`.
 - O texto das conversas é enviado ao servidor (e ao provedor de IA, se configurado). Não digite dados sensíveis.
+- **Notícias**: os endereços dos feeds não puderam ser testados a partir do ambiente de desenvolvimento (rede restrita); a leitura foi testada com XML de exemplo. Se um veículo mudar o feed, ele aparece em "falhas" e os outros seguem.
+- **Modo câmera**: testado no Chromium com câmera simulada (o reconhecedor carregou e rodou sob a CSP estrita). Precisa de câmera, boa luz e um navegador com WebGL ou WebAssembly; em máquina fraca ele cai para CPU.
+- **Agentes**: são regras locais determinísticas, não modelos de linguagem; não têm consciência. Agem só dentro do app (tarefas e agenda) e só no que é pequeno e reversível.
 - O conteúdo é educativo. Não substitui médico, nutricionista, psicólogo ou consultor financeiro.
 
 ## CLI Máximo (Python)
@@ -136,7 +161,15 @@ src/lib/brain.ts          núcleo local de raciocínio
 src/lib/calc.ts           TMB, macros, IMC, 1RM, orçamento, metas, sono, revisão espaçada
 src/lib/library.ts        acervo da Biblioteca e busca
 src/lib/research.ts       busca local e dossiê
-src/lib/scenes.ts         cenas das ferramentas (hoje, aula, lab, pesquisa, biblioteca)
+src/lib/scenes.ts         cenas das ferramentas (hoje, império, aula, câmera, lab, pesquisa, biblioteca)
+src/lib/operacao.ts       motor dos agentes: andares, relatórios, planos, propostas, autonomia
+src/lib/ponte.ts          ponte entre o painel (React) e a torre 3D
+src/lib/noticias.ts, src/app/api/noticias/   feeds fixos e leitor RSS/Atom
+src/components/Imperio.tsx, ImperioPainel.tsx   torre, cidade e painel do Império
+src/components/Camera.tsx  modo câmera (MediaPipe, cursor por pinça, desenho no ar)
+src/components/Trilho.tsx  trilho de pilares
+src/components/Conexoes.tsx  instalar o app e lista de conexões
+scripts/copiar-mediapipe.mjs   copia o WebAssembly do MediaPipe para public/
 src/lib/commands.ts       interpretador de comandos em português
 src/lib/agenda.ts         tarefas, conflitos, horário livre, semana
 src/lib/aula.ts           cursos da sala de aula
@@ -168,12 +201,14 @@ src/lib/web/, src/app/api/web/   leitor da web contra SSRF e busca na Wikipédia
 src/components/Cerebro.tsx, CerebroModel.tsx   aba Cérebro e mapa 3D
 tests/                    vitest
 scripts/security-probe.mjs     ataques ao servidor (147 verificações)
-scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright)
+scripts/browser-security.mjs   XSS, localStorage adulterado e celular, no navegador (Playwright, 75 verificações)
 ```
 
 ## Identidade e fé
 
-O MAXIMUS é um projeto **cristão católico**, por decisão do autor. O prompt do sistema pede respeito à fé de cada pessoa e fidelidade à doutrina da Igreja Católica quando o assunto for fé, citando a fonte (Bíblia, Catecismo) quando possível, sem impor nada e sem puxar o tema fora de contexto. O emblema (cruz latina em coroa de louros) vem do repositório do autor.
+O MAXIMUS é um projeto **cristão católico**, por decisão do autor. O prompt do sistema pede respeito à fé de cada pessoa e fidelidade à doutrina da Igreja Católica quando o assunto for fé, citando a fonte (Bíblia, Catecismo) quando possível, sem impor nada e sem puxar o tema fora de contexto; ele é companheiro, não substituto de padre ou diretor espiritual.
+
+**Personalidade.** Leal, sereno e sincero; responde primeiro e explica só o necessário (pergunta simples, uma a três frases). Ama as pessoas e confia pouco em manchetes: separa fato, interpretação e opinião, de qualquer veículo. Raciocina no método escolástico (a questão real, a objeção mais forte, as razões em ordem, o que é certo, provável ou incerto), inspirado em Agostinho e Tomás de Aquino, sem imitar ninguém nem atribuir frases a pessoas reais. Não finge ter consciência ou sentimentos. O emblema (cruz latina em coroa de louros) vem do repositório do autor.
 
 ## Publicar
 

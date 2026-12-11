@@ -6,7 +6,9 @@ import { MODES, MODE_MAP } from "@/lib/modes";
 import { think } from "@/lib/brain";
 import * as calc from "@/lib/calc";
 import { AGENTS } from "@/lib/agents";
-import { addTask, removeTask, toggleTask } from "@/lib/agenda";
+import { addTask, removeTask, toMin, toggleTask } from "@/lib/agenda";
+import { aplicar, autonomiaDe, descreverProposta, dispensadosDe, dispensar, operar, registrar } from "@/lib/operacao";
+import { ponte } from "@/lib/ponte";
 import { buscarCurso } from "@/lib/aula";
 import { interpret, norm, type Action, type TabId } from "@/lib/commands";
 import {
@@ -47,7 +49,10 @@ import { garantirRoteador, memoriaParaChat, type TrechoChat } from "@/lib/neural
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import Aula from "./Aula";
 import Hoje from "./Hoje";
-import Icon from "./icons";
+import { TabIcon } from "./icons";
+import Trilho from "./Trilho";
+import ImperioPainel from "./ImperioPainel";
+import Conexoes from "./Conexoes";
 import Lab from "./Lab";
 import Library, { LIB_DEFAULT, type LibFilter } from "./Library";
 import Research from "./Research";
@@ -64,20 +69,24 @@ const Stage = dynamic(() => import("./Stage"), {
 });
 
 const JarvisVoz = dynamic(() => import("./JarvisVoz"), { ssr: false });
+const Camera = dynamic(() => import("./Camera"), { ssr: false });
 
 type Msg = ChatMsg;
 type Tab = TabId;
-const TABS: [Tab, string][] = [
-  ["chat", "Conversa"],
-  ["hoje", "Hoje"],
-  ["aula", "Aula"],
-  ["estudio", "Estúdio"],
-  ["midia", "Mídia"],
-  ["cerebro", "Cérebro"],
-  ["lab", "Lab"],
-  ["pesquisa", "Pesquisa"],
-  ["biblioteca", "Biblioteca"],
-  ["perfil", "Perfil"],
+/** Abas do console em grupos: o dia, o saber, a criação e o sistema. */
+const TABS: [Tab, string, number][] = [
+  ["chat", "Conversa", 0],
+  ["hoje", "Hoje", 0],
+  ["imperio", "Império", 0],
+  ["aula", "Aula", 1],
+  ["biblioteca", "Biblioteca", 1],
+  ["pesquisa", "Pesquisa", 1],
+  ["estudio", "Estúdio", 2],
+  ["midia", "Mídia", 2],
+  ["camera", "Câmera", 2],
+  ["cerebro", "Cérebro", 3],
+  ["lab", "Lab", 3],
+  ["perfil", "Perfil", 3],
 ];
 const ACCENT = "#e6bb5a";
 
@@ -87,11 +96,12 @@ const INTRO: Record<ModeId, string> = {
   nutricao: "Módulo de nutrição ativo. Passe peso, altura, idade e sexo, ou escolha um atalho, e eu calculo suas metas.",
   sono: "Módulo de sono ativo. Sono bom é a base de todo o resto. Que horas você dorme e acorda hoje?",
   mente: "Módulo de mente ativo. Conte o que está acontecendo em uma ou duas frases e eu escolho a técnica certa.",
+  espiritualidade: "Vida interior. Oração, leitura e virtude, com passos pequenos e constantes. Por onde quer começar?",
   financas: "Módulo de finanças ativo. Educativo e sem promessas. Qual é a sua renda mensal líquida e o seu maior incômodo com dinheiro?",
   carreira: "Módulo de carreira ativo. Qual é o seu momento profissional e onde você quer estar daqui a 12 meses?",
   estudos: "Módulo de estudos ativo. Aprender é treino: recuperar da memória e revisar no tempo certo. O que você quer aprender e para quando?",
   planejador: "Módulo de planejamento ativo. Me diga o objetivo e o prazo, e eu trabalho de trás para frente até o seu primeiro passo.",
-  habitos: "Módulo de hábitos ativo. Constância vence intensidade. Qual hábito você quer instalar primeiro?",
+  habitos: "Rotina. Um dia bem ordenado vale mais que um dia heroico. Como é o seu dia hoje, do acordar ao dormir?",
 };
 
 const intro = (m: ModeId): Msg[] => [{ role: "assistant", content: INTRO[m], intro: true }];
@@ -182,6 +192,38 @@ export default function Shell() {
   const total = missions.length + tarefasHoje.length;
   const feitos = done.length + tarefasHoje.filter((t) => t.feito).length;
   const progress = total ? feitos / total : 0;
+
+  /* operação dos agentes: verificações reais sobre os seus dados, refeitas a cada mudança e a cada minuto */
+  const agoraMin = /^\d{2}:\d{2}$/.test(clock) ? toMin(clock) : 0;
+  const op = useMemo(() => operar(state, day, agoraMin), [state, day, agoraMin]);
+  useEffect(() => {
+    ponte.atividades(op.atividades);
+  }, [op]);
+  const avisados = useRef(new Set<string>());
+  useEffect(() => {
+    if (!ready) return;
+    const disp = new Set(dispensadosDe(state));
+    // modo "agir": uma ação pequena e reversível por vez, sempre com aviso e Desfazer
+    if (autonomiaDe(state) === "agir") {
+      const alvo = op.relatorios.find((r) => r.pequeno && r.proposta && !disp.has(r.id));
+      if (alvo?.proposta) {
+        const quem = AGENTS[alvo.agente]?.name ?? alvo.agente;
+        const desc = descreverProposta(alvo.proposta, state);
+        const desfazer = dispensar(state, alvo.id);
+        setState((s) => registrar(dispensar(aplicar(s, alvo.proposta!), alvo.id), `${quem} agiu sozinho: ${desc}`));
+        setToast({ msg: `${quem} agiu: ${desc}.`, undo: desfazer });
+        return;
+      }
+    }
+    // avisos do navegador para decisões novas, só quando a aba está em segundo plano
+    if (typeof Notification === "undefined" || Notification.permission !== "granted" || !document.hidden) return;
+    for (const r of op.relatorios) {
+      if (r.nivel === "info" || disp.has(r.id) || avisados.current.has(r.id)) continue;
+      avisados.current.add(r.id);
+      new Notification(`MAXIMUS · ${AGENTS[r.agente]?.name ?? r.agente}`, { body: `${r.titulo}: ${r.texto}`.slice(0, 180), tag: r.id });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [op, ready]);
 
   const send = useCallback(
     async (text: string, forceMode?: ModeId, calado = false, memoriaExtra?: TrechoChat[]): Promise<string | undefined> => {
@@ -546,24 +588,13 @@ export default function Shell() {
         </div>
       </header>
 
-      <nav className="rail" aria-label="Modos">
-        {MODES.map((x) => (
-          <button
-            key={x.id}
-            className={x.id === mode ? "on" : ""}
-            ref={estilo({ "--c": x.cor })}
-            onClick={() => {
-              setMode(x.id);
-              if (isTool(scene)) setTab("chat");
-            }}
-            aria-pressed={x.id === mode}
-            title={x.funcao}
-          >
-            <Icon id={x.id} />
-            <span>{x.nome}</span>
-          </button>
-        ))}
-      </nav>
+      <Trilho
+        mode={mode}
+        onMode={(id) => {
+          setMode(id);
+          if (isTool(scene)) setTab("chat");
+        }}
+      />
 
       <section className="hero" aria-label={isTool(scene) ? info.nome : `Modo ${m.nome}`}>
         <h2 key={scene}>{info.nome}</h2>
@@ -597,10 +628,11 @@ export default function Shell() {
       </section>
 
       <aside className="console">
-        <div className="tabs" role="tablist" aria-label="Painel">
-          {TABS.map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={tab === id} className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
-              {label}
+        <div className="tabs" role="tablist" aria-label="Painel" aria-orientation="vertical">
+          {TABS.map(([id, label, g], i) => (
+            <button key={id} role="tab" aria-selected={tab === id} className={`${tab === id ? "on" : ""} ${i > 0 && TABS[i - 1][2] !== g ? "grupo" : ""}`} onClick={() => setTab(id)} title={label}>
+              <TabIcon id={id} size={20} />
+              <span>{label}</span>
             </button>
           ))}
         </div>
@@ -663,6 +695,21 @@ export default function Shell() {
             />
           )}
 
+          {tab === "imperio" && (
+            <ImperioPainel
+              state={state}
+              op={op}
+              hojeIso={day}
+              onChange={(fn) => setState(fn)}
+              onFalar={(id) => {
+                setState((s) => ({ ...s, agente: id }));
+                setTab("chat");
+              }}
+            />
+          )}
+
+          {tab === "camera" && <Camera />}
+
           {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} speak={state.voice ? speech.speak : undefined} />}
 
           {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} onGerar={gerarEstudio} />}
@@ -698,6 +745,7 @@ export default function Shell() {
 
           {tab === "perfil" && (
             <ProfilePanel
+              extra={<Conexoes />}
               profile={state.profile}
               onChange={(p) => setState((s) => ({ ...s, profile: p }))}
               note={note}
@@ -786,17 +834,19 @@ export default function Shell() {
               placeholder="Ex.: agende treino sexta 18h"
               aria-label="Comando ou mensagem"
             />
-            <button type="button" className="icon" onClick={() => setVoz(true)} aria-label="Abrir o modo Jarvis (conversa por voz)" title="Modo Jarvis: conversa por voz">
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="3" />
-                <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" />
+            <button type="button" className="icon conversar" onClick={() => setVoz(true)} aria-label="Conversar por voz com o MAXIMUS" title="Conversar por voz">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none" />
+                <path d="M8.2 8.6a5 5 0 0 0 0 6.8M15.8 8.6a5 5 0 0 1 0 6.8" />
+                <path d="M5.4 6a8.6 8.6 0 0 0 0 12M18.6 6a8.6 8.6 0 0 1 0 12" opacity="0.55" />
               </svg>
             </button>
             {speech.supported && (
-              <button type="button" className={`icon ${speech.listening ? "rec" : ""}`} onClick={speech.toggle} aria-pressed={speech.listening} aria-label={speech.listening ? "Parar de ouvir" : "Falar por voz"}>
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-                  <rect x="9" y="3" width="6" height="11" rx="3" />
-                  <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+              <button type="button" className={`icon ditar ${speech.listening ? "rec" : ""}`} onClick={speech.toggle} aria-pressed={speech.listening} aria-label={speech.listening ? "Parar de ouvir" : "Ditar mensagem"} title={speech.listening ? "Parar de ouvir" : "Ditar mensagem"}>
+                <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" aria-hidden="true">
+                  <rect x="9.3" y="3" width="5.4" height="11" rx="2.7" />
+                  <path d="M10.6 6.5h2.8M10.6 9h2.8" opacity="0.6" />
+                  <path d="M6.2 11.2a5.8 5.8 0 0 0 11.6 0M12 17v3.5M9.4 20.5h5.2" />
                 </svg>
               </button>
             )}
@@ -946,7 +996,9 @@ function ProfilePanel({
   onExport,
   onImport,
   note,
+  extra,
 }: {
+  extra?: React.ReactNode;
   profile: Profile;
   onChange: (p: Profile) => void;
   onWipe: () => void;
@@ -1066,6 +1118,7 @@ function ProfilePanel({
       <button className="danger" onClick={() => confirm("Apagar perfil, missões, metas, XP e conversas deste navegador?") && onWipe()}>
         Apagar meus dados
       </button>
+      {extra}
     </div>
   );
 }

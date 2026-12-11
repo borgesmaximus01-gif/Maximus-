@@ -15,6 +15,7 @@ export const MODE_IDS = [
   "nutricao",
   "sono",
   "mente",
+  "espiritualidade",
   "financas",
   "carreira",
   "estudos",

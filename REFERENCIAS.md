@@ -29,10 +29,17 @@ Seguidos de memória, não consultados durante esta sessão: OWASP Cheat Sheet S
 
 - **Internet Archive** (`archive.org`, API de busca avançada): usada ao vivo, só para achar e linkar edições de acesso livre. Nada é copiado ou hospedado. Termos de uso: <https://archive.org/about/terms.php>.
 - **Open Library** foi tentada e descartada: as conexões caíam no ambiente de desenvolvimento.
+- **Feeds de notícias** (`src/lib/noticias.ts`): BBC News Brasil, g1, Agência Brasil, DW Brasil e Vatican News, pelos feeds RSS/Atom públicos de cada um. O app mostra título, data e link para o site do veículo; nenhum texto de matéria é guardado. Os endereços **não foram alcançáveis a partir do ambiente de desenvolvimento** e foram escritos a partir do que cada veículo publica; confira se algum mudar.
+- **MediaPipe Gesture Recognizer** (Google): modelo `gesture_recognizer.task` baixado de `storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/` e servido do próprio site, Apache-2.0.
+
+## Inspirações estudadas para esta versão
+
+- **OpenJarvis** (Hazy Research, Stanford): assistente pessoal local-first. Serviu de referência de ideia (agentes que trabalham localmente, privacidade primeiro); nenhum código foi copiado.
+- A estética "torre" (vidro, ouro, preto, cidade à noite) é inspirada no gênero de quartéis-generais de super-herói, sem reproduzir nenhuma marca, logotipo ou personagem.
 
 ## Conteúdo educativo
 
-Os resumos da Biblioteca (37 entradas, cada uma com autor e ano em `src/lib/library.ts`), os cursos da Aula e as perguntas do Atlas são texto próprio, escrito a partir de obras e diretrizes públicas (por exemplo: Clear, *Hábitos Atômicos*; Fogg; Lally et al.; Gollwitzer; Locke e Latham; Brown, Roediger e McDaniel, *Make It Stick*; Ebbinghaus; Organização Mundial da Saúde). Nenhum trecho foi copiado. São introduções, não substituem profissional de saúde, nutrição, educação física ou finanças. Os números e afirmações dos resumos foram escritos de memória e **não foram conferidos de novo contra as fontes nesta sessão**: confira antes de decidir algo importante.
+Os resumos da Biblioteca (51 entradas, incluindo clássicos como Agostinho, *Confissões*; Tomás de Aquino, *Suma Teológica*; Tomás de Kempis, *Imitação de Cristo*; Francisco de Sales; o Catecismo; a Regra de São Bento; Aristóteles; Marco Aurélio; Chesterton; Frankl; Dostoiévski; Guimarães Rosa; Camões e Sun Tzu, cada uma com autor e ano em `src/lib/library.ts`), os cursos da Aula e as perguntas do Atlas são texto próprio, escrito a partir de obras e diretrizes públicas (por exemplo: Clear, *Hábitos Atômicos*; Fogg; Lally et al.; Gollwitzer; Locke e Latham; Brown, Roediger e McDaniel, *Make It Stick*; Ebbinghaus; Organização Mundial da Saúde). Nenhum trecho foi copiado. São introduções, não substituem profissional de saúde, nutrição, educação física ou finanças. Os números e afirmações dos resumos foram escritos de memória e **não foram conferidos de novo contra as fontes nesta sessão**: confira antes de decidir algo importante.
 
 ## Redes neurais (aba Cérebro)
 
@@ -54,6 +61,7 @@ Implementadas do zero a partir de ideias publicadas; nenhum código ou peso de t
 | postprocessing | Zlib |
 | pdf.js (Mozilla, vendorizado em `public/vendor`, v. 2024) | Apache-2.0 (`public/vendor/PDFJS-LICENSE.txt`) |
 | zod | MIT |
-| @fontsource/cormorant-garamond, @fontsource/ibm-plex-sans | OFL-1.1 (fontes), autoconfiguradas, sem CDN |
+| @fontsource/cormorant-garamond, @fontsource/jost | OFL-1.1 (fontes), autoconfiguradas, sem CDN |
+| @mediapipe/tasks-vision (WebAssembly copiado para `public/mediapipe/wasm` no build) e modelo `gesture_recognizer.task` | Apache-2.0 |
 | vitest, typescript, @types/* | MIT / Apache-2.0 |
 | axe-core (só desenvolvimento) | MPL-2.0 |

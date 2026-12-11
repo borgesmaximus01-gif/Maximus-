@@ -8,7 +8,7 @@ import { CORES, type Alvo, type Dir, type Forma } from "./studio";
  * (adicione, abra, agende, conclua...). Todo o resto vai para a conversa normalmente.
  */
 
-export type TabId = "chat" | "hoje" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "perfil";
+export type TabId = "chat" | "hoje" | "imperio" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "perfil";
 
 export type Action =
   | { kind: "addTask"; texto: string; data: string; hora?: string; dur?: number; prio?: 1 | 2 | 3 }
@@ -178,15 +178,18 @@ const MODO_ALIAS: [RegExp, ModeId][] = [
   [/\b(nutricao|alimentacao|dieta)\b/, "nutricao"],
   [/\bsono\b/, "sono"],
   [/\b(mente|mental|emocional)\b/, "mente"],
+  [/\b(espiritualidade|espiritual|fe|oracao|oracoes)\b/, "espiritualidade"],
   [/\b(financas|dinheiro|financeiro)\b/, "financas"],
   [/\bcarreira\b/, "carreira"],
   [/\bestudos?\b/, "estudos"],
   [/\b(planejador|planejamento)\b/, "planejador"],
-  [/\bhabitos?\b/, "habitos"],
+  [/\b(habitos?|rotina)\b/, "habitos"],
 ];
 
 const ABAS: [RegExp, TabId][] = [
   [/\b(agenda|hoje|tarefas?|missoes|metas?|compromissos)\b/, "hoje"],
+  [/\b(imperio|torre|escritorio|agentes)\b/, "imperio"],
+  [/\b(camera|webcam|gestos?)\b/, "camera"],
   [/\b(aula|sala de aula|curso)\b/, "aula"],
   [/\b(estudio|cena 3d|modelagem)\b/, "estudio"],
   [/\b(midia|editor de video|editar video|editar audio|editor de audio)\b/, "midia"],

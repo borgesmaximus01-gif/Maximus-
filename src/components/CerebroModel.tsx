@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { viz } from "@/lib/neural/viz";
 
 /** Seis famílias de conceitos (k-means sobre os vetores), nas cores do MAXIMUS. */
-export const CORES_GRUPO = ["#e6bb5a", "#5b7dff", "#c4465a", "#e9e4d6", "#f0cf72", "#9fb0d9"];
+export const CORES_GRUPO = ["#e6bb5a", "#b08d57", "#c4465a", "#e9e4d6", "#f0cf72", "#8f9a86"];
 const COR = CORES_GRUPO.map((c) => new THREE.Color(c));
 const PASSO_MS = 520;
 

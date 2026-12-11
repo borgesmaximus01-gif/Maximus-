@@ -34,7 +34,7 @@ const paraAmostra = (e: Exemplo): Amostra => ({ x: caracteristicas(e.texto, BALD
 
 /**
  * Roteador neural: lê uma frase e diz de qual assunto (modo) ela trata.
- * É uma rede de verdade (2048 → 48 → 10) treinada aqui, no navegador, com retropropagação.
+ * É uma rede de verdade (2048 → 48 → 11) treinada aqui, no navegador, com retropropagação.
  * O usuário pode corrigi-la: a correção vira um exemplo novo e a rede é ajustada na hora.
  */
 export class Roteador {

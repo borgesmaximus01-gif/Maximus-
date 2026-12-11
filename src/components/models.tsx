@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { SceneId } from "@/lib/scenes";
 import CerebroModel from "./CerebroModel";
+import Imperio from "./Imperio";
 
 type P = { color: string; streak: number; progress: number };
 
@@ -244,7 +245,7 @@ function Sleep({ color }: P) {
     <group rotation={[0.35, 0, -0.25]}>
       <directionalLight position={[4, 2, 3]} intensity={2.4} color="#dfe4ff" />
       <mesh ref={moon} geometry={geo}>
-        <meshPhysicalMaterial color="#7f86a6" emissive={color} emissiveIntensity={0.03} roughness={0.85} metalness={0.05} clearcoat={0.1} clearcoatRoughness={0.7} sheen={0.35} sheenColor="#5b7dff" envMapIntensity={0.55} />
+        <meshPhysicalMaterial color="#8a8070" emissive={color} emissiveIntensity={0.03} roughness={0.85} metalness={0.05} clearcoat={0.1} clearcoatRoughness={0.7} sheen={0.35} sheenColor="#d9c28c" envMapIntensity={0.55} />
       </mesh>
       <mesh scale={1.02} geometry={geo}>
         <Glow color={color} opacity={0.12} wire />
@@ -793,7 +794,9 @@ function Research({ color }: P) {
 }
 
 /* -------------------------------------------------------------- Biblioteca */
+/** Estante circular de livros encadernados: couro em tons de vinho, musgo, tabaco, preto e marfim, com filetes de ouro na lombada. */
 const SPINES = [0.5, 0.64, 0.56, 0.72, 0.6, 0.68, 0.52, 0.76];
+const COUROS = ["#5a1622", "#2f3b26", "#6b4a2b", "#17140f", "#3d1f2b", "#8a6a3a", "#e8dfc8", "#24302a", "#4a2418"];
 function Library({ color }: P) {
   const tiers = useRef<THREE.Group>(null!);
   const pages = useRef<THREE.Group>(null!);
@@ -801,12 +804,12 @@ function Library({ color }: P) {
   useFrame((st, dt) => {
     const t = st.clock.elapsedTime;
     tiers.current.children.forEach((g, i) => {
-      g.rotation.y += dt * (i % 2 ? -0.16 : 0.2) * (1 - i * 0.1);
+      g.rotation.y += dt * (i % 2 ? -0.08 : 0.1);
     });
     pages.current.children.forEach((p, i) => {
-      const a = t * 0.45 + (i / 5) * Math.PI * 2;
-      p.position.set(Math.cos(a) * 2.3, 0.95 + Math.sin(t * 0.8 + i) * 0.35, Math.sin(a) * 2.3);
-      p.rotation.set(Math.sin(t * 1.4 + i) * 0.6, -a + Math.PI / 2, Math.sin(t + i) * 0.3);
+      const a = t * 0.3 + (i / 4) * Math.PI * 2;
+      p.position.set(Math.cos(a) * 2.25, 1.15 + Math.sin(t * 0.7 + i) * 0.25, Math.sin(a) * 2.25);
+      p.rotation.set(Math.sin(t * 1.1 + i) * 0.4, -a + Math.PI / 2, Math.sin(t + i) * 0.2);
     });
   });
   return (
@@ -814,21 +817,31 @@ function Library({ color }: P) {
       <group ref={tiers}>
         {Y.map((y, ti) => (
           <group key={ti} position={[0, y, 0]}>
-            <mesh position={[0, -0.02, 0]}>
-              <cylinderGeometry args={[1.62, 1.62, 0.04, 64, 1, true]} />
-              <Glow color={ti === 1 ? GOLD : color} opacity={0.8} wire />
+            <mesh position={[0, -0.03, 0]}>
+              <cylinderGeometry args={[1.66, 1.66, 0.05, 72]} />
+              <meshPhysicalMaterial color="#2a1d12" roughness={0.5} metalness={0.1} clearcoat={0.6} />
             </mesh>
-            {Array.from({ length: 18 }, (_, i) => {
-              const a = (i / 18) * Math.PI * 2;
+            <mesh position={[0, -0.005, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <torusGeometry args={[1.66, 0.008, 8, 120]} />
+              <Glow color={GOLD} />
+            </mesh>
+            {Array.from({ length: 22 }, (_, i) => {
+              const a = (i / 22) * Math.PI * 2;
               const h = SPINES[(i + ti * 3) % SPINES.length];
-              const hue = (i + ti) % 6 === 0 ? GOLD : (i + ti) % 4 === 0 ? "#ffffff" : color;
+              const w = 0.13 + ((i * 7 + ti) % 4) * 0.025;
+              const couro = COUROS[(i * 5 + ti * 2) % COUROS.length];
               return (
-                <group key={i} position={[Math.cos(a) * 1.4, h / 2, Math.sin(a) * 1.4]} rotation={[0, -a + Math.PI / 2, 0]}>
+                <group key={i} position={[Math.cos(a) * 1.4, h / 2, Math.sin(a) * 1.4]} rotation={[0, -a + Math.PI / 2, (i % 9 === 4 ? 0.12 : 0)]}>
                   <mesh>
-                    <boxGeometry args={[0.2, h, 0.44]} />
-                    <Glow color={hue} opacity={0.1} />
+                    <boxGeometry args={[w, h, 0.42]} />
+                    <meshPhysicalMaterial color={couro} roughness={0.55} metalness={0.05} clearcoat={0.35} clearcoatRoughness={0.4} />
                   </mesh>
-                  <Frame size={[0.2, h, 0.44]} color={hue} opacity={0.75} />
+                  {[0.32, -0.32].map((k) => (
+                    <mesh key={k} position={[0, h * k, 0.212]}>
+                      <boxGeometry args={[w * 0.96, 0.014, 0.004]} />
+                      <meshBasicMaterial color={GOLD} toneMapped={false} />
+                    </mesh>
+                  ))}
                 </group>
               );
             })}
@@ -836,18 +849,15 @@ function Library({ color }: P) {
         ))}
       </group>
       <mesh position={[0, 0.1, 0]}>
-        <sphereGeometry args={[0.16, 28, 28]} />
-        <meshBasicMaterial color="#fff" toneMapped={false} />
+        <sphereGeometry args={[0.13, 28, 28]} />
+        <meshBasicMaterial color="#fff2d0" toneMapped={false} />
       </mesh>
-      <mesh position={[0, 0.1, 0]}>
-        <cylinderGeometry args={[0.02, 0.02, 2.4, 6]} />
-        <Glow color={color} opacity={0.7} />
-      </mesh>
+      <pointLight position={[0, 0.1, 0]} color="#ffd9a0" intensity={3} distance={4} />
       <group ref={pages}>
-        {Array.from({ length: 5 }, (_, i) => (
+        {Array.from({ length: 4 }, (_, i) => (
           <mesh key={i}>
-            <planeGeometry args={[0.5, 0.66]} />
-            <meshBasicMaterial color={i % 2 ? GOLD : color} transparent opacity={0.4} side={THREE.DoubleSide} toneMapped={false} depthWrite={false} />
+            <planeGeometry args={[0.46, 0.62]} />
+            <meshBasicMaterial color={i % 2 ? "#efe6cf" : color} transparent opacity={0.28} side={THREE.DoubleSide} toneMapped={false} depthWrite={false} />
           </mesh>
         ))}
       </group>
@@ -1025,10 +1035,139 @@ function Media({ color }: P) {
         {BARRAS.map((i) => (
           <mesh key={i} position={[i * 0.16, 0.3, 0]}>
             <boxGeometry args={[0.1, 1, 0.1]} />
-            <Glow color={i % 3 === 0 ? GOLD : "#4a74ff"} />
+            <Glow color={i % 3 === 0 ? GOLD : "#8a8170"} />
           </mesh>
         ))}
       </group>
+    </group>
+  );
+}
+
+/* --------------------------------------------------------- Espiritualidade */
+/** Rosácea gótica atrás de uma cruz de luz, com velas acesas ao pé: silêncio, não espetáculo. */
+const VELAS = [-1.2, -0.8, -0.4, 0.4, 0.8, 1.2];
+function Sanctuary({ color }: P) {
+  const rosa = useRef<THREE.Group>(null!);
+  const chamas = useRef<THREE.Group>(null!);
+  const petalas = useMemo(() => Array.from({ length: 12 }, (_, i) => (i / 12) * Math.PI * 2), []);
+  useFrame((s, dt) => {
+    rosa.current.rotation.z += dt * 0.04;
+    const t = s.clock.elapsedTime;
+    chamas.current.children.forEach((c, i) => {
+      const f = 1 + Math.sin(t * 9 + i * 2.1) * 0.08 + Math.sin(t * 13.7 + i) * 0.05;
+      c.scale.set(1, f, 1);
+    });
+  });
+  return (
+    <group position={[0, 0.1, 0]}>
+      <group ref={rosa} position={[0, 0.55, -0.6]}>
+        <mesh>
+          <torusGeometry args={[1.62, 0.03, 16, 160]} />
+          <Glow color={GOLD} />
+        </mesh>
+        <mesh>
+          <torusGeometry args={[1.42, 0.012, 12, 160]} />
+          <Glow color={color} opacity={0.8} />
+        </mesh>
+        {petalas.map((a, i) => (
+          <group key={i} position={[Math.cos(a) * 1.0, Math.sin(a) * 1.0, 0]}>
+            <mesh>
+              <torusGeometry args={[0.36, 0.01, 10, 64]} />
+              <Glow color={i % 2 ? color : GOLD} opacity={0.75} />
+            </mesh>
+            <mesh>
+              <circleGeometry args={[0.34, 40]} />
+              <meshBasicMaterial color={i % 3 === 0 ? "#8e1f33" : color} transparent opacity={0.07} toneMapped={false} side={THREE.DoubleSide} depthWrite={false} />
+            </mesh>
+          </group>
+        ))}
+        <mesh>
+          <torusGeometry args={[0.42, 0.02, 12, 80]} />
+          <Glow color={GOLD} />
+        </mesh>
+      </group>
+      {/* cruz de luz */}
+      <mesh position={[0, 0.5, 0]}>
+        <boxGeometry args={[0.07, 2.5, 0.07]} />
+        <meshBasicMaterial color="#fff4d6" toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 1.05, 0]}>
+        <boxGeometry args={[1.1, 0.07, 0.07]} />
+        <meshBasicMaterial color="#fff4d6" toneMapped={false} />
+      </mesh>
+      {/* degraus do altar */}
+      {[0, 1, 2].map((i) => (
+        <mesh key={i} position={[0, -0.92 - i * 0.14, 0.2 + i * 0.18]}>
+          <boxGeometry args={[3.2 + i * 0.5, 0.12, 0.6 + i * 0.3]} />
+          <Glow color={i === 0 ? GOLD : "#3a332a"} opacity={i === 0 ? 0.9 : 0.6} />
+        </mesh>
+      ))}
+      <group ref={chamas}>
+        {VELAS.map((x, i) => (
+          <group key={i} position={[x, -0.86, 0.35]}>
+            <mesh position={[0, 0.2 + (i % 3) * 0.05, 0]}>
+              <cylinderGeometry args={[0.05, 0.05, 0.4 + (i % 3) * 0.1, 20]} />
+              <meshPhysicalMaterial color="#efe6cf" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.48 + (i % 3) * 0.1, 0]}>
+              <coneGeometry args={[0.035, 0.13, 12]} />
+              <meshBasicMaterial color="#ffd27a" toneMapped={false} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+    </group>
+  );
+}
+
+/* ------------------------------------------------------------------ Câmera */
+/** Objetiva com diafragma de lâminas: abre e fecha devagar, como se focasse. */
+function Lens({ color }: P) {
+  const iris = useRef<THREE.Group>(null!);
+  const aro = useRef<THREE.Group>(null!);
+  const laminas = useMemo(() => Array.from({ length: 8 }, (_, i) => (i / 8) * Math.PI * 2), []);
+  useFrame((s, dt) => {
+    const k = 0.5 + Math.sin(s.clock.elapsedTime * 0.6) * 0.5;
+    iris.current.children.forEach((b, i) => {
+      const r = 0.62 + k * 0.4;
+      b.position.set(Math.cos(laminas[i]) * r, Math.sin(laminas[i]) * r, 0);
+      b.rotation.z = laminas[i] + Math.PI / 2 + k * 0.25;
+    });
+    aro.current.rotation.z += dt * 0.2;
+  });
+  return (
+    <group position={[0, 0.2, 0]}>
+      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, -0.35]}>
+        <cylinderGeometry args={[1.55, 1.7, 0.7, 96, 1, true]} />
+        <meshPhysicalMaterial color="#121214" metalness={0.9} roughness={0.3} side={THREE.DoubleSide} />
+      </mesh>
+      <group ref={aro}>
+        <mesh>
+          <torusGeometry args={[1.58, 0.05, 16, 160]} />
+          <Glow color={GOLD} />
+        </mesh>
+        {Array.from({ length: 60 }, (_, i) => {
+          const a = (i / 60) * Math.PI * 2;
+          return (
+            <mesh key={i} position={[Math.cos(a) * 1.72, Math.sin(a) * 1.72, 0]} rotation={[0, 0, a]}>
+              <boxGeometry args={[i % 5 === 0 ? 0.14 : 0.07, 0.012, 0.012]} />
+              <Glow color={i % 5 === 0 ? GOLD : color} opacity={0.8} />
+            </mesh>
+          );
+        })}
+      </group>
+      <group ref={iris} position={[0, 0, 0.02]}>
+        {laminas.map((a, i) => (
+          <mesh key={i} position={[Math.cos(a) * 0.82, Math.sin(a) * 0.82, 0]} rotation={[0, 0, a + Math.PI / 2]}>
+            <boxGeometry args={[0.78, 0.03, 0.02]} />
+            <Glow color={i % 2 ? GOLD : color} opacity={0.9} />
+          </mesh>
+        ))}
+      </group>
+      <mesh position={[0, 0, -0.2]}>
+        <circleGeometry args={[0.5, 48]} />
+        <meshBasicMaterial color="#fff2d0" toneMapped={false} />
+      </mesh>
     </group>
   );
 }
@@ -1039,12 +1178,15 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   nutricao: Nutrition,
   sono: Sleep,
   mente: Mind,
+  espiritualidade: Sanctuary,
   financas: Finance,
   carreira: Career,
   estudos: Study,
   planejador: Planner,
   habitos: Habits,
   hoje: Today,
+  imperio: () => <Imperio />,
+  camera: Lens,
   aula: Classroom,
   estudio: () => <group />,
   midia: Media,

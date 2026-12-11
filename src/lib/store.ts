@@ -69,6 +69,15 @@ const StateSchema = z
       .default({}),
     xp: z.number().int().min(0).max(10_000_000),
     voice: z.boolean(),
+    /** agentes: quanto podem agir sozinhos, o que você dispensou e o registro do que fizeram */
+    operacao: z
+      .object({
+        autonomia: z.enum(["sugerir", "agir"]),
+        dispensados: z.array(z.string().max(120)).max(200),
+        log: z.array(z.object({ quando: z.number().int().min(0), texto: z.string().max(200) }).strict()).max(40),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 export type State = z.infer<typeof StateSchema>;

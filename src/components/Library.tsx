@@ -94,7 +94,7 @@ function Card({ item: i, fav, onFav, onAsk, open }: { item: Item; fav: boolean; 
     <li className="book">
       <details open={open || undefined}>
         <summary>
-          <span className={`tipo ${i.tipo === "método" ? "metodo" : i.tipo}`}>{i.tipo}</span>
+          <span className={`tipo ${i.tipo === "método" ? "metodo" : i.tipo === "clássico" ? "classico" : i.tipo}`}>{i.tipo}</span>
           <strong>{i.titulo}</strong>
           <small>{i.autor} · {i.ano}</small>
         </summary>

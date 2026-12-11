@@ -93,7 +93,8 @@ await check("X-Frame-Options DENY", () => home.headers["x-frame-options"] === "D
 await check("X-Content-Type-Options nosniff", () => home.headers["x-content-type-options"] === "nosniff");
 await check("Referrer-Policy no-referrer", () => home.headers["referrer-policy"] === "no-referrer");
 await check("COOP e CORP same-origin", () => home.headers["cross-origin-opener-policy"] === "same-origin" && home.headers["cross-origin-resource-policy"] === "same-origin");
-await check("Permissions-Policy restringe câmera/geo", () => /camera=\(\)/.test(home.headers["permissions-policy"] ?? "") && /geolocation=\(\)/.test(home.headers["permissions-policy"] ?? ""));
+// câmera só para a própria origem (modo câmera com leitura de mão); geolocalização desligada
+await check("Permissions-Policy: câmera só da própria origem, sem geo", () => /camera=\(self\)/.test(home.headers["permissions-policy"] ?? "") && /geolocation=\(\)/.test(home.headers["permissions-policy"] ?? ""));
 await check("sem X-Powered-By", () => !home.headers["x-powered-by"]);
 await check("HTML não é cacheável por intermediários", () => /no-store|private/.test(home.headers["cache-control"] ?? ""));
 
