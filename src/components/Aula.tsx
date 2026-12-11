@@ -1,15 +1,21 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AGENTS } from "@/lib/agents";
 import { addTask } from "@/lib/agenda";
-import { CURSOS, CURSO_MAP, embaralhar, notaFinal, type Curso } from "@/lib/aula";
+import { CURSOS, CURSO_MAP, buscarCurso, embaralhar, falasDoPasso, linhaDoQuadro, notaFinal, paraVoz, type Curso } from "@/lib/aula";
+import { cursoDeAula, falaDoTexto, interpretarPedido, lerGuardada } from "@/lib/aulaIA";
+import type { AulaVerificada } from "@/lib/aulaUni";
+import { montarAula } from "@/lib/aulaLivre";
+import { PALCO_VAZIO, definirPalco, limparPalco } from "@/lib/aulaPalco";
+import { cabecalhosIA, temIA } from "@/lib/conselho";
+import Markdown from "./Markdown";
+import Pratica from "./Pratica";
+import { lerEstados, registrarAula, salvarEstados } from "@/lib/pratica";
 import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
 import { estilo } from "@/lib/estilo";
-import { montarAula, type AulaPronta } from "@/lib/aulaLivre";
-import { PALCO_VAZIO, definirPalco, limparPalco } from "@/lib/aulaPalco";
 
 type Props = {
   state: State;
@@ -25,144 +31,393 @@ type Props = {
 
 const reduzido = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, temaInicial, speak }: Props) {
-  const [id, setId] = useState<string | null>(cursoInicial && CURSO_MAP[cursoInicial] ? cursoInicial : null);
-  useEffect(() => {
-    if (cursoInicial && CURSO_MAP[cursoInicial]) setId(cursoInicial);
-  }, [cursoInicial]);
-  const [tema, setTema] = useState("");
-  const [gerando, setGerando] = useState(false);
-  const [erro, setErro] = useState("");
-  const [livre, setLivre] = useState<AulaPronta | null>(null);
-  const cancelar = useRef<AbortController | null>(null);
-  useEffect(() => () => cancelar.current?.abort(), []);
-  const curso = livre ? livre.curso : id ? CURSO_MAP[id] : null;
-  // sala vazia (quadro convidando a digitar um tema) enquanto nenhuma aula está aberta
-  useEffect(() => {
-    if (!curso) definirPalco({ ...PALCO_VAZIO });
-  }, [curso]);
+/* ----------------------------------------------------------------- voz do professor */
+const LS_VOZ = "maximus.aula.voz";
+const LS_GERADAS = "maximus.aula.geradas.v2";
 
-  const gerar = async (t: string = tema) => {
-    setErro("");
-    setGerando(true);
-    definirPalco({ ...PALCO_VAZIO, titulo: t.trim().slice(0, 80) || PALCO_VAZIO.titulo, linhas: ["O professor está preparando a aula…"], falando: false });
-    const ctrl = new AbortController();
-    cancelar.current = ctrl;
+export const vozLigadaPadrao = () => {
+  try {
+    return localStorage.getItem(LS_VOZ) !== "0"; // ligada por padrão
+  } catch {
+    return true;
+  }
+};
+
+function escolherVoz(): SpeechSynthesisVoice | undefined {
+  const vs = window.speechSynthesis?.getVoices?.() ?? [];
+  const pt = vs.filter((v) => v.lang.toLowerCase().startsWith("pt"));
+  const br = pt.filter((v) => v.lang.toLowerCase().replace("_", "-") === "pt-br");
+  const base = br.length ? br : pt;
+  return base.find((v) => /natural|neural|online/i.test(v.name)) ?? base.find((v) => /google/i.test(v.name)) ?? base[0];
+}
+
+/** Quebra em frases curtas: o navegador corta falas longas no meio. */
+export function frases(t: string, max = 220): string[] {
+  const out: string[] = [];
+  for (const f of t.split(/(?<=[.!?:;])\s+/)) {
+    let r = f.trim();
+    while (r.length > max) {
+      const cut = r.lastIndexOf(", ", max);
+      const i = cut > 60 ? cut + 1 : max;
+      out.push(r.slice(0, i).trim());
+      r = r.slice(i).trim();
+    }
+    if (r) out.push(r);
+  }
+  return out;
+}
+
+function cancelarFala() {
+  try {
+    window.speechSynthesis?.cancel();
+  } catch {
+    /* sem voz */
+  }
+}
+
+/** Fala o texto em sequência de frases e chama `fim` ao terminar (ou se a voz falhar). */
+function falar(texto: string, fim: () => void): () => void {
+  const s = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+  if (!s || typeof SpeechSynthesisUtterance === "undefined") {
+    fim();
+    return () => {};
+  }
+  let parou = false;
+  const lista = frases(texto);
+  const voz = escolherVoz();
+  const esperado = texto.length * 95 + 5000; // se a voz travar, segue assim mesmo
+  const dog = setTimeout(() => {
+    if (!parou) {
+      parou = true;
+      cancelarFala();
+      fim();
+    }
+  }, esperado);
+  const proxima = (i: number) => {
+    if (parou) return;
+    if (i >= lista.length) {
+      parou = true;
+      clearTimeout(dog);
+      fim();
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(lista[i]);
+    u.lang = "pt-BR";
+    u.rate = 0.98;
+    u.pitch = 1;
+    if (voz) u.voice = voz;
+    u.onend = () => proxima(i + 1);
+    u.onerror = () => proxima(i + 1);
+    s.speak(u);
+  };
+  cancelarFala();
+  proxima(0);
+  return () => {
+    parou = true;
+    clearTimeout(dog);
+    cancelarFala();
+  };
+}
+
+/* ----------------------------------------------------------------- aulas geradas */
+type Guardada = { aula: AulaVerificada; minutos: number };
+function lerGeradas(): Curso[] {
+  try {
+    const l = JSON.parse(localStorage.getItem(LS_GERADAS) ?? "[]") as { aula: unknown; minutos?: number }[];
+    return l.flatMap((g) => {
+      const a = lerGuardada(g?.aula);
+      return a ? [cursoDeAula(a, typeof g.minutos === "number" ? g.minutos : 30)] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+function guardarGerada(aula: AulaVerificada, minutos: number) {
+  try {
+    const id = cursoDeAula(aula).id;
+    const atuais = (JSON.parse(localStorage.getItem(LS_GERADAS) ?? "[]") as Guardada[]).filter((g) => cursoDeAula(g.aula).id !== id);
+    localStorage.setItem(LS_GERADAS, JSON.stringify([{ aula, minutos }, ...atuais].slice(0, 8)));
+  } catch {
+    /* armazenamento cheio ou bloqueado */
+  }
+}
+
+/* ----------------------------------------------------------------- tela */
+/** Linha do quadro: aulas da IA trazem Markdown e fórmulas LaTeX; as escritas à mão são texto puro. */
+const Linha = ({ t, md }: { t: string; md: boolean }) => (md ? <Markdown text={t} /> : <>{t}</>);
+
+/** O que a sala 3D escreve no quadro dela: texto simples, sem marcas. */
+const planoPalco = (t: string) => t.replace(/\$\$?([^$]+)\$\$?/g, "$1").replace(/\\[a-zA-Z]+/g, "").replace(/[{}*_`]/g, "");
+
+export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, temaInicial }: Props) {
+  const [ativo, setAtivo] = useState<Curso | null>(cursoInicial && CURSO_MAP[cursoInicial] ? CURSO_MAP[cursoInicial] : null);
+  const [geradas, setGeradas] = useState<Curso[]>([]);
+  const [pedido, setPedido] = useState(temaInicial ?? "");
+  const [msg, setMsg] = useState<{ tipo: "ok" | "erro" | "info"; texto: string } | null>(null);
+  const [criando, setCriando] = useState(false);
+  const ctrl = useRef<AbortController | null>(null);
+
+  useEffect(() => setGeradas(lerGeradas()), []);
+  useEffect(() => {
+    if (cursoInicial && CURSO_MAP[cursoInicial]) setAtivo(CURSO_MAP[cursoInicial]);
+  }, [cursoInicial]);
+  useEffect(() => () => ctrl.current?.abort(), []);
+  // sala 3D vazia (convida a digitar um tema) enquanto nenhuma aula está aberta
+  useEffect(() => {
+    if (!ativo) definirPalco({ ...PALCO_VAZIO });
+  }, [ativo]);
+
+  const criar = useCallback(async (texto: string) => {
+    const p = interpretarPedido(texto);
+    if (p.tema.length < 2) return;
+    ctrl.current?.abort();
+    const c = new AbortController();
+    ctrl.current = c;
+    setCriando(true);
+    definirPalco({ ...PALCO_VAZIO, titulo: p.tema.slice(0, 80), linhas: ["O professor está preparando a aula…"], falando: false });
+    const resumo = `Entendi: “${p.tema}”, ${p.disciplina}, nível ${p.nivel}, cerca de ${p.minutos} min, foco em ${p.foco}.`;
     try {
-      setLivre(await montarAula(t, ctrl.signal));
+      if (temIA()) {
+        setMsg({ tipo: "info", texto: `${resumo} O professor escreve a aula e confere os exercícios com uma segunda leitura (de 30 s a 2 min)…` });
+        const r = await fetch("/api/aula", { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhosIA() }, body: JSON.stringify({ tema: p.tema, disciplina: p.disciplina, nivel: p.nivel }), credentials: "same-origin", signal: c.signal });
+        const j = (await r.json().catch(() => ({}))) as { aula?: unknown; error?: string };
+        const aula = r.ok ? lerGuardada(j.aula) : null;
+        if (aula) {
+          const curso = cursoDeAula(aula, p.minutos);
+          guardarGerada(aula, p.minutos);
+          setGeradas(lerGeradas());
+          setMsg(null);
+          setAtivo(curso);
+          return;
+        }
+        setMsg({ tipo: "info", texto: `${j.error ?? "A IA não devolveu uma aula utilizável."} Vou tentar montar pelo verbete da Wikipédia.` });
+      } else {
+        const local = buscarCurso(texto);
+        if (local) {
+          setMsg({ tipo: "info", texto: `Sem IA ligada, abri a aula pronta mais próxima: ${local.titulo}. Para aulas sob medida sobre qualquer assunto, ligue a IA (Conexões → Conselho de IAs).` });
+          setAtivo(local);
+          return;
+        }
+        setMsg({ tipo: "info", texto: `${resumo} Sem IA ligada, vou montar a aula pelo verbete da Wikipédia (mais simples, perguntas de completar).` });
+      }
+      const pronta = await montarAula(p.tema, c.signal, { semIA: true });
+      setMsg(pronta.aviso ? { tipo: "info", texto: pronta.aviso } : null);
+      setAtivo(pronta.curso);
     } catch (e) {
-      setErro(ctrl.signal.aborted ? "" : (e as Error).message || "Não consegui montar a aula.");
+      if ((e as Error)?.name === "AbortError" || c.signal.aborted) setMsg(null);
+      else setMsg({ tipo: "erro", texto: (e as Error)?.message || "Não consegui montar a aula." });
       definirPalco({ ...PALCO_VAZIO });
     } finally {
-      setGerando(false);
+      setCriando(false);
     }
-  };
+  }, []);
 
-  const feito = useRef<string | undefined>(undefined);
+  const pedidoFeito = useRef<string | null>(null);
   useEffect(() => {
-    if (!temaInicial || feito.current === temaInicial) return;
-    feito.current = temaInicial;
-    setTema(temaInicial);
-    void gerar(temaInicial);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [temaInicial]);
+    if (temaInicial && pedidoFeito.current !== temaInicial) {
+      pedidoFeito.current = temaInicial;
+      setPedido(temaInicial);
+      void criar(temaInicial);
+    }
+  }, [temaInicial, criar]);
 
-  if (!curso) {
+  if (!ativo) {
+    const uni = CURSOS.filter((c) => c.nivel === "graduacao");
+    const intro = CURSOS.filter((c) => c.nivel !== "graduacao");
+    const card = (c: Curso) => {
+      const nota = state.aulas[c.id];
+      return (
+        <li key={c.id}>
+          <div className="ledger-head">
+            <strong>{c.titulo}</strong>
+            <small>
+              {c.geradoPorIA ? "Criada pela IA · " : ""}
+              {AGENTS[c.professor]?.name ?? "Professor"} · {c.minutos} min · {c.passos.length} passos
+            </small>
+            <p>{c.resumo}</p>
+          </div>
+          <div className="ledger-act">
+            {nota !== undefined && <span className="nota" title="Melhor nota">{nota}%</span>}
+            <button onClick={() => setAtivo(c)}>{nota === undefined ? "Entrar na aula" : "Refazer"}</button>
+          </div>
+        </li>
+      );
+    };
     return (
       <div className="panel" role="tabpanel">
-        <p className="lead">Diga o tema e o professor monta a aula: ele fala, escreve no quadro da sala 3D e pergunta antes de seguir. Serve para qualquer assunto.</p>
+        <p className="lead">Aulas de nível de graduação: o professor explica em voz alta na sala ao lado, a lousa escreve cada ponto e cada fórmula, ele resolve um exemplo com você e confere o que você entendeu.</p>
+        <Pratica hojeIso={hojeIso} />
         <form
-          className="linha-form"
+          className="pedido-aula"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!gerando && tema.trim().length >= 2) void gerar();
+            if (pedido.trim() && !criando) void criar(pedido.trim());
           }}
         >
-          <input value={tema} onChange={(e) => setTema(e.target.value)} maxLength={400} placeholder="Ex.: limites e continuidade (cálculo I, nível USP), Revolução Francesa, termodinâmica…" aria-label="Tema da aula" disabled={gerando} />
-          <button type="submit" className="ask" disabled={gerando || tema.trim().length < 2}>
-            {gerando ? "Preparando a aula…" : "Montar a aula"}
-          </button>
+          <label htmlFor="pedido-aula">O que você quer aprender?</label>
+          <textarea id="pedido-aula" value={pedido} onChange={(e) => setPedido(e.target.value)} maxLength={300} rows={2} placeholder="Ex.: integrais por partes, nível faculdade, 30 minutos, com bastante exercício" />
+          <div className="row">
+            <button type="submit" className="ask" disabled={criando || !pedido.trim()}>
+              {criando ? "Preparando a aula…" : "Criar aula sob medida"}
+            </button>
+            {criando && (
+              <button type="button" className="ghost" onClick={() => ctrl.current?.abort()}>
+                Cancelar
+              </button>
+            )}
+          </div>
+          {msg && (
+            <p className={`note aula-msg ${msg.tipo}`} role="status">
+              {msg.texto}
+            </p>
+          )}
         </form>
-        {erro && <p className="erro" role="alert">{erro}</p>}
-        <h3 className="sec">Aulas prontas</h3>
-        <ul className="ledger cursos">
-          {CURSOS.map((c) => {
-            const nota = state.aulas[c.id];
-            return (
-              <li key={c.id}>
-                <div className="ledger-head">
-                  <strong>{c.titulo}</strong>
-                  <small>
-                    {AGENTS[c.professor]?.name ?? "Professor"} · {c.minutos} min · {c.passos.length} passos
-                  </small>
-                  <p>{c.resumo}</p>
-                </div>
-                <div className="ledger-act">
-                  {nota !== undefined && <span className="nota" title="Melhor nota">{nota}%</span>}
-                  <button onClick={() => setId(c.id)}>{nota === undefined ? "Entrar na aula" : "Refazer"}</button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="note">São introduções educativas. Não substituem acompanhamento de médico, nutricionista, educador físico ou consultor financeiro.</p>
+        {geradas.length > 0 && (
+          <>
+            <h3 className="sec">Suas aulas criadas</h3>
+            <ul className="ledger cursos">{geradas.map(card)}</ul>
+          </>
+        )}
+        <h3 className="sec">Graduação</h3>
+        <ul className="ledger cursos">{uni.map(card)}</ul>
+        <h3 className="sec">Introduções</h3>
+        <ul className="ledger cursos">{intro.map(card)}</ul>
+        <p className="note">Aulas criadas pela IA podem conter erros: confira contas e fatos importantes num livro-texto. As introduções de saúde e dinheiro não substituem profissionais.</p>
       </div>
     );
   }
-  return <Lesson key={curso.id} curso={curso} origem={livre ? livre.origem : "pronta"} aviso={livre?.aviso} state={state} onChange={onChange} onAsk={onAsk} hojeIso={hojeIso} onExit={() => { setId(null); setLivre(null); }} speak={speak} />;
+  return <Lesson key={ativo.id} curso={ativo} state={state} onChange={onChange} onAsk={onAsk} hojeIso={hojeIso} onExit={() => { limparPalco(); setAtivo(null); }} />;
 }
 
-function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit, speak }: { curso: Curso; origem: "ia" | "wikipedia" | "pronta"; aviso?: string; state: State; onChange: Props["onChange"]; onAsk: Props["onAsk"]; hojeIso: string; onExit: () => void; speak?: (t: string) => void }) {
+type Beat = { k: "fala" | "enun" | "res"; t: string };
+
+function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Curso; state: State; onChange: Props["onChange"]; onAsk: Props["onAsk"]; hojeIso: string; onExit: () => void }) {
+  void state;
   const [i, setI] = useState(0);
-  const [fala, setFala] = useState(0); // caracteres já "ditos"
-  const [ponto, setPonto] = useState(0); // itens do quadro já escritos
+  const [beat, setBeat] = useState(0);
+  const [chars, setChars] = useState(0);
   const [resp, setResp] = useState<number | null>(null);
   const [acertos, setAcertos] = useState(0);
   const [fim, setFim] = useState(false);
   const [duvida, setDuvida] = useState("");
-  const [voz, setVoz] = useState(true); // o professor fala sozinho; dá para silenciar
-  const vozRef = useRef(true);
-  vozRef.current = voz;
   const [agendado, setAgendado] = useState(false);
+  const [voz, setVoz] = useState(true);
+  const [pausado, setPausado] = useState(false);
+  const [falando, setFalando] = useState(false);
   const seed = useRef(Math.floor(Math.random() * 1e6) + 1);
   const passo = curso.passos[i];
   const prof = AGENTS[curso.professor]?.name ?? "Professor";
-  const opcoes = useMemo(() => embaralhar(passo.pergunta, seed.current + i * 7), [passo, i]);
+  const md = Boolean(curso.geradoPorIA);
+  const perg = passo.pergunta;
+  const opcoes = useMemo(() => (perg ? embaralhar(perg, seed.current + i * 7) : null), [perg, i]);
+  const total = curso.passos.length;
+  const nPerguntas = curso.passos.filter((p) => p.pergunta).length;
+  const nota = notaFinal(acertos, nPerguntas);
 
-  // O professor "fala" em tempo real: o texto aparece aos poucos e, depois, os pontos vão ao quadro.
+  useEffect(() => setVoz(vozLigadaPadrao()), []);
+  useEffect(() => () => { cancelarFala(); limparPalco(); }, []);
+
+  const beats = useMemo<Beat[]>(() => {
+    const t = (x: string) => (md ? falaDoTexto(x) : x);
+    const b: Beat[] = falasDoPasso(passo).map((x) => ({ k: "fala", t: t(x) }));
+    if (passo.exemplo) {
+      b.push({ k: "enun", t: `Vamos a um exemplo. ${t(passo.exemplo.enunciado)}` });
+      for (const r of passo.exemplo.resolucao) b.push({ k: "res", t: t(r) });
+    }
+    return b;
+  }, [passo, md]);
+  const nFala = falasDoPasso(passo).length;
+
+  // novo passo: recomeça
   useEffect(() => {
-    setFala(0);
-    setPonto(0);
+    setBeat(0);
+    setChars(0);
     setResp(null);
-    if (speak && vozRef.current) speak(passo.fala);
-    if (reduzido()) {
-      setFala(passo.fala.length);
-      setPonto(passo.quadro.length);
+    setPausado(false);
+  }, [i, curso.id]);
+
+  // O professor conduz: cada "beat" é digitado na legenda ao ritmo da fala e só avança quando a voz termina.
+  useEffect(() => {
+    if (pausado || beat >= beats.length) {
+      setFalando(false);
       return;
     }
-    const t1 = setInterval(() => setFala((f) => Math.min(passo.fala.length, f + 2)), 28);
-    return () => clearInterval(t1);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i, curso.id]);
-  useEffect(() => {
-    if (fala < passo.fala.length || ponto >= passo.quadro.length) return;
-    const t = setTimeout(() => setPonto((p) => p + 1), 900);
-    return () => clearTimeout(t);
-  }, [fala, ponto, passo]);
+    const b = beats[beat];
+    let digitou = false;
+    let falou = !voz;
+    let cancelado = false;
+    let tm: ReturnType<typeof setTimeout> | undefined;
+    const cps = reduzido() ? 4000 : voz ? 16 : 70;
+    const t0 = performance.now();
+    setChars(0);
+    const checar = () => {
+      if (digitou && falou && !cancelado) tm = setTimeout(() => setBeat((x) => x + 1), voz ? 380 : 650);
+    };
+    const iv = setInterval(() => {
+      const n = Math.min(b.t.length, Math.floor(((performance.now() - t0) / 1000) * cps));
+      setChars(n);
+      if (n >= b.t.length) {
+        digitou = true;
+        clearInterval(iv);
+        checar();
+      }
+    }, 60);
+    let parar = () => {};
+    if (voz) {
+      setFalando(true);
+      parar = falar(paraVoz(b.t), () => {
+        falou = true;
+        setFalando(false);
+        checar();
+      });
+    }
+    return () => {
+      cancelado = true;
+      clearInterval(iv);
+      if (tm) clearTimeout(tm);
+      parar();
+      setFalando(false);
+    };
+  }, [beat, beats, voz, pausado, i]);
 
-  const falou = fala >= passo.fala.length;
-  const quadroPronto = ponto >= passo.quadro.length;
-  // a sala 3D mostra o mesmo passo: título e pontos no quadro, professor falando enquanto a fala aparece
-  useEffect(() => {
-    definirPalco({ ativo: true, titulo: passo.titulo, linhas: passo.quadro.slice(0, ponto), falando: !falou && !fim, passo: i, total: curso.passos.length });
-  }, [passo, ponto, falou, fim, i, curso.passos.length]);
-  useEffect(() => () => { limparPalco(); window.speechSynthesis?.cancel(); }, []);
-  const total = curso.passos.length;
-  const nota = notaFinal(acertos, total);
+  const terminouFala = beat >= beats.length;
+  const atual = beats[Math.min(beat, beats.length - 1)];
+  const L = passo.quadro.length;
+  const frac = terminouFala || beat >= nFala ? 1 : (beat + chars / Math.max(1, beats[beat]?.t.length ?? 1)) / nFala;
+  const ponto = Math.min(L, Math.ceil(frac * L - 1e-9));
+  const passosEx = beats.slice(nFala);
+  const exVisivel = Math.max(0, Math.min(passosEx.length, beat - nFala + (terminouFala ? 0 : 1)));
 
+  // a sala 3D mostra o mesmo passo: título e pontos no quadro, professor falando
+  useEffect(() => {
+    if (fim) return;
+    definirPalco({ ativo: true, titulo: passo.titulo, linhas: passo.quadro.slice(0, ponto).map((q) => planoPalco(linhaDoQuadro(q).texto)), falando, passo: i, total });
+  }, [passo, ponto, falando, fim, i, total]);
+
+  const alternarVoz = () => {
+    const n = !voz;
+    setVoz(n);
+    try {
+      localStorage.setItem(LS_VOZ, n ? "1" : "0");
+    } catch {
+      /* ignora */
+    }
+    if (!n) cancelarFala();
+  };
+  const pular = () => {
+    cancelarFala();
+    setBeat(beats.length);
+  };
   const terminar = () => {
     onChange((s) => concluirAula(s, curso.id, nota));
+    salvarEstados(registrarAula(lerEstados(), curso.id, nota, hojeIso)); // agenda a revisão espaçada dos tópicos desta aula
     setFim(true);
+    definirPalco({ ativo: true, titulo: "Fim da aula", linhas: [`Você acertou ${acertos} de ${nPerguntas} (${nota}%).`], falando: false, passo: total, total });
+  };
+  const proximo = () => {
+    cancelarFala();
+    if (i + 1 < total) setI(i + 1);
+    else terminar();
   };
 
   if (fim) {
@@ -170,7 +425,7 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
       <div className="panel aula" role="tabpanel">
         <h3 className="sec first">Fim da aula</h3>
         <p className="big-read">
-          Você acertou <b>{acertos}</b> de {total} ({nota}%). {nota >= 80 ? "Domínio sólido. Agora é espaçar as revisões." : nota >= 50 ? "Bom começo. Releia os pontos que errou e refaça em alguns dias." : "Sem problema: errar aqui é parte do aprender. Refaça a aula amanhã."}
+          Você acertou <b>{acertos}</b> de {nPerguntas} ({nota}%). {nota >= 80 ? "Domínio sólido. Agora é espaçar as revisões." : nota >= 50 ? "Bom começo. Releia os pontos que errou e refaça em alguns dias." : "Sem problema: errar aqui é parte do aprender. Refaça a aula amanhã."}
         </p>
         <div className="row">
           <button
@@ -183,8 +438,8 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
           >
             {agendado ? "Revisões agendadas" : "Agendar revisões (1, 3 e 7 dias)"}
           </button>
-          <button className="ghost" onClick={() => onAsk(curso.modo, `Acabei a aula "${curso.titulo}" com ${nota}%. Monte um plano curto de prática para eu aplicar isso esta semana.`)}>
-            Pedir plano de prática
+          <button className="ghost" onClick={() => onAsk(curso.modo, `Acabei a aula "${curso.titulo}" com ${nota}%. Monte uma lista de exercícios de dificuldade crescente sobre isso, com gabarito comentado.`)}>
+            Pedir lista de exercícios
           </button>
           <button className="ghost" onClick={onExit}>
             Outras aulas
@@ -197,63 +452,92 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
   return (
     <div className="panel aula" role="tabpanel">
       <div className="aula-top">
-        <button className="ghost" onClick={onExit} aria-label="Sair da aula">
+        <button className="ghost" onClick={() => { cancelarFala(); onExit(); }} aria-label="Sair da aula">
           ‹ Aulas
         </button>
         <div>
           <strong>{curso.titulo}</strong>
           <small>
-            Passo {i + 1} de {total}
+            Passo {i + 1} de {total} · {passo.titulo}
           </small>
         </div>
         <span className="bar" role="progressbar" aria-valuenow={i} aria-valuemin={0} aria-valuemax={total} aria-label="Progresso da aula">
-          <i ref={estilo({ width: `${((i + (resp !== null ? 1 : 0)) / total) * 100}%` })} />
+          <i ref={estilo({ width: `${((i + (resp !== null || !perg ? 1 : 0)) / total) * 100}%` })} />
         </span>
       </div>
+      {curso.geradoPorIA && <p className="note">Aula escrita por IA. Os exercícios marcados como conferidos passaram por uma segunda leitura independente; mesmo assim, confirme o essencial num livro-texto.</p>}
 
-      {origem !== "pronta" && (
-        <p className="note">
-          {origem === "ia" ? "Aula escrita pela sua IA a partir do tema. Confira fatos importantes em outra fonte." : "Aula montada a partir do verbete da Wikipédia, sem IA: o professor lê o texto e as perguntas são de completar."}
-          {aviso ? ` ${aviso}` : ""}
-        </p>
-      )}
-      <section className="prof" aria-live="polite">
+      <section className="lousa" aria-label="Lousa">
         <header>
-          <b>{prof}</b>
-          <small>{passo.titulo}</small>
-          {speak && (
-            <button className="ghost" aria-pressed={voz} onClick={() => { if (voz) window.speechSynthesis?.cancel(); else speak(passo.fala); setVoz(!voz); }}>
-              {voz ? "Voz ligada" : "Voz desligada"}
-            </button>
-          )}
-          {!falou && (
-            <button className="ghost" onClick={() => { setFala(passo.fala.length); }}>
-              Pular
-            </button>
-          )}
+          <span>{passo.titulo}</span>
+          <small>
+            {curso.nivel === "graduacao" ? "Graduação" : "Aula"} · {i + 1}/{total}
+          </small>
         </header>
-        <p>{passo.fala.slice(0, fala)}{!falou && <span className="cursor" aria-hidden="true" />}</p>
-      </section>
-
-      <section className="quadro" aria-label="Quadro">
-        {ponto === 0 && <p className="note">O professor ainda está falando. Os pontos aparecem aqui.</p>}
         <ul>
-          {passo.quadro.slice(0, ponto).map((q) => (
-            <li key={q}>{q}</li>
-          ))}
+          {passo.quadro.slice(0, ponto).map((q) => {
+            const l = linhaDoQuadro(q);
+            return (
+              <li key={q} className={l.formula ? "formula" : ""}>
+                <Linha t={l.texto} md={md} />
+              </li>
+            );
+          })}
         </ul>
-        {falou && !quadroPronto && (
-          <button className="ghost" onClick={() => setPonto(passo.quadro.length)}>
-            Mostrar tudo
-          </button>
+        {passo.exemplo && exVisivel > 0 && (
+          <div className="exemplo" aria-live="polite">
+            <b>Exemplo resolvido</b>
+            <div className="enunciado">
+              <Linha t={passo.exemplo.enunciado} md={md} />
+            </div>
+            <ol>
+              {passo.exemplo.resolucao.slice(0, Math.max(0, exVisivel - 1)).map((r) => (
+                <li key={r}>
+                  <Linha t={r} md={md} />
+                </li>
+              ))}
+            </ol>
+          </div>
         )}
       </section>
 
-      {quadroPronto && (
+      <section className={`prof ${falando ? "fala" : ""}`} aria-live="polite">
+        <header>
+          <b>{prof}</b>
+          <span className="onda" aria-hidden="true">
+            <i /><i /><i /><i />
+          </span>
+          <small>{terminouFala ? "Terminou de explicar" : pausado ? "Em pausa" : voz ? "Falando" : "Lendo"}</small>
+          <div className="prof-ctl">
+            {!terminouFala && (
+              <button className="ghost" onClick={() => { cancelarFala(); setPausado((p) => !p); }} aria-pressed={pausado}>
+                {pausado ? "Continuar" : "Pausar"}
+              </button>
+            )}
+            <button className="ghost" onClick={alternarVoz} aria-pressed={voz} title="Liga ou desliga a voz do professor">
+              Voz {voz ? "ligada" : "desligada"}
+            </button>
+            {!terminouFala ? (
+              <button className="ghost" onClick={pular}>
+                Pular
+              </button>
+            ) : (
+              <button className="ghost" onClick={() => { setBeat(0); setResp(null); }}>
+                Ouvir de novo
+              </button>
+            )}
+          </div>
+        </header>
+        <p className="legenda">{terminouFala ? beats[beats.length - 1].t : atual.t.slice(0, chars)}{!terminouFala && <span className="cursor" aria-hidden="true" />}</p>
+      </section>
+
+      {terminouFala && perg && opcoes && (
         <section className="pergunta">
-          <p>
-            <b>{passo.pergunta.texto}</b>
-          </p>
+          <div>
+            <b>
+              <Linha t={perg.texto} md={md} />
+            </b>
+          </div>
           <div role="radiogroup" aria-label="Alternativas">
             {opcoes.opcoes.map((o, k) => {
               const marcada = resp === k;
@@ -270,23 +554,31 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
                     if (k === opcoes.certa) setAcertos((a) => a + 1);
                   }}
                 >
-                  {o}
+                  <Linha t={o} md={md} />
                 </button>
               );
             })}
           </div>
           {resp !== null && (
             <div role="status">
-              <p className={`feedback ${resp === opcoes.certa ? "ok" : "no"}`}>
+              <div className={`feedback ${resp === opcoes.certa ? "ok" : "no"}`}>
                 <b>{resp === opcoes.certa ? "Correto. " : "Não foi dessa vez. "}</b>
-                {passo.pergunta.porque}
-              </p>
-              <button className="ask" onClick={() => (i + 1 < total ? setI(i + 1) : terminar())}>
+                <Linha t={perg.porque} md={md} />
+                {curso.geradoPorIA && perg.verificado === false && <small> Gabarito não conferido por uma segunda leitura.</small>}
+              </div>
+              <button className="ask" onClick={proximo}>
                 {i + 1 < total ? "Próximo passo" : "Encerrar aula"}
               </button>
             </div>
           )}
         </section>
+      )}
+      {terminouFala && !perg && (
+        <div className="row">
+          <button className="ask" onClick={proximo}>
+            {i + 1 < total ? "Próximo passo" : "Encerrar aula"}
+          </button>
+        </div>
       )}
 
       <form

@@ -372,3 +372,23 @@ O MAXIMUS é um projeto **cristão católico**, por decisão do autor. O prompt 
 2. Em *Settings → Environment Variables*, adicione `AI_GATEWAY_API_KEY` (e, se quiser, `MAXIMUS_MODEL`).
 3. Ative o **Vercel Firewall** com rate limiting para `/api/chat`, que dá o limite global que o contador em memória não dá.
 4. O workflow `.github/workflows/ci.yml` roda tipos, testes, auditoria, build e a sonda de segurança a cada push.
+
+## Aulas de nível universitário
+
+**Aprendizado › Aula.** Cinco aulas de graduação escritas à mão e conferidas por contas (Cálculo I, Álgebra Linear, Probabilidade e Estatística, Algoritmos e Estruturas de Dados, Física I), cada passo com explicação falada, lousa com fórmulas, **exemplo resolvido passo a passo** e pergunta de verificação (`src/lib/aulaUni.ts`). O professor fala com a voz do navegador (Web Speech, custo zero, ligada por padrão, com pausar/pular/desligar); a legenda acompanha a fala. A sala 3D agora é limpa (lousa e atril, sem carteiras) e renderizada em alta resolução.
+
+**Aula sob medida:** escreva o que quer aprender (“integrais por partes, nível faculdade, 30 minutos, com exercícios”). O pedido é interpretado (tema, nível, duração, foco) e, havendo modelo de IA configurado em Conexões → Conselho de IAs, a rota `/api/aula` pede a aula em JSON, valida com zod e a guarda neste navegador. Sem IA, abre a aula pronta mais próxima e avisa. Aulas geradas por IA podem conter erros e são marcadas como tal.
+
+## Aula universitária, IA já ativa e medição real
+
+- **Aula universitária (Aprendizado › Aula).** Digite um tema; o professor (modelo de linguagem) escreve uma aula de nível de faculdade em seções (motivação, definição, dedução, exemplo resolvido, erros comuns), com lousa grande (fórmulas em LaTeX/MathML), voz do professor pelo navegador e exercícios. O gabarito é conferido: um segundo modelo (outro, se houver) resolve os exercícios **sem ver a resposta** e o que divergir é descartado (`src/lib/aulaUni.ts`, `/api/aula`). Sem IA configurada, essa parte avisa e as aulas prontas continuam. A sala 3D da aula agora tem só lousa, giz e estante do professor, sem carteiras.
+- **IA ativa sozinha.** Se o servidor tiver `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY` ou `GEMINI_API_KEY` (todas grátis, sem cartão; veja `.env.example`), o app monta o conselho sem ninguém abrir Conexões: GPT-OSS 120B como juiz, modelo leve (GPT-OSS 20B) para pergunta simples, conselho para as difíceis e cadeia de reserva se um provedor estourar o limite. A configuração do navegador, quando existe, continua mandando mais.
+- **Medir, não afirmar.** `npm run avaliar` roda a bateria ampla (`src/lib/bateriaAmpla.ts`, 36 questões em 10 áreas com conferência por máquina) em cada modelo configurado e no conselho, e grava `avaliacao/resultados/AAAA-MM-DD.{json,md}`. Sem chave, não mede nada e não escreve resultado. Não existe aqui nenhuma nota medida de "nível Claude": isso só sai depois de rodar com chaves reais.
+
+### Treino adaptativo e revisão espaçada
+
+Na aba **Aula**, a seção **Treino e revisão** gera exercícios **por código** (oito tópicos: derivadas, matrizes, probabilidade e Bayes, mecânica, química, microeconomia, contagem e complexidade, genética), com três níveis de dificuldade. A resposta certa é calculada pela mesma conta que gera o enunciado, então o gabarito não depende de modelo de IA. A dificuldade segue uma escada (dois acertos seguidos sobem, um erro desce) e cada tópico tem agendamento SM-2 (intervalos de 1, 6 dias e depois multiplicados pelo fator de facilidade). Concluir uma aula agenda a primeira revisão dos tópicos dela. O progresso fica só neste navegador (`maximus.pratica.v1`). Código em `src/lib/pratica.ts`, testes em `tests/pratica.test.ts`.
+
+### Motor único de aula
+
+Aulas escritas à mão (`src/lib/aulasProntas.ts`, nove de graduação e seis introduções), aulas criadas pela IA com exercícios conferidos por segunda leitura (`/api/aula`, `src/lib/aulaUni.ts`), aula pelo verbete da Wikipédia quando não há IA (`src/lib/aulaLivre.ts`) e a sala 3D com professor (`SalaDeAula.tsx`) passam todas pelo mesmo formato `Curso` e pela mesma tela (`Aula.tsx`).

@@ -3,7 +3,7 @@ import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { conversarEmFluxo, llmConfig } from "@/lib/llmstream";
 import { avisoDoErro } from "@/lib/cerebroia";
-import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, reunirVozes } from "@/lib/conselho";
+import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, modeloParaPergunta, reunirVozes } from "@/lib/conselho";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,8 +37,8 @@ export async function POST(req: Request) {
   // O conselho de IAs (várias chaves grátis) ou o cérebro de um modelo só do usuário têm prioridade sobre a chave do servidor.
   const un = cerebroUnico(req.headers);
   const proprio = un === "invalido" ? ("invalido" as const) : un?.proprio ? un : null;
-  const key = un && un !== "invalido" ? un.key : undefined;
-  const cfg = un && un !== "invalido" ? un.cfg : llmConfig();
+  const key0 = un && un !== "invalido" ? un.key : undefined;
+  const cfg0 = un && un !== "invalido" ? un.cfg : llmConfig();
   const cons = conselhoDosCabecalhos(req.headers);
   const conselho = cons && cons !== "invalido" ? cons : null;
   // Modelos que pensam (Nemotron, GPT-OSS, Gemini) gastam parte do teto em raciocínio: no cérebro próprio o teto é maior.
@@ -61,11 +61,15 @@ export async function POST(req: Request) {
       try {
         if (local.flag || local.exato) return fimLocal(); // crise ou conta exata: o cérebro local responde
         if (proprio === "invalido") return fimLocal("A configuração da IA está fora do formato. Salve de novo em Conexões → Conselho de IAs.");
-        if (!key) return fimLocal();
+        if (!key0) return fimLocal();
 
         const timer = setTimeout(() => ctrl.abort(), 110_000);
         try {
           const ultima = body.messages[body.messages.length - 1]?.content ?? "";
+          // Roteamento: pergunta simples vai ao modelo leve; difícil, ao juiz grande ou ao conselho (só no conselho do ambiente).
+          const rota = modeloParaPergunta({ key: key0, cfg: cfg0 }, conselho, ultima);
+          let key = rota.key;
+          let cfg = rota.cfg;
           const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}`;
           const base = [{ role: "system" as const, content: sistema }, ...body.messages];
 
@@ -108,14 +112,25 @@ export async function POST(req: Request) {
           emit({ t: "e", n: "rascunho" });
           let rascunho = "";
           let pensouAntes = false;
-          for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(1000), cfg)) {
-            if (p.k === "r") {
-              pensouAntes = true;
-              emit({ t: "r", s: p.s.slice(0, 600) });
-            } else if (rascunho.length < MAX_RASCUNHO) {
-              const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
-              rascunho += s;
-              emit({ t: "d", s });
+          // Cadeia de reserva (conselho do ambiente): se um provedor estiver no limite ou fora do ar antes de dizer qualquer coisa, tenta o próximo.
+          const cadeia = [{ key, cfg }, ...(conselho?.origem === "ambiente" ? [conselho.juiz, ...conselho.vozes].filter((v) => v.cfg.model !== cfg.model).map((v) => ({ key: v.key, cfg: v.cfg })) : [])];
+          for (let n = 0; n < cadeia.length; n++) {
+            try {
+              for await (const p of conversarEmFluxo(cadeia[n].key, base, ctrl.signal, teto(1000), cadeia[n].cfg)) {
+                if (p.k === "r") {
+                  pensouAntes = true;
+                  emit({ t: "r", s: p.s.slice(0, 600) });
+                } else if (rascunho.length < MAX_RASCUNHO) {
+                  const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
+                  rascunho += s;
+                  emit({ t: "d", s });
+                }
+              }
+              key = cadeia[n].key;
+              cfg = cadeia[n].cfg;
+              break;
+            } catch (e) {
+              if (rascunho || n === cadeia.length - 1 || ctrl.signal.aborted) throw e;
             }
           }
           rascunho = rascunho.trim();

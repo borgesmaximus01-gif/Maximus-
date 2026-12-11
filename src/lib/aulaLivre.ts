@@ -101,12 +101,12 @@ export function aulaDaWikipedia(tema: string, titulo: string, texto: string): Cu
 /* ------------------------------------------------------------ orquestração (navegador) */
 export type AulaPronta = { curso: Curso; origem: "ia" | "wikipedia"; aviso?: string };
 
-export async function montarAula(tema: string, sinal?: AbortSignal): Promise<AulaPronta> {
+export async function montarAula(tema: string, sinal?: AbortSignal, opcoes: { semIA?: boolean } = {}): Promise<AulaPronta> {
   const limpo = tema.replace(/\s+/g, " ").trim().slice(0, 400);
   if (limpo.length < 2) throw new Error("Escreva o tema da aula.");
   const { cabecalhosIA, temIA } = await import("./conselho");
   let aviso: string | undefined;
-  if (temIA()) {
+  if (temIA() && !opcoes.semIA) {
     try {
       const res = await fetch("/api/fabrica", { method: "POST", signal: sinal, headers: { "Content-Type": "application/json", ...cabecalhosIA() }, body: JSON.stringify({ tarefa: "aulaviva", dados: { tema: limpo } }) });
       const j: unknown = await res.json().catch(() => null);
