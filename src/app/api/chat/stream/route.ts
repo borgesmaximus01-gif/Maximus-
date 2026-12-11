@@ -3,7 +3,7 @@ import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { conversarEmFluxo, llmConfig } from "@/lib/llmstream";
 import { avisoDoErro } from "@/lib/cerebroia";
-import { cerebroUnico, conselhoDosCabecalhos, deveReunir, mensagensSintese, reunirVozes } from "@/lib/conselho";
+import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, reunirVozes } from "@/lib/conselho";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -72,8 +72,15 @@ export async function POST(req: Request) {
           // Conselho: vários modelos respondem juntos e o juiz escreve a resposta final.
           if (conselho && deveReunir(conselho, ultima)) {
             emit({ t: "e", n: "conselho" });
-            const { respostas, erros } = await reunirVozes(conselho, base, ctrl.signal, teto(1000), (r) => emit({ t: "v", n: r.rotulo, s: r.texto.slice(0, 1500) }));
+            // Com debate, a primeira rodada tem menos tempo para sobrar à segunda e à síntese.
+            const r1 = await reunirVozes(conselho, base, ctrl.signal, teto(1000), (r) => emit({ t: "v", n: r.rotulo, s: r.texto.slice(0, 1500) }), conselho.debate ? 45_000 : 65_000);
+            const erros = r1.erros;
+            let respostas = r1.respostas;
             if (!respostas.length) return fimLocal(avisoDoErro(erros[0]));
+            if (conselho.debate && respostas.length > 1) {
+              emit({ t: "e", n: "debate" });
+              respostas = await debaterVozes(conselho, base, respostas, ctrl.signal, teto(800), (r) => emit({ t: "v", n: `${r.rotulo} (revisão)`, s: r.texto.slice(0, 1500) }), 30_000);
+            }
             const aviso = respostas.length < conselho.vozes.length ? `${respostas.length} de ${conselho.vozes.length} IAs do conselho responderam.` : undefined;
             let texto = respostas[0].texto; // se a síntese falhar, vale a voz do juiz (ou a primeira que respondeu)
             if (respostas.length > 1) {

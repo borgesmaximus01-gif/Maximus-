@@ -20,11 +20,11 @@ const Chaves = z.object({ openrouter: z.string().regex(chaveRe).optional(), nvid
 export type Chaves = z.infer<typeof Chaves>;
 
 /** O que o navegador guarda. */
-export const Conselho = z.object({ chaves: Chaves, membros: z.array(Membro).min(1).max(MAX_MEMBROS), juiz: Membro.optional(), sempre: z.boolean() }).strict();
+export const Conselho = z.object({ chaves: Chaves, membros: z.array(Membro).min(1).max(MAX_MEMBROS), juiz: Membro.optional(), sempre: z.boolean(), debate: z.boolean().optional() }).strict();
 export type Conselho = z.infer<typeof Conselho>;
 
 /** O que viaja no cabeçalho (nomes curtos para caber). */
-const Corpo = z.object({ k: Chaves, m: z.array(z.tuple([z.enum(PROVS), z.string().regex(modeloRe)])).min(1).max(MAX_MEMBROS), j: z.tuple([z.enum(PROVS), z.string().regex(modeloRe)]).optional(), s: z.union([z.literal(0), z.literal(1)]) }).strict();
+const Corpo = z.object({ k: Chaves, m: z.array(z.tuple([z.enum(PROVS), z.string().regex(modeloRe)])).min(1).max(MAX_MEMBROS), j: z.tuple([z.enum(PROVS), z.string().regex(modeloRe)]).optional(), s: z.union([z.literal(0), z.literal(1)]), d: z.union([z.literal(0), z.literal(1)]).optional() }).strict();
 
 /** Ordem de preferência para "montar o conselho completo": o principal primeiro, depois os maiores e os mais rápidos. */
 export const PREFERIDOS: Membro[] = [
@@ -98,26 +98,30 @@ export function membrosComChave(c: Conselho): Membro[] {
   });
 }
 
+/** Cabeçalho do conselho a partir do que está salvo; `so` restringe a alguns membros (usado pela bateria de testes). */
+export function cabecalhoDoConselho(c: Conselho, so?: { membros?: Membro[]; juiz?: Membro; sempre?: boolean; debate?: boolean }): Record<string, string> {
+  const todos = membrosComChave(c);
+  const ms = so?.membros ? todos.filter((m) => so.membros!.some((x) => x.p === m.p && x.m === m.m)) : todos;
+  if (!ms.length) return {};
+  const alvo = so?.juiz ?? c.juiz;
+  const juiz = alvo && ms.some((m) => m.p === alvo.p && m.m === alvo.m) ? alvo : ms[0];
+  const k: Chaves = {};
+  for (const m of ms) k[m.p] = c.chaves[m.p];
+  const corpo = { k, m: ms.map((m) => [m.p, m.m]), j: [juiz.p, juiz.m], s: (so?.sempre ?? c.sempre) ? 1 : 0, d: (so?.debate ?? c.debate) ? 1 : 0 };
+  return { [H_CONSELHO]: JSON.stringify(corpo) };
+}
+
 /** Cabeçalhos de IA de qualquer pedido: o conselho, se houver; senão o cérebro de um modelo só; senão nada. */
 export function cabecalhosIA(): Record<string, string> {
   const c = lerConselho();
-  if (c) {
-    const ms = membrosComChave(c);
-    const juiz = c.juiz && ms.some((m) => m.p === c.juiz!.p && m.m === c.juiz!.m) ? c.juiz : ms[0];
-    const usados = new Set(ms.map((m) => m.p));
-    const k: Chaves = {};
-    for (const p of usados) k[p] = c.chaves[p];
-    const corpo = { k, m: ms.map((m) => [m.p, m.m]), j: [juiz.p, juiz.m], s: c.sempre ? 1 : 0 };
-    return { [H_CONSELHO]: JSON.stringify(corpo) };
-  }
-  return cabecalhosCerebro();
+  return c ? cabecalhoDoConselho(c) : cabecalhosCerebro();
 }
 /** Há alguma IA externa configurada neste aparelho (conselho ou um modelo só)? */
 export const temIA = () => lerConselho() !== null || lerCerebro() !== null;
 
 /* ------------------------------------------------------------ servidor */
 export type Voz = { rotulo: string; cfg: Cfg; key: string };
-export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean };
+export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean; /** segunda rodada: cada modelo lê os outros e revisa */ debate: boolean };
 
 const voz = (p: ProvedorId, m: string, key: string): Voz => ({ rotulo: rotuloDe(p, m), key, cfg: { base: PROVEDORES[p].base, model: m, extra: extraRaciocinio(p, m) } });
 
@@ -147,7 +151,7 @@ export function conselhoDosCabecalhos(h: Headers): ConselhoServidor | null | "in
     if (p.data.j && p.data.j[0] === prov && p.data.j[1] === m) juiz = v;
   }
   juiz ??= vozes[0];
-  return { vozes, juiz, sempre: p.data.s === 1 };
+  return { vozes, juiz, sempre: p.data.s === 1, debate: p.data.d === 1 };
 }
 
 export type CerebroUnico = { key: string; cfg: Cfg; proprio: boolean };
@@ -171,7 +175,26 @@ export function perguntaDificil(ultima: string): boolean {
 export const deveReunir = (c: ConselhoServidor, ultima: string) => c.vozes.length > 1 && (c.sempre || perguntaDificil(ultima));
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
-export type Resposta = { rotulo: string; texto: string; juiz: boolean };
+export type Resposta = { rotulo: string; texto: string; juiz: boolean; /** posição da voz no conselho */ idx: number };
+
+/** Uma voz responde: junta o texto do fluxo (sem o raciocínio), com prazo próprio. Lança em caso de erro ou resposta vazia. */
+async function coletar(v: Voz, mensagens: Msg[], signal: AbortSignal, maxTokens: number, prazoMs: number): Promise<string> {
+  const ctrl = new AbortController();
+  const parar = () => ctrl.abort();
+  if (signal.aborted) parar();
+  signal.addEventListener("abort", parar, { once: true });
+  const t = setTimeout(parar, prazoMs);
+  try {
+    let texto = "";
+    for await (const p of conversarEmFluxo(v.key, mensagens, ctrl.signal, maxTokens, v.cfg)) if (p.k === "d" && texto.length < 3000) texto += p.s;
+    texto = texto.trim().slice(0, 3000);
+    if (!texto) throw new Error("vazio");
+    return texto;
+  } finally {
+    clearTimeout(t);
+    signal.removeEventListener("abort", parar);
+  }
+}
 
 /**
  * Todas as vozes respondem ao mesmo tempo. Quem falhar ou demorar além do prazo é deixado de fora; o conselho segue com o resto.
@@ -181,31 +204,46 @@ export async function reunirVozes(c: ConselhoServidor, mensagens: Msg[], signal:
   const respostas: Resposta[] = [];
   const erros: unknown[] = [];
   await Promise.all(
-    c.vozes.map(async (v) => {
-      const ctrl = new AbortController();
-      const parar = () => ctrl.abort();
-      signal.addEventListener("abort", parar, { once: true });
-      const t = setTimeout(parar, prazoMs);
+    c.vozes.map(async (v, idx) => {
       try {
-        let texto = "";
-        for await (const p of conversarEmFluxo(v.key, mensagens, ctrl.signal, maxTokens, v.cfg)) if (p.k === "d" && texto.length < 3000) texto += p.s;
-        texto = texto.trim().slice(0, 3000);
-        if (!texto) return void erros.push(new Error("vazio"));
-        const r = { rotulo: v.rotulo, texto, juiz: v === c.juiz };
+        const r: Resposta = { rotulo: v.rotulo, texto: await coletar(v, mensagens, signal, maxTokens, prazoMs), juiz: v === c.juiz, idx };
         respostas.push(r);
         aoResponder?.(r);
       } catch (e) {
         erros.push(e);
-      } finally {
-        clearTimeout(t);
-        signal.removeEventListener("abort", parar);
       }
     }),
   );
   // o juiz primeiro, os demais na ordem do conselho
-  const ordem = c.vozes.map((v) => v.rotulo);
-  respostas.sort((a, b) => Number(b.juiz) - Number(a.juiz) || ordem.indexOf(a.rotulo) - ordem.indexOf(b.rotulo));
+  respostas.sort((a, b) => Number(b.juiz) - Number(a.juiz) || a.idx - b.idx);
   return { respostas, erros };
+}
+
+export const DEBATE_PROMPT = `Outros especialistas responderam à mesma pergunta (abaixo). Leia com atenção e REVEJA a sua resposta:
+- Se alguém apontou um erro real na sua, corrija. Se o erro for DELE, mantenha a sua e confira de novo.
+- Se alguém trouxe algo útil que você não tinha, incorpore.
+- Se há desacordo, refaça a conta ou o raciocínio do zero antes de decidir quem está certo; não ceda só para concordar.
+Escreva a sua resposta revista completa (não só as mudanças), simples e direta.`;
+
+/**
+ * Segunda rodada ("pensar juntos"): cada modelo que respondeu lê as respostas dos outros e revisa a própria.
+ * Quem falhar ou demorar nesta rodada mantém a resposta anterior, então o debate nunca piora o que já havia.
+ */
+export async function debaterVozes(c: ConselhoServidor, base: Msg[], respostas: Resposta[], signal: AbortSignal, maxTokens: number, aoRever?: (r: Resposta) => void, prazoMs = 30_000): Promise<Resposta[]> {
+  if (respostas.length < 2) return respostas;
+  return Promise.all(
+    respostas.map(async (r) => {
+      const outros = respostas.filter((x) => x !== r).map((x, i) => `[Especialista ${i + 1}: ${x.rotulo}]\n${x.texto}`).join("\n\n");
+      try {
+        const texto = await coletar(c.vozes[r.idx], [...base, { role: "assistant", content: r.texto }, { role: "user", content: `${DEBATE_PROMPT}\n\nRESPOSTAS DOS OUTROS:\n\n${outros}` }], signal, maxTokens, prazoMs);
+        const nova = { ...r, texto };
+        aoRever?.(nova);
+        return nova;
+      } catch {
+        return r;
+      }
+    }),
+  );
 }
 
 export const SINTESE_PROMPT = `Você é o juiz de um conselho de especialistas. Acima está a conversa; abaixo, as respostas independentes que cada especialista deu à última mensagem do usuário.

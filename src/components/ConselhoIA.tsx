@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PROVEDORES, lerCerebro, type ProvedorId } from "@/lib/cerebroia";
 import { conversarEmFluxo } from "@/lib/chatclient";
-import { MAX_MEMBROS, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
+import { MAX_MEMBROS, cabecalhoDoConselho, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
+import { QUESTOES, acertou, custoEstimado, pergunta, type Placar } from "@/lib/bateria";
 
 const IDS = Object.keys(PROVEDORES) as ProvedorId[];
 const CHAVE_OK = /^[\x21-\x7e]{8,200}$/;
@@ -20,6 +21,11 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
   const [membros, setMembros] = useState<Membro[]>([]);
   const [juiz, setJuiz] = useState<Membro | undefined>();
   const [sempre, setSempre] = useState(false);
+  const [debate, setDebate] = useState(false);
+  const [nq, setNq] = useState(5);
+  const [conf, setConf] = useState(false);
+  const [bat, setBat] = useState<{ fazendo: boolean; passo: string; placar: Placar[] }>({ fazendo: false, passo: "", placar: [] });
+  const parar = useRef<AbortController | null>(null);
   const [msg, setMsg] = useState("");
   const [ok, setOk] = useState(false);
   const [testando, setTestando] = useState(false);
@@ -32,6 +38,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
       setMembros(c.membros);
       setJuiz(c.juiz);
       setSempre(c.sempre);
+      setDebate(Boolean(c.debate));
       return;
     }
     // quem já colou a chave do "Cérebro de IA" não precisa colar de novo
@@ -68,12 +75,55 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
     setTestando(false);
   };
 
+  /** Bateria: as mesmas perguntas ao juiz sozinho e ao conselho; confere cada resposta por máquina. */
+  const rodarBateria = async () => {
+    const c = lerConselho();
+    if (!c) return;
+    setConf(false);
+    const ctrl = new AbortController();
+    parar.current = ctrl;
+    const juiz = c.juiz ?? c.membros[0];
+    const configs = [
+      { rotulo: `Juiz sozinho (${juiz.m.split("/").pop()})`, cab: cabecalhoDoConselho(c, { membros: [juiz], juiz }) },
+      { rotulo: `Conselho (${c.membros.length} modelos${c.debate ? ", com debate" : ""})`, cab: cabecalhoDoConselho(c, { sempre: true }) },
+    ];
+    const placar: Placar[] = configs.map((x) => ({ rotulo: x.rotulo, acertos: 0, total: 0, semResposta: 0, msMedio: 0 }));
+    const soma = [0, 0];
+    setBat({ fazendo: true, passo: "", placar: [...placar] });
+    try {
+      for (const [i, q] of QUESTOES.slice(0, nq).entries()) {
+        for (const [k, cfg] of configs.entries()) {
+          if (ctrl.signal.aborted) throw new Error("parado");
+          setBat((b) => ({ ...b, passo: `Pergunta ${i + 1} de ${nq}: ${cfg.rotulo}` }));
+          const t0 = performance.now();
+          try {
+            const r = await conversarEmFluxo({ mode: "jarvis", messages: [{ role: "user", content: pergunta(q) }] }, {}, ctrl.signal, cfg.cab);
+            placar[k].total++;
+            soma[k] += performance.now() - t0;
+            if (r.source !== "llm") placar[k].semResposta++;
+            else if (acertou(q, r.text)) placar[k].acertos++;
+          } catch (e) {
+            if (ctrl.signal.aborted) throw e;
+            placar[k].total++;
+            placar[k].semResposta++;
+          }
+          placar[k].msMedio = Math.round(soma[k] / Math.max(1, placar[k].total));
+          setBat((b) => ({ ...b, placar: placar.map((p) => ({ ...p })) }));
+          await new Promise((ok) => setTimeout(ok, 3500)); // o servidor aceita ~20 pedidos por minuto
+        }
+      }
+      setBat((b) => ({ ...b, fazendo: false, passo: "Pronto." }));
+    } catch {
+      setBat((b) => ({ ...b, fazendo: false, passo: "Parado." }));
+    }
+  };
+
   const salvar = () => {
     if (!entram.length) return setMsg("Cole ao menos uma chave e marque ao menos um modelo dela.");
     const usadas: Chaves = {};
     for (const m of entram) usadas[m.p] = chavesTodas[m.p];
     const j = juiz && entram.some((m) => igual(m, juiz)) ? juiz : entram[0];
-    if (!salvarConselho({ chaves: usadas, membros: entram, juiz: j, sempre })) return setMsg("Dados fora do formato: confira as chaves e os nomes dos modelos.");
+    if (!salvarConselho({ chaves: usadas, membros: entram, juiz: j, sempre, debate })) return setMsg("Dados fora do formato: confira as chaves e os nomes dos modelos.");
     setChaves(usadas);
     setNovas({});
     setMembros(entram);
@@ -134,6 +184,9 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
           ))}
         </select>
         <label className="marca">
+          <input type="checkbox" checked={debate} onChange={(e) => setDebate(e.target.checked)} /> Debate: depois da primeira rodada, cada modelo lê os outros e revisa a própria resposta antes do juiz (pensam juntos; dobra as chamadas)
+        </label>
+        <label className="marca">
           <input type="checkbox" checked={sempre} onChange={(e) => setSempre(e.target.checked)} /> Reunir o conselho em toda mensagem (gasta mais do limite grátis)
         </label>
       </div>
@@ -161,6 +214,37 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
         )}
       </div>
       {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
+      {salvo && (
+        <div className="bateria">
+          <h4>Bateria de testes</h4>
+          <p className="note">Faz as mesmas perguntas (contas, lógica, fatos) ao juiz sozinho e ao conselho e confere as respostas por máquina, para você ver se juntar os modelos melhora mesmo. Usa as suas chaves e o limite grátis.</p>
+          <div className="linha-form">
+            <select aria-label="Quantas perguntas" value={nq} onChange={(e) => setNq(Number(e.target.value))} disabled={bat.fazendo}>
+              {[3, 5, 8].map((n) => <option key={n} value={n}>{n} perguntas</option>)}
+            </select>
+            {!bat.fazendo && !conf && <button type="button" className="ask" onClick={() => setConf(true)}>Rodar bateria</button>}
+            {conf && !bat.fazendo && (
+              <>
+                <button type="button" className="ask" onClick={() => void rodarBateria()}>Confirmar: gasta ~{custoEstimado(nq, membros.length, debate)} chamadas dos provedores</button>
+                <button type="button" className="ask" onClick={() => setConf(false)}>Cancelar</button>
+              </>
+            )}
+            {bat.fazendo && <button type="button" className="ask" onClick={() => parar.current?.abort()}>Parar</button>}
+          </div>
+          {bat.passo && <p className="note" role="status">{bat.passo}</p>}
+          {bat.placar.some((p) => p.total) && (
+            <table className="placar">
+              <caption>Resultado (acertos no formato conferível)</caption>
+              <thead><tr><th scope="col">Quem respondeu</th><th scope="col">Acertos</th><th scope="col">Sem resposta</th><th scope="col">Tempo médio</th></tr></thead>
+              <tbody>
+                {bat.placar.map((p) => (
+                  <tr key={p.rotulo}><th scope="row">{p.rotulo}</th><td>{p.acertos} de {p.total}</td><td>{p.semResposta}</td><td>{(p.msMedio / 1000).toFixed(1)} s</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      )}
       <p className="note">As chaves ficam só neste navegador: não entram no backup nem no cofre, e o servidor do MAXIMUS só as repassa a cada provedor, sem guardar. Cada pergunta difícil faz uma chamada por modelo mais a do juiz, então o limite diário grátis dos provedores acaba mais rápido; se um modelo falhar, o conselho segue com os outros.</p>
     </article>
   );

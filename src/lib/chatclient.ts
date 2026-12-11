@@ -5,7 +5,7 @@ import { lerLocal } from "./llmlocal";
 export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; profilePatch?: Partial<Profile> };
 export type Ouvintes = {
   /** rascunho ou revisão começou */
-  etapa?: (n: "rascunho" | "revisao" | "conselho" | "sintese") => void;
+  etapa?: (n: "rascunho" | "revisao" | "conselho" | "debate" | "sintese") => void;
   /** conselho de IAs: um modelo terminou a sua resposta */
   voz?: (nome: string, texto: string) => void;
   /** raciocínio enviado pelo provedor (pode nunca vir) */
@@ -22,16 +22,16 @@ export type Ouvintes = {
  * Lê /api/chat/stream (NDJSON). Devolve o evento "fim". Lança erro se a conexão falhar ou o fluxo acabar sem "fim";
  * quem chama usa então o cérebro local, no navegador.
  */
-export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: AbortSignal): Promise<RespostaChat> {
+export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: AbortSignal, cabecalhos?: Record<string, string>): Promise<RespostaChat> {
   // Sem chave de provedor, mas com o modelo do navegador ligado: a conversa nem sai do aparelho.
-  const noNavegador = !temIA() ? lerLocal() : null;
+  const noNavegador = !cabecalhos && !temIA() ? lerLocal() : null;
   if (noNavegador) {
     const { conversarNoNavegador } = await import("./chatlocal");
     return conversarNoNavegador(payload, noNavegador, on, signal);
   }
   const res = await fetch("/api/chat/stream", {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...cabecalhosIA() },
+    headers: { "Content-Type": "application/json", ...(cabecalhos ?? cabecalhosIA()) },
     body: JSON.stringify(payload),
     credentials: "same-origin",
     signal,
@@ -52,7 +52,7 @@ export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: 
     }
     switch (e.t) {
       case "e":
-        if (e.n === "rascunho" || e.n === "revisao" || e.n === "conselho" || e.n === "sintese") on.etapa?.(e.n);
+        if (e.n === "rascunho" || e.n === "revisao" || e.n === "conselho" || e.n === "debate" || e.n === "sintese") on.etapa?.(e.n);
         break;
       case "v":
         if (typeof e.n === "string" && typeof e.s === "string") on.voz?.(e.n.slice(0, 40), e.s.slice(0, 1500));

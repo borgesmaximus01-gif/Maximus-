@@ -1221,3 +1221,8 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .rotulo-prov { flex: 1 1 100%; font-size: 0.86rem; color: var(--text); }
 .rotulo-prov a { margin-left: 8px; font-size: 0.78rem; }
 .marca { flex: 1 1 100%; display: flex; gap: 8px; align-items: center; font-size: 0.82rem; color: #b9b2a3; }
+.bateria { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-strong); display: grid; gap: 8px; }
+.bateria h4 { font-weight: 500; margin: 0; }
+.placar { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.placar caption { text-align: left; color: #b9b2a3; padding-bottom: 6px; }
+.placar th, .placar td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line-strong); font-weight: 400; }

@@ -5,7 +5,7 @@ import type { sanitizeRequest } from "@/lib/security";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { semPensamento } from "@/lib/pensamento";
 import { ErroProvedor, avisoDoErro } from "@/lib/cerebroia";
-import { cerebroUnico, conselhoDosCabecalhos, deveReunir, mensagensSintese, reunirVozes, type ConselhoServidor } from "@/lib/conselho";
+import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, reunirVozes, type ConselhoServidor } from "@/lib/conselho";
 import { conversarUmaVez } from "@/lib/llmstream";
 
 export const runtime = "nodejs";
@@ -81,8 +81,10 @@ async function askModel(cfg: Cfg, body: ReturnType<typeof sanitizeRequest>, cons
     const base: Msg[] = [{ role: "system", content: sistema }, ...body.messages];
     if (conselho && deveReunir(conselho, ultima)) {
       // Vários modelos respondem juntos; o juiz confere e escreve a resposta final.
-      const { respostas, erros } = await reunirVozes(conselho, base, ctrl.signal, 3000);
-      if (!respostas.length) throw erros[0] ?? new Error("sem resposta");
+      const r1 = await reunirVozes(conselho, base, ctrl.signal, 3000, undefined, conselho.debate ? 45_000 : 65_000);
+      let respostas = r1.respostas;
+      if (!respostas.length) throw r1.erros[0] ?? new Error("sem resposta");
+      if (conselho.debate && respostas.length > 1) respostas = await debaterVozes(conselho, base, respostas, ctrl.signal, 2400, undefined, 30_000);
       if (respostas.length === 1) return respostas[0].texto.slice(0, 4000);
       try {
         const final = await conversarUmaVez(conselho.juiz.key, mensagensSintese(base, respostas), ctrl.signal, 2700, 4000, conselho.juiz.cfg);
