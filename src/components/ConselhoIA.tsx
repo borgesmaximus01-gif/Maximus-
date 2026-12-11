@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PROVEDORES, lerCerebro, type ProvedorId } from "@/lib/cerebroia";
+import { PROVEDORES, SEM_CHAVE, lerCerebro, type ProvedorId } from "@/lib/cerebroia";
 import { conversarEmFluxo } from "@/lib/chatclient";
-import { MAX_MEMBROS, cabecalhoDoConselho, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
+import { MAX_MEMBROS, cabecalhoDoConselho, comIaAberta, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
 import { QUESTOES, acertou, custoEstimado, pergunta, type Placar } from "@/lib/bateria";
 
 const IDS = Object.keys(PROVEDORES) as ProvedorId[];
@@ -52,7 +52,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
     }
   }, []);
 
-  const chavesTodas: Chaves = { ...chaves };
+  const chavesTodas: Chaves = { ...chaves, aberta: SEM_CHAVE };
   for (const id of IDS) {
     const n = novas[id]?.trim();
     if (n && CHAVE_OK.test(n)) chavesTodas[id] = n;
@@ -163,6 +163,17 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
     }
   };
 
+  const ligarAberta = () => {
+    const c = comIaAberta(lerConselho());
+    if (!salvarConselho(c)) return setMsg("Não consegui guardar a configuração neste navegador.");
+    setChaves(c.chaves);
+    setMembros(c.membros);
+    setJuiz(c.juiz);
+    setSalvo(true);
+    onToast("IA aberta ligada. Testando…");
+    void testar();
+  };
+
   const salvar = () => {
     if (!entram.length) return setMsg("Cole ao menos uma chave e marque ao menos um modelo dela.");
     const usadas: Chaves = {};
@@ -187,17 +198,28 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
       <p>
         Junte vários modelos (Nemotron 3 Ultra, Kimi K2 e Ling de 1 trilhão, GPT-OSS, Gemini) como se fossem um só. Eles respondem à mesma pergunta ao mesmo tempo e o juiz, o primeiro modelo, confere o que divergir e escreve uma resposta única. Vale para o chat, para as ordens aos agentes e para o Estúdio 3D. Cada provedor pede só uma conta grátis, sem cartão.
       </p>
+      <div className="linha-form">
+        <button type="button" className="ask" onClick={ligarAberta}>Ligar a IA aberta agora (sem chave)</button>
+        <span className="note">Um toque e o MAXIMUS passa a pensar em qualquer assunto, não só em contas. É um serviço aberto de terceiros: pode ficar lento e o que você pergunta passa por ele. Para os modelos grandes (Nemotron, GPT-OSS 120B, Kimi e Ling de 1 trilhão), cole abaixo a sua chave grátis da NVIDIA ou do OpenRouter e toque em “Montar conselho completo”.</span>
+      </div>
       <div className="grupo-conselho">
         {IDS.map((id) => {
           const P = PROVEDORES[id];
           const tem = Boolean(chavesTodas[id]);
+          const semChave = "semChave" in P;
           return (
             <section key={id} aria-label={P.nome}>
               <div className="linha-form">
+                {semChave ? (
+                  <p className="rotulo-prov">{P.nome}: não pede chave. Marque abaixo para incluir no conselho.</p>
+                ) : (
+                <>
                 <label className="rotulo-prov" htmlFor={`chave-${id}`}>
                   {P.nome} <a href={P.onde} target="_blank" rel="noopener noreferrer">criar chave grátis</a>
                 </label>
                 <input id={`chave-${id}`} type="password" value={novas[id] ?? ""} onChange={(e) => setNovas((n) => ({ ...n, [id]: e.target.value }))} placeholder={chaves[id] ? "Chave salva (cole outra para trocar)" : "Chave da API"} autoComplete="off" spellCheck={false} />
+                </>
+                )}
               </div>
               {tem && (
                 <div className="chips-modelo" role="group" aria-label={`Modelos de ${P.nome}`}>

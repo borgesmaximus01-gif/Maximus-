@@ -8,6 +8,8 @@ import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
 import { estilo } from "@/lib/estilo";
+import { montarAula, type AulaPronta } from "@/lib/aulaLivre";
+import { PALCO_VAZIO, definirPalco, limparPalco } from "@/lib/aulaPalco";
 
 type Props = {
   state: State;
@@ -16,22 +18,73 @@ type Props = {
   hojeIso: string;
   /** curso pedido por comando ("comece a aula de sono") */
   cursoInicial?: string;
+  /** tema livre pedido por comando ("me ensina sobre buracos negros"): a aula é montada na hora */
+  temaInicial?: string;
   speak?: (t: string) => void;
 };
 
 const reduzido = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, speak }: Props) {
+export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, temaInicial, speak }: Props) {
   const [id, setId] = useState<string | null>(cursoInicial && CURSO_MAP[cursoInicial] ? cursoInicial : null);
   useEffect(() => {
     if (cursoInicial && CURSO_MAP[cursoInicial]) setId(cursoInicial);
   }, [cursoInicial]);
-  const curso = id ? CURSO_MAP[id] : null;
+  const [tema, setTema] = useState("");
+  const [gerando, setGerando] = useState(false);
+  const [erro, setErro] = useState("");
+  const [livre, setLivre] = useState<AulaPronta | null>(null);
+  const cancelar = useRef<AbortController | null>(null);
+  useEffect(() => () => cancelar.current?.abort(), []);
+  const curso = livre ? livre.curso : id ? CURSO_MAP[id] : null;
+  // sala vazia (quadro convidando a digitar um tema) enquanto nenhuma aula está aberta
+  useEffect(() => {
+    if (!curso) definirPalco({ ...PALCO_VAZIO });
+  }, [curso]);
+
+  const gerar = async (t: string = tema) => {
+    setErro("");
+    setGerando(true);
+    definirPalco({ ...PALCO_VAZIO, titulo: t.trim().slice(0, 80) || PALCO_VAZIO.titulo, linhas: ["O professor está preparando a aula…"], falando: false });
+    const ctrl = new AbortController();
+    cancelar.current = ctrl;
+    try {
+      setLivre(await montarAula(t, ctrl.signal));
+    } catch (e) {
+      setErro(ctrl.signal.aborted ? "" : (e as Error).message || "Não consegui montar a aula.");
+      definirPalco({ ...PALCO_VAZIO });
+    } finally {
+      setGerando(false);
+    }
+  };
+
+  const feito = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!temaInicial || feito.current === temaInicial) return;
+    feito.current = temaInicial;
+    setTema(temaInicial);
+    void gerar(temaInicial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [temaInicial]);
 
   if (!curso) {
     return (
       <div className="panel" role="tabpanel">
-        <p className="lead">Aulas curtas, ao vivo: o professor fala, o quadro mostra os pontos e você responde antes de seguir. Cada aula leva de 10 a 15 minutos.</p>
+        <p className="lead">Diga o tema e o professor monta a aula: ele fala, escreve no quadro da sala 3D e pergunta antes de seguir. Serve para qualquer assunto.</p>
+        <form
+          className="linha-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!gerando && tema.trim().length >= 2) void gerar();
+          }}
+        >
+          <input value={tema} onChange={(e) => setTema(e.target.value)} maxLength={120} placeholder="Ex.: fotossíntese, Revolução Francesa, juros compostos…" aria-label="Tema da aula" disabled={gerando} />
+          <button type="submit" className="ask" disabled={gerando || tema.trim().length < 2}>
+            {gerando ? "Preparando a aula…" : "Montar a aula"}
+          </button>
+        </form>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+        <h3 className="sec">Aulas prontas</h3>
         <ul className="ledger cursos">
           {CURSOS.map((c) => {
             const nota = state.aulas[c.id];
@@ -56,10 +109,10 @@ export default function Aula({ state, onChange, onAsk, hojeIso, cursoInicial, sp
       </div>
     );
   }
-  return <Lesson key={curso.id} curso={curso} state={state} onChange={onChange} onAsk={onAsk} hojeIso={hojeIso} onExit={() => setId(null)} speak={speak} />;
+  return <Lesson key={curso.id} curso={curso} origem={livre ? livre.origem : "pronta"} aviso={livre?.aviso} state={state} onChange={onChange} onAsk={onAsk} hojeIso={hojeIso} onExit={() => { setId(null); setLivre(null); }} speak={speak} />;
 }
 
-function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit, speak }: { curso: Curso; state: State; onChange: Props["onChange"]; onAsk: Props["onAsk"]; hojeIso: string; onExit: () => void; speak?: (t: string) => void }) {
+function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit, speak }: { curso: Curso; origem: "ia" | "wikipedia" | "pronta"; aviso?: string; state: State; onChange: Props["onChange"]; onAsk: Props["onAsk"]; hojeIso: string; onExit: () => void; speak?: (t: string) => void }) {
   const [i, setI] = useState(0);
   const [fala, setFala] = useState(0); // caracteres já "ditos"
   const [ponto, setPonto] = useState(0); // itens do quadro já escritos
@@ -96,6 +149,11 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit, speak }: { cur
 
   const falou = fala >= passo.fala.length;
   const quadroPronto = ponto >= passo.quadro.length;
+  // a sala 3D mostra o mesmo passo: título e pontos no quadro, professor falando enquanto a fala aparece
+  useEffect(() => {
+    definirPalco({ ativo: true, titulo: passo.titulo, linhas: passo.quadro.slice(0, ponto), falando: !falou && !fim, passo: i, total: curso.passos.length });
+  }, [passo, ponto, falou, fim, i, curso.passos.length]);
+  useEffect(() => () => limparPalco(), []);
   const total = curso.passos.length;
   const nota = notaFinal(acertos, total);
 
@@ -150,6 +208,12 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit, speak }: { cur
         </span>
       </div>
 
+      {origem !== "pronta" && (
+        <p className="note">
+          {origem === "ia" ? "Aula escrita pela sua IA a partir do tema. Confira fatos importantes em outra fonte." : "Aula montada a partir do verbete da Wikipédia, sem IA: o professor lê o texto e as perguntas são de completar."}
+          {aviso ? ` ${aviso}` : ""}
+        </p>
+      )}
       <section className="prof" aria-live="polite">
         <header>
           <b>{prof}</b>

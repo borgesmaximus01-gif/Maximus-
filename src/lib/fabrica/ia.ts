@@ -3,7 +3,7 @@ import { metodoDe } from "../agentesMetodo";
 
 /** Pedidos de escrita da Fábrica para o modelo de IA. Os prompts ficam no servidor; o navegador só manda a tarefa e os dados. */
 
-export const TAREFAS = ["ideias", "roteiro", "titulos", "capitulo", "aula", "pagina", "copy", "honesto", "resposta"] as const;
+export const TAREFAS = ["ideias", "roteiro", "titulos", "capitulo", "aula", "pagina", "copy", "honesto", "resposta", "aulaviva"] as const;
 export type Tarefa = (typeof TAREFAS)[number];
 
 /** Qual agente do Império assina cada tarefa. */
@@ -17,6 +17,7 @@ export const AGENTE_DA_TAREFA: Record<Tarefa, string> = {
   copy: "royal",
   honesto: "royal",
   resposta: "courage",
+  aulaviva: "logos",
 };
 
 export const CAMPO_CURTO = 400;
@@ -62,6 +63,7 @@ const PEDIDOS: Record<Tarefa, (d: Record<string, string>) => string> = {
   pagina: (d) => `Melhore a página de vendas abaixo mantendo a verdade: corte exageros, deixe os benefícios concretos e a linguagem simples, e mantenha as seções. Não acrescente promessas, números ou depoimentos que não estejam no texto. Mantenha o Markdown.\n\n${v(d, "texto")}`,
   copy: (d) => `Escreva ${v(d, "tipo", "um post")} para ${v(d, "canal", "Instagram")} sobre "${v(d, "produto")}" para ${v(d, "publico", "o público")}. Dor principal: ${v(d, "dor")}. Benefício: ${v(d, "beneficio")}. Oferta: ${v(d, "oferta", "sem oferta; só conteúdo")}. Pedido final: ${v(d, "cta", "saiba mais no link")}. Entregue 3 variações curtas, separadas por "---".`,
   honesto: (d) => `Reescreva o texto abaixo para que seja persuasivo e verdadeiro: tire promessas de resultado ou ganho, escassez inventada, números sem fonte e superlativos sem prova; troque por benefícios concretos, o que a pessoa recebe e como a compra é protegida. Mantenha o tamanho e o tom. Entregue só o texto novo.\n\n${v(d, "texto")}`,
+  aulaviva: (d) => `Monte uma aula curta, ao vivo, sobre "${v(d, "tema")}" para ${v(d, "publico", "um adulto que nunca estudou o assunto")}. Responda SOMENTE com um objeto JSON (sem texto antes ou depois, sem crases) neste formato: {"titulo":"...","resumo":"uma frase","passos":[{"titulo":"...","fala":"o que o professor diz, em 2 a 4 frases curtas, em voz natural","quadro":["2 a 4 pontos curtos para o quadro, até 80 caracteres cada"],"pergunta":{"texto":"...","opcoes":["A","B","C"],"certa":0,"porque":"explicação de 1 ou 2 frases"}}]}. Use de 5 a 6 passos: comece pelo porquê do assunto, vá do simples ao complexo, use um exemplo concreto e feche com o que fazer a seguir. Cada pergunta tem exatamente 3 opções e "certa" é o número (0, 1 ou 2) da opção correta; varie a posição da certa. Ensine de verdade: explique o raciocínio, não só liste fatos. Seja preciso: não invente datas, números, nomes nem citações; se algo for debatido ou incerto, diga isso na fala.`,
   resposta: (d) => `Um possível cliente de "${v(d, "produto")}" escreveu: "${v(d, "mensagem")}". Escreva a resposta, curta (até 90 palavras), honesta e cordial: entenda o que ele sente, responda o que sabe sem inventar, não pressione e deixe fácil dizer não. Termine com uma pergunta aberta.`,
 };
 
@@ -80,4 +82,4 @@ export function mensagensDaFabrica(tarefa: Tarefa, dados: Record<string, string>
 }
 
 /** Tokens pedidos por tarefa: capítulos e páginas precisam de mais espaço que listas curtas. */
-export const TOKENS: Record<Tarefa, number> = { ideias: 1400, roteiro: 2600, titulos: 600, capitulo: 3200, aula: 2200, pagina: 3000, copy: 1400, honesto: 2200, resposta: 500 };
+export const TOKENS: Record<Tarefa, number> = { ideias: 1400, roteiro: 2600, titulos: 600, capitulo: 3200, aula: 2200, pagina: 3000, copy: 1400, honesto: 2200, resposta: 500, aulaviva: 3600 };

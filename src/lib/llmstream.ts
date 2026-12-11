@@ -3,7 +3,7 @@
  * O texto vem em `choices[0].delta.content`. Alguns provedores também enviam o raciocínio do modelo em
  * `delta.reasoning_content` ou `delta.reasoning`; quando vier, é repassado, quando não vier, não se inventa nada.
  */
-import { ErroProvedor } from "./cerebroia";
+import { ErroProvedor, SEM_CHAVE } from "./cerebroia";
 import { semPensamento, separadorPensamento } from "./pensamento";
 
 export type Pedaco = { k: "d" | "r"; s: string };
@@ -19,7 +19,7 @@ export function llmConfig(): Cfg {
 /** POST ao provedor; se ele recusar o pedido de raciocínio extra (400), tenta de novo sem ele. */
 async function postar(cfg: Cfg, key: string, corpo: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
   const envia = (extra?: Record<string, unknown>) =>
-    fetch(`${cfg.base}/chat/completions`, { method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ ...extra, ...corpo }) });
+    fetch(`${cfg.base}/chat/completions`, { method: "POST", signal, headers: { "Content-Type": "application/json", ...(key === SEM_CHAVE ? {} : { Authorization: `Bearer ${key}` }) }, body: JSON.stringify({ ...extra, ...corpo }) });
   const r = await envia(cfg.extra);
   if (r.status === 400 && cfg.extra && Object.keys(cfg.extra).length) {
     await r.body?.cancel().catch(() => {});

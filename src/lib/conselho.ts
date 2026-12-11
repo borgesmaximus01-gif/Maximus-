@@ -1,5 +1,5 @@
 import { z } from "./zod";
-import { PROVEDORES, cabecalhosCerebro, cerebroDosCabecalhos, extraRaciocinio, lerCerebro, type ProvedorId } from "./cerebroia";
+import { PROVEDORES, SEM_CHAVE, cabecalhosCerebro, cerebroDosCabecalhos, extraRaciocinio, lerCerebro, type ProvedorId } from "./cerebroia";
 import { conversarEmFluxo, llmConfig, type Cfg } from "./llmstream";
 
 /**
@@ -11,12 +11,12 @@ import { conversarEmFluxo, llmConfig, type Cfg } from "./llmstream";
 export const H_CONSELHO = "x-maximus-conselho";
 export const MAX_MEMBROS = 6;
 
-const PROVS = ["openrouter", "nvidia", "groq", "gemini"] as const;
+const PROVS = ["openrouter", "nvidia", "groq", "gemini", "aberta"] as const;
 const modeloRe = /^[A-Za-z0-9._:/-]{1,80}$/;
 const chaveRe = /^[\x21-\x7e]{8,200}$/;
 const Membro = z.object({ p: z.enum(PROVS), m: z.string().regex(modeloRe) }).strict();
 export type Membro = z.infer<typeof Membro>;
-const Chaves = z.object({ openrouter: z.string().regex(chaveRe).optional(), nvidia: z.string().regex(chaveRe).optional(), groq: z.string().regex(chaveRe).optional(), gemini: z.string().regex(chaveRe).optional() }).strict();
+const Chaves = z.object({ openrouter: z.string().regex(chaveRe).optional(), nvidia: z.string().regex(chaveRe).optional(), groq: z.string().regex(chaveRe).optional(), gemini: z.string().regex(chaveRe).optional(), aberta: z.string().regex(chaveRe).optional() }).strict();
 export type Chaves = z.infer<typeof Chaves>;
 
 /** O que o navegador guarda. */
@@ -34,11 +34,15 @@ export const PREFERIDOS: Membro[] = [
   { p: "openrouter", m: "moonshotai/kimi-k2:free" },
   { p: "nvidia", m: "deepseek-ai/deepseek-v4-pro-0813" },
   { p: "groq", m: "openai/gpt-oss-120b" },
+  { p: "nvidia", m: "openai/gpt-oss-120b" },
+  { p: "openrouter", m: "openai/gpt-oss-120b:free" },
+  { p: "nvidia", m: "moonshotai/kimi-k2-instruct" },
   { p: "gemini", m: "gemini-flash-latest" },
   { p: "nvidia", m: "moonshotai/kimi-k3" },
   { p: "nvidia", m: "moonshotai/kimi-k2-thinking" },
   { p: "openrouter", m: "nvidia/nemotron-3-super-120b-a12b:free" },
   { p: "nvidia", m: "nvidia/nemotron-3-super-120b-a12b" },
+  { p: "aberta", m: "openai" },
 ];
 
 /** O mesmo modelo por dois provedores não acrescenta uma voz nova. */
@@ -275,4 +279,15 @@ Escreva a resposta final, a melhor possível:
 export function mensagensSintese(base: Msg[], respostas: Resposta[]): Msg[] {
   const bloco = respostas.map((r, i) => `[Especialista ${i + 1}: ${r.rotulo}]\n${r.texto}`).join("\n\n");
   return [...base, { role: "user", content: `${SINTESE_PROMPT}\n\nRESPOSTAS DOS ESPECIALISTAS:\n\n${bloco}` }];
+}
+
+/**
+ * "Ligar a IA aberta": um toque, sem chave e sem conta. Entra no conselho que já existe (ou cria um só com ela).
+ * É um serviço de terceiros, aberto e gratuito: pode ficar lento ou sair do ar, e o que você pergunta passa por ele.
+ */
+export function comIaAberta(atual: Conselho | null): Conselho {
+  const m: Membro = { p: "aberta", m: PROVEDORES.aberta.modelo };
+  if (!atual) return { chaves: { aberta: SEM_CHAVE }, membros: [m], sempre: false };
+  const membros = atual.membros.some((x) => x.p === m.p && x.m === m.m) ? atual.membros : [...atual.membros, m].slice(-MAX_MEMBROS);
+  return { ...atual, chaves: { ...atual.chaves, aberta: SEM_CHAVE }, membros };
 }
