@@ -7,13 +7,25 @@ import { ErroProvedor } from "./cerebroia";
 import { semPensamento, separadorPensamento } from "./pensamento";
 
 export type Pedaco = { k: "d" | "r"; s: string };
-export type Cfg = { base: string; model: string };
+export type Cfg = { base: string; model: string; /** pedido de raciocínio profundo, no formato do provedor */ extra?: Record<string, unknown> };
 
 export function llmConfig(): Cfg {
   return {
     base: process.env.MAXIMUS_LLM_BASE_URL || "https://ai-gateway.vercel.sh/v1",
     model: process.env.MAXIMUS_MODEL || "anthropic/claude-sonnet-4.5",
   };
+}
+
+/** POST ao provedor; se ele recusar o pedido de raciocínio extra (400), tenta de novo sem ele. */
+async function postar(cfg: Cfg, key: string, corpo: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
+  const envia = (extra?: Record<string, unknown>) =>
+    fetch(`${cfg.base}/chat/completions`, { method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ ...extra, ...corpo }) });
+  const r = await envia(cfg.extra);
+  if (r.status === 400 && cfg.extra && Object.keys(cfg.extra).length) {
+    await r.body?.cancel().catch(() => {});
+    return envia();
+  }
+  return r;
 }
 
 type Msg = { role: "system" | "user" | "assistant"; content: string };
@@ -62,26 +74,14 @@ export async function* lerSse(corpo: ReadableStream<Uint8Array>, maxBytes = 200_
 }
 
 export async function* conversarEmFluxo(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number, cfg: Cfg = llmConfig()): AsyncGenerator<Pedaco> {
-  const { base, model } = cfg;
-  const res = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, max_tokens: maxTokens, temperature: 0.6, stream: true, messages }),
-  });
+  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, stream: true, messages }, signal);
   if (!res.ok || !res.body) throw new ErroProvedor(res.status);
   yield* lerSse(res.body);
 }
 
 /** Chamada comum (sem fluxo) ao modelo. Devolve o texto, cortado em `max` caracteres. */
 export async function conversarUmaVez(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number, max = 6000, cfg: Cfg = llmConfig()): Promise<string> {
-  const { base, model } = cfg;
-  const res = await fetch(`${base}/chat/completions`, {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-    body: JSON.stringify({ model, max_tokens: maxTokens, temperature: 0.4, messages }),
-  });
+  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: 0.4, messages }, signal);
   if (!res.ok) throw new ErroProvedor(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
   const t = data.choices?.[0]?.message?.content;

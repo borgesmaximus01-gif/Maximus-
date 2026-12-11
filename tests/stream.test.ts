@@ -247,3 +247,41 @@ describe("Cérebro de IA próprio (chave grátis do usuário, nos cabeçalhos)",
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("pensar fundo (raciocínio)", () => {
+  const H = { "x-maximus-ia": "openrouter", "x-maximus-modelo": "nvidia/nemotron-3-ultra-550b-a55b:free", "x-maximus-chave": "sk-or-v1-abcdef123" };
+
+  it("pede raciocínio alto ao OpenRouter e manda o modo de pensamento no prompt", async () => {
+    const fetchMock = vi.fn(async () => sse(["ok"]));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load();
+    await eventos(await post(route, body(), H));
+    const sent = JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+    expect(sent.reasoning).toEqual({ effort: "high" });
+    expect(sent.model).toBe("nvidia/nemotron-3-ultra-550b-a55b:free");
+    expect(sent.messages[0].content).toContain("Modo de pensamento");
+    expect(sent.max_tokens).toBeGreaterThanOrEqual(3000);
+  });
+
+  it("se o provedor recusar o pedido de raciocínio (400), refaz a chamada sem ele", async () => {
+    let c = 0;
+    const fetchMock = vi.fn(async () => (++c === 1 ? new Response("{}", { status: 400 }) : sse(["resposta"])));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load();
+    const ev = await eventos(await post(route, body(), H));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(JSON.parse((fetchMock.mock.calls[1] as unknown as [string, RequestInit])[1].body as string).reasoning).toBeUndefined();
+    expect(ev[ev.length - 1]).toMatchObject({ t: "fim", source: "llm", text: "resposta" });
+  });
+
+  it("Groq só recebe reasoning_effort em modelos gpt-oss", async () => {
+    const fetchMock = vi.fn(async () => sse(["ok"]));
+    vi.stubGlobal("fetch", fetchMock);
+    const route = await load();
+    await eventos(await post(route, body(), { "x-maximus-ia": "groq", "x-maximus-modelo": "llama-3.3-70b-versatile", "x-maximus-chave": "gsk_abcdef123456" }));
+    await eventos(await post(route, body(), { "x-maximus-ia": "groq", "x-maximus-modelo": "openai/gpt-oss-120b", "x-maximus-chave": "gsk_abcdef123456" }));
+    const b = (i: number) => JSON.parse((fetchMock.mock.calls[i] as unknown as [string, RequestInit])[1].body as string);
+    expect(b(0).reasoning_effort).toBeUndefined();
+    expect(b(1).reasoning_effort).toBe("high");
+  });
+});

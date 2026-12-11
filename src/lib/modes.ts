@@ -219,8 +219,14 @@ export function buildSystemPrompt(mode: ModeId, profile?: Profile, goals?: Goal[
 }
 
 /** Segundo passo do raciocínio: o modelo critica o próprio rascunho e entrega a versão final. */
+/** Anexado ao prompt nas chamadas ao modelo: faz o rascunho ser um pensamento de verdade, não uma resposta de primeira. */
+export const PENSAR_PRIMEIRO =
+  "Modo de pensamento: antes de responder, pense como uma pessoa cuidadosa e experiente, por dentro. (1) Reformule a pergunta com as suas palavras e ache o que realmente se quer saber. (2) Liste o que você sabe e o que falta. " +
+  "(3) Escolha um caminho e desenvolva-o; em contas e lógica, escreva cada passo. (4) Desconfie da própria conclusão: teste com um exemplo, refaça por outro caminho ou procure o erro mais provável. (5) Só então escreva a resposta, começando por ela. " +
+  "Cumprimentos e perguntas triviais de uma linha dispensam isso: responda direto.";
+
 export const CRITIQUE_PROMPT =
   "Revise sua resposta anterior como um editor e um conferente rigoroso. (1) Corretude: refaça as contas e confira cada fato; corrija o que estiver errado e tire o que você não sabe sustentar. " +
   "(2) Responde a pergunta feita, logo na primeira frase? Se não, reescreva começando pela resposta. (3) Simplicidade: troque jargão por palavras comuns, corte enrolação, explicações óbvias e elogio sem fato; pergunta simples fica em uma a três frases. " +
   "(4) Se o usuário pediu validação, deixe um veredito claro. Mantenha o tom sereno, sincero e firme do MAXIMUS. Só feche com uma ordem para as próximas 24 horas quando o assunto for plano, hábito, decisão ou meta; em perguntas de fato, não. " +
-  "Entregue apenas a versão final, sem mencionar esta revisão.";
+  "A versão final não mostra o rascunho nem as tentativas: traz só a resposta e as razões essenciais, em passos curtos. Entregue apenas a versão final, sem mencionar esta revisão.";

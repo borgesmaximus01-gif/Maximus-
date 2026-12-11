@@ -1205,3 +1205,14 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 
 /* ----------------------------------------------------------------- pixel art no palco 3D */
 .stage canvas { image-rendering: pixelated; image-rendering: crisp-edges; }
+
+/* Modelos sugeridos do Cérebro de IA: o principal em destaque */
+.chips-modelo { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-modelo { display: grid; gap: 2px; text-align: left; padding: 8px 12px; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line-strong); color: var(--text); cursor: pointer; min-height: 44px; font: inherit; }
+.chip-modelo b { font-weight: 500; font-size: 0.86rem; }
+.chip-modelo span { font-size: 0.74rem; color: #b9b2a3; }
+.chip-modelo em { font-style: normal; font-size: 0.68rem; color: var(--gold); letter-spacing: 0.04em; }
+.chip-modelo.principal { border-color: var(--gold); box-shadow: inset 0 0 0 1px rgba(230, 187, 90, 0.35); }
+.chip-modelo.ativo { background: rgba(230, 187, 90, 0.14); border-color: var(--gold); }
+.chip-modelo:hover { border-color: var(--gold); }
+.chip-modelo:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

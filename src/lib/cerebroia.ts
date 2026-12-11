@@ -10,29 +10,32 @@ export const H_PROV = "x-maximus-ia";
 export const H_MODELO = "x-maximus-modelo";
 export const H_CHAVE = "x-maximus-chave";
 
-type Sugestao = { id: string; rotulo: string };
+type Sugestao = { id: string; rotulo: string; params: string; principal?: boolean };
 export const PROVEDORES = {
   openrouter: {
-    nome: "OpenRouter (Nemotron grátis)",
+    nome: "OpenRouter (grátis, com Nemotron)",
     base: "https://openrouter.ai/api/v1",
-    modelo: "nvidia/nemotron-3-super-120b-a12b:free",
+    modelo: "nvidia/nemotron-3-ultra-550b-a55b:free",
     sugestoes: [
-      { id: "nvidia/nemotron-3-super-120b-a12b:free", rotulo: "Nemotron 3 Super, 120B (12B ativos), raciocina" },
-      { id: "nvidia/nemotron-3-ultra-550b-a55b:free", rotulo: "Nemotron 3 Ultra, 550B (55B ativos), o mais forte" },
-      { id: "nvidia/nemotron-3.5-lightning:free", rotulo: "Nemotron 3.5 Lightning, 30B (3B ativos), rápido" },
-      { id: "nvidia/nemotron-3-nano-30b-a3b:free", rotulo: "Nemotron 3 Nano, 30B (3B ativos)" },
-      { id: "openrouter/free", rotulo: "Qualquer modelo grátis disponível" },
+      { id: "nvidia/nemotron-3-ultra-550b-a55b:free", rotulo: "Nemotron 3 Ultra", params: "550B (55B ativos)", principal: true },
+      { id: "nvidia/nemotron-3-super-120b-a12b:free", rotulo: "Nemotron 3 Super", params: "120B (12B ativos)" },
+      { id: "inclusionai/ling-2.6-1t:free", rotulo: "Ling 2.6", params: "1T (1 trilhão)" },
+      { id: "moonshotai/kimi-k2:free", rotulo: "Kimi K2", params: "1T (32B ativos)" },
+      { id: "moonshotai/kimi-k2-thinking", rotulo: "Kimi K2 Thinking (pago, centavos)", params: "1T (32B ativos), raciocina" },
+      { id: "nvidia/nemotron-3.5-lightning:free", rotulo: "Nemotron 3.5 Lightning", params: "30B (3B ativos), rápido" },
+      { id: "openrouter/free", rotulo: "Qualquer modelo grátis do momento", params: "varia" },
     ] as Sugestao[],
     onde: "https://openrouter.ai/keys",
   },
   nvidia: {
-    nome: "NVIDIA (Nemotron direto)",
+    nome: "NVIDIA (Nemotron e Kimi direto)",
     base: "https://integrate.api.nvidia.com/v1",
-    modelo: "nvidia/nemotron-3-super-120b-a12b",
+    modelo: "nvidia/nemotron-3-ultra-550b-a55b",
     sugestoes: [
-      { id: "nvidia/nemotron-3-super-120b-a12b", rotulo: "Nemotron 3 Super, 120B (12B ativos)" },
-      { id: "nvidia/nemotron-3-ultra-550b-a55b", rotulo: "Nemotron 3 Ultra, 550B (55B ativos)" },
-      { id: "nvidia/nemotron-3-nano-30b-a3b", rotulo: "Nemotron 3 Nano, 30B (3B ativos)" },
+      { id: "nvidia/nemotron-3-ultra-550b-a55b", rotulo: "Nemotron 3 Ultra", params: "550B (55B ativos)", principal: true },
+      { id: "nvidia/nemotron-3-super-120b-a12b", rotulo: "Nemotron 3 Super", params: "120B (12B ativos)" },
+      { id: "moonshotai/kimi-k2-thinking", rotulo: "Kimi K2 Thinking", params: "1T (32B ativos), raciocina" },
+      { id: "nvidia/nemotron-3-nano-30b-a3b", rotulo: "Nemotron 3 Nano", params: "30B (3B ativos)" },
     ] as Sugestao[],
     onde: "https://build.nvidia.com/settings/api-keys",
   },
@@ -41,9 +44,9 @@ export const PROVEDORES = {
     base: "https://api.groq.com/openai/v1",
     modelo: "openai/gpt-oss-120b",
     sugestoes: [
-      { id: "openai/gpt-oss-120b", rotulo: "GPT-OSS 120B, raciocina" },
-      { id: "openai/gpt-oss-20b", rotulo: "GPT-OSS 20B, rápido" },
-      { id: "llama-3.3-70b-versatile", rotulo: "Llama 3.3 70B" },
+      { id: "openai/gpt-oss-120b", rotulo: "GPT-OSS", params: "120B, raciocina", principal: true },
+      { id: "openai/gpt-oss-20b", rotulo: "GPT-OSS", params: "20B, rápido" },
+      { id: "llama-3.3-70b-versatile", rotulo: "Llama 3.3", params: "70B" },
     ] as Sugestao[],
     onde: "https://console.groq.com/keys",
   },
@@ -52,13 +55,21 @@ export const PROVEDORES = {
     base: "https://generativelanguage.googleapis.com/v1beta/openai",
     modelo: "gemini-flash-latest",
     sugestoes: [
-      { id: "gemini-flash-latest", rotulo: "Gemini Flash (o mais novo)" },
-      { id: "gemini-2.5-flash", rotulo: "Gemini 2.5 Flash" },
-      { id: "gemini-2.5-flash-lite", rotulo: "Gemini 2.5 Flash-Lite, leve" },
+      { id: "gemini-flash-latest", rotulo: "Gemini Flash", params: "o mais novo", principal: true },
+      { id: "gemini-2.5-flash", rotulo: "Gemini 2.5 Flash", params: "raciocina" },
+      { id: "gemini-2.5-flash-lite", rotulo: "Gemini 2.5 Flash-Lite", params: "leve" },
     ] as Sugestao[],
     onde: "https://aistudio.google.com/apikey",
   },
 } as const;
+
+/** Pedido de "pensar fundo" no formato de cada provedor. Se o provedor recusar, a chamada é refeita sem isso. */
+export function extraRaciocinio(prov: keyof typeof PROVEDORES, modelo: string): Record<string, unknown> {
+  if (prov === "openrouter") return { reasoning: { effort: "high" } };
+  if (prov === "groq") return /gpt-oss/.test(modelo) ? { reasoning_effort: "high" } : {};
+  if (prov === "gemini") return { reasoning_effort: "high" };
+  return {};
+}
 export type ProvedorId = keyof typeof PROVEDORES;
 export const ehProvedor = (x: unknown): x is ProvedorId => typeof x === "string" && Object.hasOwn(PROVEDORES, x);
 
@@ -100,7 +111,7 @@ export function cabecalhosCerebro(): Record<string, string> {
 }
 
 /* ------------------------------------------------------------ servidor */
-export type CerebroServidor = { base: string; model: string; key: string; proprio: boolean };
+export type CerebroServidor = { base: string; model: string; key: string; proprio: boolean; extra: Record<string, unknown> };
 
 /**
  * Lê o cérebro do usuário dos cabeçalhos. `null`: não enviou. `"invalido"`: enviou algo fora do formato.
@@ -113,7 +124,7 @@ export function cerebroDosCabecalhos(h: Headers): CerebroServidor | null | "inva
   if (prov === null && mod === null && key === null) return null;
   const p = Cerebro.safeParse({ provedor: prov, modelo: mod, chave: key });
   if (!p.success) return "invalido";
-  return { base: PROVEDORES[p.data.provedor].base, model: p.data.modelo, key: p.data.chave, proprio: true };
+  return { base: PROVEDORES[p.data.provedor].base, model: p.data.modelo, key: p.data.chave, proprio: true, extra: extraRaciocinio(p.data.provedor, p.data.modelo) };
 }
 
 /** Erro do provedor, com o status HTTP, para a resposta poder explicar o que houve. */

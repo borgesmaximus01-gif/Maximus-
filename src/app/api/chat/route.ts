@@ -1,14 +1,16 @@
 import { NextResponse } from "next/server";
-import { CRITIQUE_PROMPT, buildSystemPrompt } from "@/lib/modes";
+import { CRITIQUE_PROMPT, PENSAR_PRIMEIRO, buildSystemPrompt } from "@/lib/modes";
 import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import type { sanitizeRequest } from "@/lib/security";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
+import { semPensamento } from "@/lib/pensamento";
 import { ErroProvedor, avisoDoErro, cerebroDosCabecalhos } from "@/lib/cerebroia";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 120;
 
-type Cfg = { base: string; model: string; key: string; proprio: boolean };
+type Cfg = { base: string; model: string; key: string; proprio: boolean; extra?: Record<string, unknown> };
 
 export async function POST(req: Request) {
   const pre = await prepararChat(req);
@@ -48,16 +50,19 @@ export const DELETE = GET;
 type Msg = { role: "system" | "user" | "assistant"; content: string };
 
 async function chatOnce(c: Cfg, messages: Msg[], signal: AbortSignal, maxTokens: number): Promise<string> {
-  const res = await fetch(`${c.base}/chat/completions`, {
-    method: "POST",
-    signal,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` },
-    body: JSON.stringify({ model: c.model, max_tokens: c.proprio ? maxTokens * 3 : maxTokens, temperature: 0.6, messages }),
-  });
+  const envia = (extra?: Record<string, unknown>) =>
+    fetch(`${c.base}/chat/completions`, {
+      method: "POST",
+      signal,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` },
+      body: JSON.stringify({ ...extra, model: c.model, max_tokens: c.proprio ? maxTokens * 3 : maxTokens, temperature: 0.6, messages }),
+    });
+  let res = await envia(c.extra);
+  if (res.status === 400 && c.extra && Object.keys(c.extra).length) res = await envia(); // o provedor não aceitou o pedido de raciocínio
   if (!res.ok) throw new ErroProvedor(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: string } }[] };
   const text = data.choices?.[0]?.message?.content;
-  return typeof text === "string" ? text.slice(0, 4000).trim() : "";
+  return typeof text === "string" ? semPensamento(text).slice(0, 4000) : "";
 }
 
 /**
@@ -66,12 +71,12 @@ async function chatOnce(c: Cfg, messages: Msg[], signal: AbortSignal, maxTokens:
  */
 async function askModel(cfg: Cfg, body: ReturnType<typeof sanitizeRequest>): Promise<string> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 45_000);
+  const timer = setTimeout(() => ctrl.abort(), 110_000);
   try {
     const ultima = body.messages[body.messages.length - 1]?.content ?? "";
-    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
+    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}`;
     const base: Msg[] = [{ role: "system", content: sistema }, ...body.messages];
-    const draft = await chatOnce(cfg, base, ctrl.signal, 700);
+    const draft = await chatOnce(cfg, base, ctrl.signal, 1000);
     if (!draft) return "";
     if (draft.length < 450) return draft; // rascunho curto já é a resposta
     try {

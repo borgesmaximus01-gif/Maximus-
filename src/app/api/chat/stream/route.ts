@@ -1,4 +1,4 @@
-import { CRITIQUE_PROMPT, buildSystemPrompt } from "@/lib/modes";
+import { CRITIQUE_PROMPT, PENSAR_PRIMEIRO, buildSystemPrompt } from "@/lib/modes";
 import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { conversarEmFluxo, llmConfig } from "@/lib/llmstream";
@@ -6,6 +6,8 @@ import { avisoDoErro, cerebroDosCabecalhos } from "@/lib/cerebroia";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Modelos que pensam fundo (Nemotron Ultra, Kimi) levam bem mais de 45 s.
+export const maxDuration = 120;
 
 /*
  * Conversa em fluxo (NDJSON, uma linha JSON por evento):
@@ -33,7 +35,7 @@ export async function POST(req: Request) {
   // Cérebro próprio do usuário (chave grátis colada em Conexões) tem prioridade sobre a chave do servidor.
   const proprio = cerebroDosCabecalhos(req.headers);
   const key = proprio && proprio !== "invalido" ? proprio.key : process.env.AI_GATEWAY_API_KEY;
-  const cfg = proprio && proprio !== "invalido" ? { base: proprio.base, model: proprio.model } : llmConfig();
+  const cfg = proprio && proprio !== "invalido" ? { base: proprio.base, model: proprio.model, extra: proprio.extra } : llmConfig();
   // Modelos que pensam (Nemotron, GPT-OSS, Gemini) gastam parte do teto em raciocínio: no cérebro próprio o teto é maior.
   const teto = (n: number) => (proprio && proprio !== "invalido" ? n * 3 : n);
   const enc = new TextEncoder();
@@ -56,17 +58,17 @@ export async function POST(req: Request) {
         if (proprio === "invalido") return fimLocal("A configuração do Cérebro de IA está fora do formato. Salve de novo em Conexões.");
         if (!key) return fimLocal();
 
-        const timer = setTimeout(() => ctrl.abort(), 45_000);
+        const timer = setTimeout(() => ctrl.abort(), 110_000);
         try {
           const ultima = body.messages[body.messages.length - 1]?.content ?? "";
-          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "");
+          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}`;
           const base = [{ role: "system" as const, content: sistema }, ...body.messages];
 
           // Etapa 1: rascunho (vai para o painel de raciocínio).
           emit({ t: "e", n: "rascunho" });
           let rascunho = "";
           let pensouAntes = false;
-          for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(700), cfg)) {
+          for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(1000), cfg)) {
             if (p.k === "r") {
               pensouAntes = true;
               emit({ t: "r", s: p.s.slice(0, 600) });

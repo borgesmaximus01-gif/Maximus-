@@ -246,7 +246,16 @@ function CerebroIA({ onToast }: { onToast: (m: string) => void }) {
           ))}
         </select>
         <input value={modelo} onChange={(e) => setModelo(e.target.value)} list="modelos-ia" placeholder="Modelo" aria-label="Nome do modelo" pattern="[A-Za-z0-9._:\/\-]{1,80}" required autoComplete="off" spellCheck={false} />
-        <datalist id="modelos-ia">{P.sugestoes.map((m) => <option key={m.id} value={m.id} label={m.rotulo} />)}</datalist>
+        <div className="chips-modelo" role="group" aria-label="Modelos sugeridos">
+          {P.sugestoes.map((m) => (
+            <button key={m.id} type="button" className={`chip-modelo${modelo === m.id ? " ativo" : ""}${"principal" in m && m.principal ? " principal" : ""}`} aria-pressed={modelo === m.id} onClick={() => setModelo(m.id)}>
+              <b>{m.rotulo}</b>
+              <span>{m.params}</span>
+              {"principal" in m && m.principal && <em>principal</em>}
+            </button>
+          ))}
+        </div>
+        <datalist id="modelos-ia">{P.sugestoes.map((m) => <option key={m.id} value={m.id} label={`${m.rotulo}, ${m.params}`} />)}</datalist>
         <input type="password" value={chave} onChange={(e) => setChave(e.target.value)} placeholder={atual ? "Chave salva (cole outra para trocar)" : "Chave da API"} aria-label="Chave da API do provedor" required={!atual} autoComplete="off" spellCheck={false} />
         <button className="ask" disabled={testando}>{testando ? "Testando…" : "Salvar e testar"}</button>
         {atual && (
