@@ -70,12 +70,12 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
       <p className="note">Responde a: {c.superior ? contratoDe(c.superior)?.nome : "você"}. Revisor: {c.revisor ? contratoDe(c.revisor)?.nome : "—"}. {c.podeReprovar ? "Pode reprovar entregas de outros." : ""}</p>
       <p className="note">Competências: {c.competencias.join(", ")}. Ferramentas: {c.ferramentas.join(", ")}.</p>
       <p className="note">Delega a: {c.delegaPara.length ? c.delegaPara.map((x) => contratoDe(x)?.nome ?? x).join(", ") : "ninguém"}. Teto: {c.chamadasPorDia} chamadas de modelo por dia.</p>
-      <p>
+      {ind.amostra === 0 ? <p className="note">Sem ordens registradas neste aparelho: os indicadores aparecem depois da primeira ordem.</p> : <p>
         Indicadores (últimas {ind.amostra} ordens deste aparelho): {ind.concluidas} concluída(s), {ind.bloqueadas} bloqueada(s), {ind.emAndamento} em andamento
         {ind.taxaAprovacao !== null ? `; aprovação na revisão ${Math.round(ind.taxaAprovacao * 100)}% (${ind.revisadas} revisada(s))` : "; nenhuma revisão conclusiva ainda"}
         {ind.retrabalhos ? `; ${ind.retrabalhos} retrabalho(s)` : ""}
         {ind.tempoMedioMs !== null ? `; tempo médio ${seg(ind.tempoMedioMs)}` : ""}.
-      </p>
+      </p>}
       {minhas.length > 0 && (
         <ul className="note">
           {minhas.slice(0, 5).map((o) => (
@@ -88,7 +88,7 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
         </ul>
       )}
       {nomeado ? (
-        <form className={css.form} onSubmit={(e) => { e.preventDefault(); delegar(); }}>
+        <form className={css.coluna} onSubmit={(e) => { e.preventDefault(); delegar(); }}>
           <input value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={300} placeholder={`Delegar a ${c.nome}`} aria-label={`Delegar tarefa a ${c.nome}`} />
           <label className="note"><input type="checkbox" checked={critica} onChange={(e) => setCritica(e.target.checked)} /> exigir revisão de {contratoDe(c.revisor ?? "honor")?.nome}</label>
           <button type="submit" className="ask" disabled={texto.trim().length < 3}>Delegar</button>
@@ -97,7 +97,7 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
         <p className="note">Auxiliar: recebe trabalho de {AGENTS[c.superior ?? ""]?.name}. Delegue ao superior.</p>
       )}
       {nomeado && c.delegaPara.length > 0 && (
-        <div className={css.form}>
+        <div className={css.coluna}>
           <p className="note">Delegação em equipe: {c.nome} reparte a ordem acima, espera as entregas e consolida (só ao escopo do cargo: {c.delegaPara.length} destino(s)).</p>
           <select value={alvo} onChange={(e) => setAlvo(e.target.value)} aria-label="Delegar a">
             <option value="">Escolha o destino</option>

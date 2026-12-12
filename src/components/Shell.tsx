@@ -72,6 +72,7 @@ import { Emblema } from "./Emblema";
 import { conversarEmFluxo } from "@/lib/chatclient";
 import { cabecalhosIA, lerConselho, membrosComChave } from "@/lib/conselho";
 import { estilo } from "@/lib/estilo";
+import { PERFIS, PERFIS_IDS, aparelhoAtual, ehPerfil, lerPerfil, salvarPerfil, type PerfilId } from "@/lib/perfilGrafico";
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
 
@@ -120,6 +121,8 @@ const hhmm = (d = new Date()) => `${String(d.getHours()).padStart(2, "0")}:${Str
 
 export default function Shell() {
   const [mode, setMode] = useState<ModeId>("jarvis");
+  const [perfilG, setPerfilG] = useState<PerfilId>("equilibrado");
+  useEffect(() => setPerfilG(lerPerfil(aparelhoAtual())), []);
   const modeNow = mode;
   const [tab, setTab] = useState<Tab>("chat");
   const [state, setState] = useState<State>(emptyState);
@@ -950,7 +953,7 @@ export default function Shell() {
       <div className="stage" aria-hidden={false}>
         {palco3d ? (
         <StageBoundary>
-          <Stage mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} atlas={tab === "lab" && atlas ? (ATLAS_MAP[atlas] ?? null) : null} onHover={setPeca} estudio={state.estudio} />
+          <Stage perfil={perfilG} mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} atlas={tab === "lab" && atlas ? (ATLAS_MAP[atlas] ?? null) : null} onHover={setPeca} estudio={state.estudio} />
         </StageBoundary>
         ) : (
           <div className="stage-loading" role="status"><span className="emblema"><Emblema size={64} /></span></div>
@@ -979,6 +982,10 @@ export default function Shell() {
           )}
           <span className={`dot ${link}`} />
           <span>{link === "llm" ? "IA conectada" : link === "local" ? "Núcleo local" : "Pronto"}</span>
+          <label className="sr-only" htmlFor="perfil-grafico">Qualidade gráfica do 3D</label>
+          <select id="perfil-grafico" className="gfx" value={perfilG} onChange={(e) => { if (ehPerfil(e.target.value)) { setPerfilG(e.target.value); salvarPerfil(e.target.value); } }} title="Qualidade gráfica do 3D (fica neste aparelho)">
+            {PERFIS_IDS.map((id) => <option key={id} value={id}>{PERFIS[id].rotulo}</option>)}
+          </select>
           <span className="clock">{clock}</span>
         </div>
       </header>
