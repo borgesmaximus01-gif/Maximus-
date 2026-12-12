@@ -8,6 +8,7 @@ import * as sp from "@/lib/spotify";
 import * as yt from "@/lib/google";
 import { MODELOS_LOCAIS, MODELO_LOCAL_PADRAO, apagarModelo, descarregarLocal, gerarLocal, lerLocal, modeloBaixado, removerLocal, salvarLocal, webgpuSuportado, type ModeloLocalId } from "@/lib/llmlocal";
 import ConselhoIA from "./ConselhoIA";
+import { MODELOS_VOZ, VOZ_PADRAO, falarVoz, lerVoz, listarVozes, pararVoz, salvarVoz, ultimoErroVoz, type ConfigVoz, type VozConta } from "@/lib/voz";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
 import { cofreParaZip, montarCofre } from "@/lib/obsidian/cofre";
 import { lerCofrePasta } from "@/lib/obsidian/importar";
@@ -37,6 +38,7 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
       <p className="lead">Ligue o MAXIMUS ao que você usa. As chaves ficam só neste aparelho; o cofre leva os seus dados ao celular cifrados.</p>
       <IANavegador onToast={onToast} />
       <ConselhoIA onToast={onToast} />
+      <VozJarvis onToast={onToast} />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />
       <YouTube c={c} retorno={retorno} mudou={recarregar} />
@@ -66,6 +68,124 @@ function Cartao({ titulo, estado, children }: { titulo: string; estado: "ligado"
 }
 
 /* ------------------------------------------------------------------ IA no navegador */
+function VozJarvis({ onToast }: { onToast: (m: string) => void }) {
+  const [cfg, setCfg] = useState<ConfigVoz>(VOZ_PADRAO);
+  const [nova, setNova] = useState("");
+  const [vozes, setVozes] = useState<VozConta[]>([]);
+  const [msg, setMsg] = useState("");
+  const [ok, setOk] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  useEffect(() => setCfg(lerVoz()), []);
+  const eleven = cfg.motor === "elevenlabs" && cfg.chave;
+  const chaveValida = /^[\x21-\x7e]{8,200}$/.test(nova.trim());
+
+  const testar = async (c: ConfigVoz) => {
+    setOcupado(true);
+    setMsg("");
+    await new Promise<void>((fim) => {
+      falarVoz("Boa tarde. Sou o Maximus, ao seu dispor. Tudo pronto para começarmos.", { onFim: fim });
+    });
+    const e = ultimoErroVoz();
+    setOk(!e || c.motor !== "elevenlabs");
+    setMsg(c.motor === "elevenlabs" ? (e ? `${e}. Falei com a voz do aparelho.` : "Funcionou: essa é a voz da ElevenLabs.") : "Essa é a voz do aparelho.");
+    setOcupado(false);
+  };
+  const guardarChave = async () => {
+    setOcupado(true);
+    setMsg("");
+    try {
+      const lista = await listarVozes(nova.trim());
+      const c = salvarVoz({ motor: "elevenlabs", chave: nova.trim() });
+      setCfg(c);
+      setNova("");
+      setVozes(lista);
+      onToast("Voz da ElevenLabs ligada.");
+      await testar(c);
+    } catch (e) {
+      setOk(false);
+      setMsg(`${(e as Error).message || "Não consegui falar com a ElevenLabs."} Confira a chave e tente de novo.`);
+      setOcupado(false);
+    }
+  };
+  const mudar = (p: Partial<ConfigVoz>) => setCfg(salvarVoz(p));
+
+  return (
+    <Cartao titulo="Voz do MAXIMUS (estilo Jarvis)" estado={eleven ? "ligado" : "desligado"}>
+      <p>
+        {eleven
+          ? "Ligada: a voz neural da ElevenLabs fala no chat, no modo Jarvis e nas aulas. Se a ElevenLabs falhar ou acabar o limite, a voz do aparelho assume na mesma frase."
+          : "Sem chave, o MAXIMUS usa a melhor voz masculina em português do seu aparelho, mais grave e calma. Para uma voz neural, cole uma chave da ElevenLabs (o plano grátis não pede cartão; tem um limite mensal de caracteres)."}
+      </p>
+      <p className="note">Não copio a voz de nenhum ator ou pessoa real. O tom de mordomo britânico, grave e formal vem de uma voz pronta da ElevenLabs (padrão: Daniel); você pode escolher qualquer outra voz da sua conta, inclusive uma sua.</p>
+      <div className="linha-form">
+        <input type="password" value={nova} onChange={(e) => setNova(e.target.value)} placeholder={eleven ? "Colar outra chave da ElevenLabs" : "Chave da ElevenLabs (xi-api-key)"} aria-label="Chave da ElevenLabs" autoComplete="off" spellCheck={false} />
+        <button className="ask" onClick={guardarChave} disabled={ocupado || !chaveValida}>{ocupado ? "Testando…" : "Salvar e testar"}</button>
+      </div>
+      <div className="linha-form">
+        <button className="ask" disabled={ocupado} onClick={() => testar(cfg)}>Ouvir a voz atual</button>
+        {eleven && (
+          <>
+            <button
+              className="ask"
+              disabled={ocupado}
+              onClick={async () => {
+                try {
+                  setVozes(await listarVozes(cfg.chave));
+                } catch (e) {
+                  setOk(false);
+                  setMsg((e as Error).message);
+                }
+              }}
+            >
+              Listar as vozes da minha conta
+            </button>
+            <button
+              className="ask"
+              disabled={ocupado}
+              onClick={() => {
+                const c = salvarVoz({ motor: "navegador", chave: "" });
+                setCfg(c);
+                setVozes([]);
+                pararVoz();
+                setMsg("");
+                onToast("Chave da ElevenLabs apagada deste aparelho.");
+              }}
+            >
+              Apagar a chave
+            </button>
+          </>
+        )}
+      </div>
+      {eleven && (
+        <>
+          {vozes.length > 0 && (
+            <div className="linha-form">
+              <select aria-label="Voz da ElevenLabs" value={cfg.voz} onChange={(e) => mudar({ voz: e.target.value })}>
+                {!vozes.some((v) => v.id === cfg.voz) && <option value={cfg.voz}>Voz atual ({cfg.voz.slice(0, 6)}…)</option>}
+                {vozes.map((v) => (
+                  <option key={v.id} value={v.id}>{v.nome}{v.descricao ? `: ${v.descricao}` : ""}</option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="linha-form">
+            <select aria-label="Modelo de voz" value={cfg.modelo} onChange={(e) => mudar({ modelo: e.target.value })}>
+              {MODELOS_VOZ.map((m) => (
+                <option key={m.id} value={m.id}>{m.nome}</option>
+              ))}
+            </select>
+            <label>
+              Velocidade {cfg.velocidade.toFixed(2)}
+              <input type="range" min={0.7} max={1.2} step={0.02} value={cfg.velocidade} onChange={(e) => mudar({ velocidade: Number(e.target.value) })} aria-label="Velocidade da voz" />
+            </label>
+          </div>
+        </>
+      )}
+      {msg && <p className={ok ? "note" : "erro"} role={ok ? "status" : "alert"}>{msg}</p>}
+    </Cartao>
+  );
+}
+
 function IANavegador({ onToast }: { onToast: (m: string) => void }) {
   const [ativo, setAtivo] = useState<ModeloLocalId | null>(null);
   const [escolhido, setEscolhido] = useState<ModeloLocalId>(MODELO_LOCAL_PADRAO);

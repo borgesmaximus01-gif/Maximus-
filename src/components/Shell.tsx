@@ -2,6 +2,7 @@
 
 import { escolherAgente } from "@/lib/agenteAuto";
 import AvisoIA from "./AvisoIA";
+import CartaoReflexao, { usePensarSozinho } from "./Reflexao";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MODES, MODE_MAP } from "@/lib/modes";
@@ -410,6 +411,10 @@ export default function Shell() {
   }, [tab]);
 
   const speech = useSpeech((t) => submitRef.current(t));
+  usePensarSozinho(state, day, (r) => {
+    setToast({ msg: `Pensei em algo para você: ${r.observacao.slice(0, 120)}` });
+    if (state.voice) speech.speak(r.observacao);
+  });
 
   /** Leva o usuário ao chat do modo certo e já envia a pergunta (usado por Laboratório, Biblioteca, Pesquisa e Aula). */
   const ask = (target: ModeId, text: string, trechos?: TrechoChat[]) => {
@@ -875,6 +880,8 @@ export default function Shell() {
               hojeIso={day}
               agoraMin={new Date().getHours() * 60 + new Date().getMinutes()}
               extra={
+                <>
+                <CartaoReflexao state={state} hojeIso={day} onToast={(m) => setToast({ msg: m })} />
                 <MissionsPanel
                   missions={missions}
                   done={done}
@@ -885,6 +892,7 @@ export default function Shell() {
                   onGoalToggle={(id) => setState((s) => toggleGoal(s, id))}
                   onGoalRemove={(id) => setState((s) => removeGoal(s, id))}
                 />
+                </>
               }
             />
           )}

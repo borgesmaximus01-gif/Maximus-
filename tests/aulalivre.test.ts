@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aulaDaWikipedia, aulaDeJson, idDaAula } from "@/lib/aulaLivre";
+import { conferirCompletar, dicaCompletar } from "@/lib/aula";
 import { PALCO_VAZIO, assinarPalco, definirPalco, lerPalco, limparPalco, quebrarLinhas } from "@/lib/aulaPalco";
 import { escolherAgente, rankearAgentes } from "@/lib/agenteAuto";
 import { AGENTS } from "@/lib/agents";
@@ -60,9 +61,12 @@ describe("aula sem IA: a partir da Wikipédia", () => {
       expect(p.fala.length).toBeGreaterThan(40);
       expect(p.quadro.length).toBeGreaterThan(0);
       expect(p.quadro.every((q) => q.length <= 81)).toBe(true);
-      expect(p.pergunta.opcoes).toHaveLength(3);
-      expect(new Set(p.pergunta.opcoes).size).toBe(3);
-      const certa = p.pergunta.opcoes[p.pergunta.certa];
+      const digitar = p.pergunta.tipo === "completar";
+      if (!digitar) {
+        expect(p.pergunta.opcoes).toHaveLength(3);
+        expect(new Set(p.pergunta.opcoes).size).toBe(3);
+      }
+      const certa = digitar ? p.pergunta.resposta! : p.pergunta.opcoes[p.pergunta.certa];
       expect(p.fala).toContain(certa); // a resposta certa está no texto que o professor leu
       expect(p.pergunta.texto).toContain("_____");
       expect(p.pergunta.texto).not.toContain(certa + " "); // a lacuna escondeu a resposta
@@ -166,5 +170,61 @@ describe("chamada ao provedor aberto", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+
+describe("aula didática: tipos de pergunta, exemplo, esquema e revisão", () => {
+  const rica = {
+    titulo: "Juros compostos",
+    resumo: "Juros sobre juros.",
+    revisao: ["Juros incidem sobre o saldo, não só sobre o capital.", "Tempo pesa mais que taxa."],
+    passos: [
+      { ...passo(1), exemplo: "R$ 100 a 10% ao mês viram R$ 110 e depois R$ 121.", esquema: ["Capital", "Juros do mês", "Novo saldo"] },
+      { ...passo(2), pergunta: { tipo: "vf", texto: "Juros compostos rendem sobre o saldo já com juros.", certa: 0, porque: "É exatamente a definição." } },
+      { ...passo(3), pergunta: { tipo: "completar", texto: "Juros sobre juros chamam-se juros _____.", resposta: "compostos", aceitas: ["composto"], dica: "Não são simples.", porque: "Compostos." } },
+    ],
+  };
+  it("aceita escolha, verdadeiro/falso e completar, com exemplo, esquema e revisão", () => {
+    const c = aulaDeJson(JSON.stringify(rica), "juros");
+    expect(c).not.toBeNull();
+    expect(c!.passos[0].exemplo).toMatch(/R\$ 100/);
+    expect(c!.passos[0].esquema).toEqual(["Capital", "Juros do mês", "Novo saldo"]);
+    expect(c!.revisao).toHaveLength(2);
+    expect(c!.passos[1].pergunta).toMatchObject({ tipo: "vf", opcoes: ["Verdadeiro", "Falso"], certa: 0 });
+    expect(c!.passos[2].pergunta).toMatchObject({ tipo: "completar", resposta: "compostos", opcoes: [] });
+  });
+  it("verdadeiro/falso aceita booleano; completar sem lacuna ganha uma; esquema ruim é ignorado sem derrubar a aula", () => {
+    const x = { ...rica, passos: [{ ...rica.passos[0], esquema: ["só uma"] }, { ...rica.passos[1], pergunta: { tipo: "vf", texto: "Afirmação para julgar aqui.", certa: false, porque: "x" } }, { ...rica.passos[2], pergunta: { tipo: "completar", texto: "Juros sobre juros chamam-se", resposta: "compostos" } }] };
+    const c = aulaDeJson(JSON.stringify(x), "juros");
+    expect(c).not.toBeNull();
+    expect(c!.passos[0].esquema).toBeUndefined();
+    expect(c!.passos[1].pergunta.certa).toBe(1);
+    expect(c!.passos[2].pergunta.texto).toContain("_____");
+  });
+  it("recusa completar sem resposta e verdadeiro/falso com certa fora de 0..1", () => {
+    expect(aulaDeJson(JSON.stringify({ ...rica, passos: [rica.passos[0], rica.passos[1], { ...rica.passos[2], pergunta: { tipo: "completar", texto: "Frase com _____ aqui." } }] }), "j")).toBeNull();
+    expect(aulaDeJson(JSON.stringify({ ...rica, passos: [rica.passos[0], { ...rica.passos[1], pergunta: { tipo: "vf", texto: "Afirmação para julgar aqui.", certa: 2 } }, rica.passos[2]] }), "j")).toBeNull();
+  });
+  it("conferirCompletar ignora acento, caixa e artigo, aceita sinônimos e 1 erro de digitação em palavra longa", () => {
+    const q = { texto: "x _____", opcoes: [], certa: 0, porque: "", tipo: "completar" as const, resposta: "fotossíntese", aceitas: ["clorofila"] };
+    expect(conferirCompletar(q, "Fotossintese")).toBe(true);
+    expect(conferirCompletar(q, "a fotossíntese")).toBe(true);
+    expect(conferirCompletar(q, "CLOROFILA")).toBe(true);
+    expect(conferirCompletar(q, "fotossintesse")).toBe(true); // 1 letra a mais
+    expect(conferirCompletar(q, "respiração")).toBe(false);
+    expect(conferirCompletar(q, "")).toBe(false);
+    const curta = { ...q, resposta: "sol", aceitas: [] };
+    expect(conferirCompletar(curta, "sal")).toBe(false); // palavra curta: sem tolerância
+    expect(conferirCompletar({ ...q, resposta: "1989", aceitas: [] }, " 1989 ")).toBe(true);
+  });
+  it("a dica não entrega a resposta", () => {
+    const q = { texto: "x _____", opcoes: [], certa: 0, porque: "", tipo: "completar" as const, resposta: "compostos" };
+    expect(dicaCompletar(q)).toBe("Começa com “c” e tem 9 letras.");
+    expect(dicaCompletar({ ...q, dica: "Pense em bola de neve." })).toBe("Pense em bola de neve.");
+  });
+  it("o pedido à IA descreve os tipos de pergunta, o esquema e a revisão", () => {
+    const m = mensagensDaFabrica("aulaviva", { tema: "juros" }).map((x) => x.content).join("\n");
+    for (const w of ["completar", "vf", "esquema", "revisao", "gancho", "analogia"]) expect(m).toContain(w);
   });
 });

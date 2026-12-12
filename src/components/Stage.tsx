@@ -204,11 +204,14 @@ export default function Stage(props: Props) {
   // Estilo pixel art: a cena é desenhada em baixa resolução e ampliada sem suavizar (CSS image-rendering: pixelated).
   // O Estúdio 3D e o Atlas do laboratório ficam em alta resolução, porque ali você precisa ver o detalhe.
   const sala = props.mode === "aula";
+  // sombras só em telas grandes e enquanto o aparelho acompanha; se cair o desempenho, a sala continua sem elas
+  const [sombras, setSombras] = useState(() => typeof window !== "undefined" && window.innerWidth >= 900);
   const pix = props.mode !== "estudio" && !sala && !(props.mode === "lab" && props.atlas);
   const [pixDpr] = useState(() => (typeof window !== "undefined" && window.innerWidth < 700 ? 0.42 : 0.3));
   return (
     <Canvas
-      key={pix ? "pixel" : "nitido"}
+      key={pix ? "pixel" : sala ? `sala-${sombras}` : "nitido"}
+      shadows={sala && sombras ? "percentage" : false}
       dpr={pix ? pixDpr : [Math.min(1.5, dpr), dpr]}
       camera={{ fov: 42, near: 0.1, far: 60, position: [0, 0.6, 7.4] }}
       gl={{ antialias: !pix, powerPreference: "high-performance" }}
@@ -216,13 +219,13 @@ export default function Stage(props: Props) {
       role="img"
     >
       {/* se o aparelho não acompanha, baixa a resolução em vez de travar */}
-      {!pix && <PerformanceMonitor onDecline={() => setDpr(1.25)} />}
+      {!pix && <PerformanceMonitor onDecline={() => { setDpr(1.25); setSombras(false); }} />}
       <color attach="background" args={["#050506"]} />
       <fog attach="fog" args={["#050506", cidade ? 12 : sala ? 22 : 9, cidade ? 30 : sala ? 40 : 24]} />
-      <ambientLight intensity={0.3} />
-      <pointLight position={[3, 4, 5]} intensity={46} color="#fff1d0" />
-      <pointLight position={[-5, 1, -3]} intensity={22} color="#8f8a80" />
-      <pointLight position={[4, -2, -4]} intensity={18} color="#e6bb5a" />
+      <ambientLight intensity={sala ? 0.12 : 0.3} />
+      <pointLight position={[3, 4, 5]} intensity={sala ? 8 : 46} color="#fff1d0" />
+      <pointLight position={[-5, 1, -3]} intensity={sala ? 4 : 22} color="#8f8a80" />
+      <pointLight position={[4, -2, -4]} intensity={sala ? 0 : 18} color="#e6bb5a" />
       {/* ambiente procedural (sem baixar nada): dá reflexos ao pedestal metálico */}
       <Environment resolution={128} frames={1}>
         <Lightformer form="rect" intensity={2.4} position={[0, 5, 0]} scale={[10, 10, 1]} rotation-x={Math.PI / 2} color="#fff4dc" />

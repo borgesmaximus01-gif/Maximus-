@@ -20,11 +20,11 @@ const Chaves = z.object({ openrouter: z.string().regex(chaveRe).optional(), nvid
 export type Chaves = z.infer<typeof Chaves>;
 
 /** O que o navegador guarda. */
-export const Conselho = z.object({ chaves: Chaves, membros: z.array(Membro).min(1).max(MAX_MEMBROS), juiz: Membro.optional(), sempre: z.boolean(), debate: z.boolean().optional() }).strict();
+export const Conselho = z.object({ chaves: Chaves, membros: z.array(Membro).min(1).max(MAX_MEMBROS), juiz: Membro.optional(), sempre: z.boolean(), debate: z.boolean().optional(), revezamento: z.boolean().optional() }).strict();
 export type Conselho = z.infer<typeof Conselho>;
 
 /** O que viaja no cabeçalho (nomes curtos para caber). */
-const Corpo = z.object({ k: Chaves, m: z.array(z.tuple([z.enum(PROVS), z.string().regex(modeloRe)])).min(1).max(MAX_MEMBROS), j: z.tuple([z.enum(PROVS), z.string().regex(modeloRe)]).optional(), s: z.union([z.literal(0), z.literal(1)]), d: z.union([z.literal(0), z.literal(1)]).optional() }).strict();
+const Corpo = z.object({ k: Chaves, m: z.array(z.tuple([z.enum(PROVS), z.string().regex(modeloRe)])).min(1).max(MAX_MEMBROS), j: z.tuple([z.enum(PROVS), z.string().regex(modeloRe)]).optional(), s: z.union([z.literal(0), z.literal(1)]), d: z.union([z.literal(0), z.literal(1)]).optional(), r: z.union([z.literal(0), z.literal(1)]).optional() }).strict();
 
 /** Ordem de preferência para "montar o conselho completo": o principal primeiro, depois os maiores e os mais rápidos. */
 export const PREFERIDOS: Membro[] = [
@@ -44,6 +44,17 @@ export const PREFERIDOS: Membro[] = [
   { p: "nvidia", m: "nvidia/nemotron-3-super-120b-a12b" },
   { p: "aberta", m: "openai" },
 ];
+
+/**
+ * A dupla do revezamento: o Nemotron raciocina primeiro e o Kimi (1T) confere e completa. Usa o provedor que tiver chave
+ * (NVIDIA antes de OpenRouter, que tem limite diário menor). `null` se faltar um dos dois.
+ */
+export function duplaNemotronKimi(chaves: Chaves): Membro[] | null {
+  const acha = (re: RegExp, provs: ProvedorId[]) => provs.map((p) => PREFERIDOS.find((x) => x.p === p && re.test(x.m)) ?? null).find((x) => x && chaves[x.p]) ?? null;
+  const nemo = acha(/nemotron-3-ultra/, ["nvidia", "openrouter"]);
+  const kimi = acha(/kimi-k2(?!-thinking)/, ["nvidia", "openrouter"]);
+  return nemo && kimi ? [nemo, kimi] : null;
+}
 
 /** O mesmo modelo por dois provedores não acrescenta uma voz nova. */
 const mesmoModelo = (m: string) => m.replace(/:free$/, "");
@@ -105,7 +116,7 @@ export function membrosComChave(c: Conselho): Membro[] {
 }
 
 /** Cabeçalho do conselho a partir do que está salvo; `so` restringe a alguns membros (usado pela bateria de testes). */
-export function cabecalhoDoConselho(c: Conselho, so?: { membros?: Membro[]; juiz?: Membro; sempre?: boolean; debate?: boolean }): Record<string, string> {
+export function cabecalhoDoConselho(c: Conselho, so?: { membros?: Membro[]; juiz?: Membro; sempre?: boolean; debate?: boolean; revezamento?: boolean }): Record<string, string> {
   const todos = membrosComChave(c);
   const ms = so?.membros ? todos.filter((m) => so.membros!.some((x) => x.p === m.p && x.m === m.m)) : todos;
   if (!ms.length) return {};
@@ -113,7 +124,7 @@ export function cabecalhoDoConselho(c: Conselho, so?: { membros?: Membro[]; juiz
   const juiz = alvo && ms.some((m) => m.p === alvo.p && m.m === alvo.m) ? alvo : ms[0];
   const k: Chaves = {};
   for (const m of ms) k[m.p] = c.chaves[m.p];
-  const corpo = { k, m: ms.map((m) => [m.p, m.m]), j: [juiz.p, juiz.m], s: (so?.sempre ?? c.sempre) ? 1 : 0, d: (so?.debate ?? c.debate) ? 1 : 0 };
+  const corpo = { k, m: ms.map((m) => [m.p, m.m]), j: [juiz.p, juiz.m], s: (so?.sempre ?? c.sempre) ? 1 : 0, d: (so?.debate ?? c.debate) ? 1 : 0, r: (so?.revezamento ?? c.revezamento) ? 1 : 0 };
   return { [H_CONSELHO]: JSON.stringify(corpo) };
 }
 
@@ -127,7 +138,7 @@ export const temIA = () => lerConselho() !== null || lerCerebro() !== null;
 
 /* ------------------------------------------------------------ servidor */
 export type Voz = { rotulo: string; cfg: Cfg; key: string };
-export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean; /** segunda rodada: cada modelo lê os outros e revisa */ debate: boolean };
+export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean; /** segunda rodada: cada modelo lê os outros e revisa */ debate: boolean; /** as vozes trabalham em fila: cada uma continua o raciocínio da anterior */ revezamento: boolean };
 
 const voz = (p: ProvedorId, m: string, key: string): Voz => ({ rotulo: rotuloDe(p, m), key, cfg: { base: PROVEDORES[p].base, model: m, extra: extraRaciocinio(p, m) } });
 
@@ -157,7 +168,7 @@ export function conselhoDosCabecalhos(h: Headers): ConselhoServidor | null | "in
     if (p.data.j && p.data.j[0] === prov && p.data.j[1] === m) juiz = v;
   }
   juiz ??= vozes[0];
-  return { vozes, juiz, sempre: p.data.s === 1, debate: p.data.d === 1 };
+  return { vozes, juiz, sempre: p.data.s === 1, debate: p.data.d === 1, revezamento: p.data.r === 1 };
 }
 
 export type CerebroUnico = { key: string; cfg: Cfg; proprio: boolean };
@@ -265,6 +276,41 @@ export async function debaterVozes(c: ConselhoServidor, base: Msg[], respostas: 
       }
     }),
   );
+}
+
+export const REVEZAMENTO_PROMPT = `Um colega começou a resolver esta mesma pergunta; a resposta dele está abaixo. Continue de onde ele parou, como numa equipe:
+1. Confira o raciocínio dele passo a passo. Se achar erro, diga qual é e corrija; se estiver certo, confirme sem repetir.
+2. Complete o que faltou: casos que ele não considerou, contas, fatos, alternativas, riscos.
+3. Escreva a solução COMPLETA e corrigida (não só as mudanças), simples e direta, começando pela resposta.
+Não ceda por educação e não discorde só por discordar: o que importa é chegar à resposta certa.`;
+
+/** Quantas vozes entram na fila: cada passo espera o anterior, então mais que 3 estoura o prazo. */
+export const MAX_REVEZAMENTO = 3;
+
+/**
+ * "Revezamento": as vozes trabalham em fila (a do juiz começa; as outras seguem a ordem do conselho). Cada uma recebe a resposta da anterior
+ * e COMPLETA o raciocínio: confere, corrige e acrescenta o que faltou. Quem falhar é pulado e a fila segue com o último texto bom.
+ * Devolve todos os passos (o juiz depois lê a sequência e escreve a resposta final).
+ */
+export async function revezarVozes(c: ConselhoServidor, base: Msg[], signal: AbortSignal, maxTokens: number, aoPasso?: (r: Resposta) => void, prazoMs = 45_000): Promise<{ respostas: Resposta[]; erros: unknown[] }> {
+  const ordem = [c.juiz, ...c.vozes.filter((v) => v !== c.juiz)].slice(0, MAX_REVEZAMENTO);
+  const respostas: Resposta[] = [];
+  const erros: unknown[] = [];
+  let ultimo = "";
+  for (const v of ordem) {
+    if (signal.aborted) break;
+    const msgs: Msg[] = ultimo ? [...base, { role: "user", content: `${REVEZAMENTO_PROMPT}\n\nRESPOSTA DO COLEGA:\n\n${ultimo}` }] : base;
+    try {
+      const texto = await coletar(v, msgs, signal, maxTokens, prazoMs);
+      const r: Resposta = { rotulo: v.rotulo, texto, juiz: v === c.juiz, idx: c.vozes.indexOf(v) };
+      respostas.push(r);
+      ultimo = texto;
+      aoPasso?.(r);
+    } catch (e) {
+      erros.push(e);
+    }
+  }
+  return { respostas, erros };
 }
 
 export const SINTESE_PROMPT = `Você é o juiz de um conselho de especialistas. Acima está a conversa; abaixo, as respostas independentes que cada especialista deu à última mensagem do usuário.

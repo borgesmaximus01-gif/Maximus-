@@ -1311,3 +1311,16 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .aviso-ia { margin: 0 0 10px; padding: 12px 14px; border: 1px solid var(--accent); border-radius: 6px; background: rgba(230, 187, 90, 0.07); }
 .aviso-ia p { margin: 0 0 8px; font-size: 0.88rem; line-height: 1.45; }
 .aviso-ia .row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.esquema { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-family: var(--display); font-size: 0.9rem; padding-top: 6px; border-top: 1px dashed var(--line); }
+.esquema b { font-weight: 600; border: 1px solid var(--gold); padding: 2px 8px; color: var(--text); }
+.esquema i { font-style: normal; color: var(--gold); }
+.tipo-pergunta { color: var(--gold); letter-spacing: 0.02em; }
+.panel.aula > * { flex-shrink: 0; }
+.panel.aula .pergunta { padding-top: 4px; }
+.reflexao { border: 1px solid var(--line-strong); padding: 14px 16px; background: rgba(230, 187, 90, 0.04); display: grid; gap: 10px; }
+.reflexao header { display: grid; gap: 6px; }
+.reflexao .sugestoes { display: grid; gap: 6px; padding-left: 1.1em; }
+.reflexao .sugestoes li::marker { color: var(--gold); }
+.reflexao .sugestoes small { color: var(--dim); }
+.reflexao .dim { color: var(--dim); }

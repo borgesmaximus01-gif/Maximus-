@@ -6,13 +6,15 @@ export type Palco = {
   ativo: boolean;
   titulo: string;
   linhas: string[];
+  /** etapas de um processo, desenhadas como caixas com setas no pé do quadro */
+  esquema: string[];
   /** o professor está falando agora */
   falando: boolean;
   passo: number;
   total: number;
 };
 
-export const PALCO_VAZIO: Palco = { ativo: false, titulo: "Qual aula vamos dar hoje?", linhas: ["Digite um tema no painel ao lado.", "Pode ser qualquer assunto."], falando: false, passo: 0, total: 0 };
+export const PALCO_VAZIO: Palco = { ativo: false, titulo: "Qual aula vamos dar hoje?", linhas: ["Digite um tema no painel ao lado.", "Pode ser qualquer assunto."], esquema: [], falando: false, passo: 0, total: 0 };
 
 let atual: Palco = PALCO_VAZIO;
 const ouvintes = new Set<() => void>();

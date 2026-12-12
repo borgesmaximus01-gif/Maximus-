@@ -223,6 +223,22 @@ O Nemotron não roda no navegador (não há versão compilada para WebGPU e os m
 
 **NVIDIA, GPT-OSS 120B e os de 1 trilhão.** Estão na lista: na NVIDIA, `openai/gpt-oss-120b`, Kimi K2 (1T), Nemotron e outros; no OpenRouter, `openai/gpt-oss-120b:free`. Eles **só respondem com uma chave grátis sua** (NVIDIA em build.nvidia.com ou OpenRouter): cole em Conexões → Conselho de IAs e toque em *Montar conselho completo*; com uma única chave NVIDIA, entram GPT-OSS 120B, Kimi K2 e Nemotron juntos. O MAXIMUS não vem com chave embutida (o site é público e qualquer visitante gastaria o seu limite).
 
+### Aula mais didática e sala mais realista
+
+- **Sala de aula profissional em 3D** (`src/components/SalaDeAula.tsx`): tudo procedural, sem baixar imagem. Quadro com moldura de alumínio e porta-giz, projetor no teto, placa acima do quadro, carteiras de tampo claro com cadeiras azuis, piso de madeira, forro de placas acústicas, rodapé azul-marinho, janela com sol que projeta sombras, estante, mural, relógio, globo e notebook na mesa do professor. Luz neutra, sombras suaves (desligadas em telas pequenas e quando o aparelho engasga).
+- **Aula em camadas**: gancho, explicação com analogia, **exemplo concreto**, **esquema** (caixas com setas no quadro e no painel) e **"Para levar"** no fim.
+- **Perguntas variadas**: escolha, verdadeiro ou falso e **completar** (digita a palavra; aceita variações, ignora acento e maiúscula e perdoa um erro de digitação em palavras longas; botão "Dica").
+
+### Voz estilo Jarvis (ElevenLabs ou navegador)
+
+Em Conexões → *Voz do MAXIMUS* dá para colar a sua chave do **ElevenLabs** (plano grátis serve), escolher entre as vozes da sua conta, o modelo e a velocidade. A fala sai em frases, com a próxima já sendo baixada. A chave fica **só no navegador** (nunca no servidor, nunca no backup/cofre; "Apagar tudo" a remove) e o áudio vem direto da ElevenLabs (por isso `api.elevenlabs.io` está na CSP). Sem chave, ou se ela falhar, entra a **voz do navegador**, ajustada para grave e calma. A voz padrão é um timbre masculino britânico genérico: **não copia a voz de nenhum ator**, e nada aqui finge ser o Jarvis dos filmes.
+
+### Nemotron + Kimi em revezamento, e pensar sozinho
+
+- **Revezamento** (`revezarVozes` em `src/lib/conselho.ts`): em Conexões → Conselho de IAs, "Montar a dupla Nemotron + Kimi (revezamento)" faz um modelo responder e o seguinte **completar ou corrigir** a resposta anterior (até 3 vozes, quem falha é pulado). Precisa de uma chave NVIDIA ou OpenRouter sua.
+- **Pensar sozinho** (`src/lib/reflexao.ts`, `src/components/Reflexao.tsx`): com uma IA ligada e o site aberto, a cada 3 h (das 7h às 22h) o MAXIMUS olha o seu dia (objetivos, tarefas, hábitos) e propõe 1 a 3 próximos passos na aba Hoje, com um aviso (e voz, se ela estiver ligada). **Só roda com a aba aberta** (não há servidor em segundo plano), usa a cota da sua própria IA e tem interruptor; o resumo enviado à IA leva nome, objetivo, metas, tarefas, quantas missões você concluiu, as duas áreas mais baixas da Roda da Vida e o número de aulas; não leva peso, saúde, diário nem notas.
+- **OpenJarvis** (Stanford, Apache-2.0, Python) serviu de **inspiração** (briefing falado, agentes que observam e sugerem, voz ElevenLabs). O código dele não roda dentro deste site; nada foi copiado de lá.
+
 ## Como o "pensamento" funciona
 
 1. **Filtro de segurança primeiro**, sempre: risco de vida devolve acolhimento + CVV 188 / SAMU 192; tentativa de prompt injection é recusada.

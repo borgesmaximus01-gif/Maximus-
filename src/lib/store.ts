@@ -166,6 +166,7 @@ export function wipe() {
     localStorage.removeItem(KEY);
     localStorage.removeItem("maximus.cerebro.v1");
     localStorage.removeItem("maximus.conselho.v1");
+    localStorage.removeItem("maximus.voz.v1");
     localStorage.removeItem("maximus.fabrica.v1");
     localStorage.removeItem("maximus.cerebrolocal.v1");
   } catch {

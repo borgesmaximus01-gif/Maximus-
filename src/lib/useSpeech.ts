@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { paraFala } from "./fala";
+import { falarVoz, pararVoz } from "./voz";
 
 export type Rec = {
   lang: string;
@@ -37,7 +39,7 @@ export function useSpeech(onText: (t: string) => void) {
     setSupported(Boolean(w.SpeechRecognition || w.webkitSpeechRecognition));
     return () => {
       rec.current?.stop();
-      window.speechSynthesis?.cancel();
+      pararVoz();
     };
   }, []);
 
@@ -65,18 +67,11 @@ export function useSpeech(onText: (t: string) => void) {
   }, [listening]);
 
   const speak = useCallback((text: string) => {
-    const s = window.speechSynthesis;
-    if (!s) return;
-    s.cancel();
-    const u = new SpeechSynthesisUtterance(text.replace(/[*_#`>-]/g, " ").slice(0, 700));
-    u.lang = "pt-BR";
-    u.rate = 1.04;
-    const v = s.getVoices().find((x) => x.lang.toLowerCase().startsWith("pt"));
-    if (v) u.voice = v;
-    s.speak(u);
+    const fala = paraFala(text, 700);
+    if (fala) falarVoz(fala);
   }, []);
 
-  const stopSpeaking = useCallback(() => window.speechSynthesis?.cancel(), []);
+  const stopSpeaking = useCallback(() => pararVoz(), []);
 
   return { listening, supported, toggle, speak, stopSpeaking };
 }

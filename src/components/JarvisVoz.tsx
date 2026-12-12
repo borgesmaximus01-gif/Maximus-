@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { vozCtor, type Rec } from "@/lib/useSpeech";
 import { paraFala } from "@/lib/fala";
+import { falarVoz, pararVoz } from "@/lib/voz";
 import type { EstadoVoz } from "./JarvisCore";
 import { Emblema } from "./Emblema";
 import Markdown from "./Markdown";
@@ -56,35 +57,25 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
         r.abort ? r.abort() : r.stop();
       } catch {}
     }
-    window.speechSynthesis?.cancel();
+    pararVoz();
   }, []);
 
   const falar = useCallback((txt: string, fim: () => void) => {
-    const s = window.speechSynthesis;
     const fala = paraFala(txt);
-    if (!s || !fala) return fim();
-    s.cancel();
-    const u = new SpeechSynthesisUtterance(fala);
-    u.lang = "pt-BR";
-    u.rate = 1.04;
-    const v = s.getVoices().find((x) => x.lang.toLowerCase().startsWith("pt"));
-    if (v) u.voice = v;
+    if (!fala) return fim();
     let feito = false;
     const acabou = () => {
       if (feito) return;
       feito = true;
-      clearTimeout(guarda);
       if (vivo.current) fim();
     };
-    // Alguns navegadores não disparam "end" ao cancelar: a guarda evita a conversa travar.
-    const guarda = setTimeout(acabou, 2500 + fala.length * 95);
-    u.onboundary = () => {
-      nivel.current = 1;
-    };
-    u.onend = acabou;
-    u.onerror = acabou;
     setEstado("falando");
-    s.speak(u);
+    falarVoz(fala, {
+      onPulso: () => {
+        nivel.current = 1;
+      },
+      onFim: acabou,
+    });
   }, []);
 
   const processar = useCallback(
@@ -253,7 +244,7 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
         }}
       >
         {suporte && (
-          <button type="button" className="jv-btn" onClick={estado === "falando" ? () => window.speechSynthesis?.cancel() : falarAgora} disabled={estado === "pensando"}>
+          <button type="button" className="jv-btn" onClick={estado === "falando" ? () => pararVoz() : falarAgora} disabled={estado === "pensando"}>
             {estado === "falando" ? "Interromper" : estado === "ouvindo" ? "Reiniciar escuta" : "Falar"}
           </button>
         )}

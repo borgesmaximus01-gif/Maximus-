@@ -1,5 +1,5 @@
 import { z } from "./zod";
-import type { Curso, Passo } from "./aula";
+import type { Curso, Passo, Pergunta } from "./aula";
 
 /**
  * Aula sobre qualquer tema. Com IA ligada, o modelo escreve a aula inteira (passos, fala do professor, quadro e perguntas);
@@ -8,9 +8,22 @@ import type { Curso, Passo } from "./aula";
  */
 
 const t = (min: number, max: number) => z.string().trim().min(min).max(max);
-const PerguntaS = z.object({ texto: t(5, 220), opcoes: z.array(t(1, 120)).length(3), certa: z.number().int().min(0).max(2), porque: t(0, 400).catch("") });
-const PassoS = z.object({ titulo: t(2, 90), fala: t(20, 700), quadro: z.array(t(2, 140)).min(1).max(5), pergunta: PerguntaS });
-const AulaS = z.object({ titulo: t(2, 100), resumo: t(0, 240).catch(""), passos: z.array(PassoS).min(3).max(8) });
+const Base = { texto: t(5, 240), porque: t(0, 420).catch(""), dica: t(0, 140).optional().catch(undefined) };
+/** Três jeitos de perguntar: escolher entre 3, verdadeiro ou falso, e completar a lacuna digitando. */
+const PerguntaS = z.union([
+  z.object({ tipo: z.literal("completar"), ...Base, resposta: t(1, 60), aceitas: z.array(t(1, 60)).max(5).optional().catch(undefined) }),
+  z.object({ tipo: z.literal("vf"), ...Base, certa: z.union([z.boolean(), z.number().int().min(0).max(1)]) }),
+  z.object({ tipo: z.literal("escolha").optional(), ...Base, opcoes: z.array(t(1, 120)).length(3), certa: z.number().int().min(0).max(2) }),
+]);
+const PassoS = z.object({
+  titulo: t(2, 90),
+  fala: t(20, 800),
+  quadro: z.array(t(2, 140)).min(1).max(5),
+  exemplo: t(0, 200).optional().catch(undefined),
+  esquema: z.array(t(1, 40)).min(2).max(4).optional().catch(undefined),
+  pergunta: PerguntaS,
+});
+const AulaS = z.object({ titulo: t(2, 100), resumo: t(0, 240).catch(""), passos: z.array(PassoS).min(3).max(8), revisao: z.array(t(2, 160)).max(5).optional().catch(undefined) });
 
 const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /** Id curto e estável por tema (cabe no limite de 30 caracteres das notas guardadas). */
@@ -36,8 +49,16 @@ export function aulaDeJson(texto: string, tema: string): Curso | null {
   const p = AulaS.safeParse(bruto);
   if (!p.success) return null;
   const a = p.data;
-  const passos: Passo[] = a.passos.map((x) => ({ titulo: x.titulo, fala: x.fala, quadro: x.quadro, pergunta: { texto: x.pergunta.texto, opcoes: x.pergunta.opcoes, certa: x.pergunta.certa, porque: x.pergunta.porque || "Releia o quadro: a resposta está nos pontos desse passo." } }));
-  return { ...cabecalho(tema), titulo: a.titulo, resumo: a.resumo || `Aula sobre ${a.titulo}.`, minutos: Math.max(3, passos.length * 2), passos };
+  const passos: Passo[] = a.passos.map((x) => {
+    const q = x.pergunta;
+    const porque = q.porque || "Releia o quadro: a resposta está nos pontos desse passo.";
+    let pergunta: Pergunta;
+    if (q.tipo === "completar") pergunta = { tipo: "completar", texto: /_{2,}/.test(q.texto) ? q.texto : `${q.texto} _____`, opcoes: [], certa: 0, porque, resposta: q.resposta, aceitas: q.aceitas, dica: q.dica };
+    else if (q.tipo === "vf") pergunta = { tipo: "vf", texto: q.texto, opcoes: ["Verdadeiro", "Falso"], certa: q.certa === true || q.certa === 0 ? 0 : 1, porque };
+    else pergunta = { texto: q.texto, opcoes: q.opcoes, certa: q.certa, porque };
+    return { titulo: x.titulo, fala: x.fala, quadro: x.quadro, pergunta, ...(x.exemplo ? { exemplo: x.exemplo } : {}), ...(x.esquema ? { esquema: x.esquema } : {}) };
+  });
+  return { ...cabecalho(tema), titulo: a.titulo, resumo: a.resumo || `Aula sobre ${a.titulo}.`, minutos: Math.max(3, passos.length * 2), passos, ...(a.revisao?.length ? { revisao: a.revisao } : {}) };
 }
 
 /* ------------------------------------------------------------ sem IA: a partir da Wikipédia */
@@ -87,11 +108,14 @@ export function aulaDaWikipedia(tema: string, titulo: string, texto: string): Cu
     const opcoes = [d1, d2];
     opcoes.splice(pos, 0, certa);
     const escondida = alvoFrase.replace(certa, "_____");
+    const digitar = passos.length % 2 === 1; // alterna: escolher a palavra / digitar a palavra
     passos.push({
       titulo: gi === 0 ? `O que é: ${titulo}` : `Parte ${gi + 1}`,
       fala: g.join(" "),
       quadro: g.map((f) => curto(f, 80)),
-      pergunta: { texto: `Complete: “${escondida}”`, opcoes, certa: pos, porque: `No texto do verbete: “${alvoFrase}”` },
+      pergunta: digitar
+        ? { tipo: "completar", texto: `Complete: “${escondida}”`, opcoes: [], certa: 0, resposta: certa, porque: `No texto do verbete: “${alvoFrase}”` }
+        : { texto: `Complete: “${escondida}”`, opcoes, certa: pos, porque: `No texto do verbete: “${alvoFrase}”` },
     });
   });
   if (passos.length < 3) return null;

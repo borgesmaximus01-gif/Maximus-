@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AGENTS } from "@/lib/agents";
 import { addTask } from "@/lib/agenda";
-import { CURSOS, CURSO_MAP, embaralhar, notaFinal, type Curso } from "@/lib/aula";
+import { CURSOS, CURSO_MAP, conferirCompletar, dicaCompletar, embaralhar, notaFinal, type Curso } from "@/lib/aula";
 import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
@@ -117,6 +117,9 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
   const [fala, setFala] = useState(0); // caracteres já "ditos"
   const [ponto, setPonto] = useState(0); // itens do quadro já escritos
   const [resp, setResp] = useState<number | null>(null);
+  const [digitado, setDigitado] = useState("");
+  const [dica, setDica] = useState(false);
+  const [resultado, setResultado] = useState<"certa" | "errada" | null>(null);
   const [acertos, setAcertos] = useState(0);
   const [fim, setFim] = useState(false);
   const [duvida, setDuvida] = useState("");
@@ -124,17 +127,22 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
   const seed = useRef(Math.floor(Math.random() * 1e6) + 1);
   const passo = curso.passos[i];
   const prof = AGENTS[curso.professor]?.name ?? "Professor";
-  const opcoes = useMemo(() => embaralhar(passo.pergunta, seed.current + i * 7), [passo, i]);
+  const tipo = passo.pergunta.tipo ?? "escolha";
+  const opcoes = useMemo(() => (tipo === "escolha" ? embaralhar(passo.pergunta, seed.current + i * 7) : { opcoes: passo.pergunta.opcoes, certa: passo.pergunta.certa }), [passo, i, tipo]);
+  const quadroLinhas = useMemo(() => [...passo.quadro, ...(passo.exemplo ? [`Exemplo: ${passo.exemplo}`] : [])], [passo]);
 
   // O professor "fala" em tempo real: o texto aparece aos poucos e, depois, os pontos vão ao quadro.
   useEffect(() => {
     setFala(0);
     setPonto(0);
     setResp(null);
+    setDigitado("");
+    setDica(false);
+    setResultado(null);
     if (speak) speak(passo.fala);
     if (reduzido()) {
       setFala(passo.fala.length);
-      setPonto(passo.quadro.length);
+      setPonto(quadroLinhas.length);
       return;
     }
     const t1 = setInterval(() => setFala((f) => Math.min(passo.fala.length, f + 2)), 28);
@@ -142,17 +150,17 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i, curso.id]);
   useEffect(() => {
-    if (fala < passo.fala.length || ponto >= passo.quadro.length) return;
+    if (fala < passo.fala.length || ponto >= quadroLinhas.length) return;
     const t = setTimeout(() => setPonto((p) => p + 1), 900);
     return () => clearTimeout(t);
-  }, [fala, ponto, passo]);
+  }, [fala, ponto, passo, quadroLinhas]);
 
   const falou = fala >= passo.fala.length;
-  const quadroPronto = ponto >= passo.quadro.length;
+  const quadroPronto = ponto >= quadroLinhas.length;
   // a sala 3D mostra o mesmo passo: título e pontos no quadro, professor falando enquanto a fala aparece
   useEffect(() => {
-    definirPalco({ ativo: true, titulo: passo.titulo, linhas: passo.quadro.slice(0, ponto), falando: !falou && !fim, passo: i, total: curso.passos.length });
-  }, [passo, ponto, falou, fim, i, curso.passos.length]);
+    definirPalco({ ativo: true, titulo: passo.titulo, linhas: quadroLinhas.slice(0, ponto), esquema: quadroPronto ? passo.esquema ?? [] : [], falando: !falou && !fim, passo: i, total: curso.passos.length });
+  }, [passo, quadroLinhas, quadroPronto, ponto, falou, fim, i, curso.passos.length]);
   useEffect(() => () => limparPalco(), []);
   const total = curso.passos.length;
   const nota = notaFinal(acertos, total);
@@ -169,6 +177,16 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
         <p className="big-read">
           Você acertou <b>{acertos}</b> de {total} ({nota}%). {nota >= 80 ? "Domínio sólido. Agora é espaçar as revisões." : nota >= 50 ? "Bom começo. Releia os pontos que errou e refaça em alguns dias." : "Sem problema: errar aqui é parte do aprender. Refaça a aula amanhã."}
         </p>
+        {curso.revisao && curso.revisao.length > 0 && (
+          <section className="quadro" aria-label="Para levar da aula">
+            <h4>Para levar</h4>
+            <ul>
+              {curso.revisao.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
+          </section>
+        )}
         <div className="row">
           <button
             className="ask"
@@ -204,7 +222,7 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
           </small>
         </div>
         <span className="bar" role="progressbar" aria-valuenow={i} aria-valuemin={0} aria-valuemax={total} aria-label="Progresso da aula">
-          <i ref={estilo({ width: `${((i + (resp !== null ? 1 : 0)) / total) * 100}%` })} />
+          <i ref={estilo({ width: `${((i + (resultado ? 1 : 0)) / total) * 100}%` })} />
         </span>
       </div>
 
@@ -230,12 +248,22 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
       <section className="quadro" aria-label="Quadro">
         {ponto === 0 && <p className="note">O professor ainda está falando. Os pontos aparecem aqui.</p>}
         <ul>
-          {passo.quadro.slice(0, ponto).map((q) => (
+          {quadroLinhas.slice(0, ponto).map((q) => (
             <li key={q}>{q}</li>
           ))}
         </ul>
+        {quadroPronto && passo.esquema && passo.esquema.length > 1 && (
+          <p className="esquema" aria-label={`Esquema: ${passo.esquema.join(", depois ")}`}>
+            {passo.esquema.map((e, k) => (
+              <span key={e}>
+                {k > 0 && <i aria-hidden="true"> → </i>}
+                <b>{e}</b>
+              </span>
+            ))}
+          </p>
+        )}
         {falou && !quadroPronto && (
-          <button className="ghost" onClick={() => setPonto(passo.quadro.length)}>
+          <button className="ghost" onClick={() => setPonto(quadroLinhas.length)}>
             Mostrar tudo
           </button>
         )}
@@ -244,33 +272,62 @@ function Lesson({ curso, origem, aviso, state, onChange, onAsk, hojeIso, onExit,
       {quadroPronto && (
         <section className="pergunta">
           <p>
+            <small className="tipo-pergunta">{tipo === "completar" ? "Complete" : tipo === "vf" ? "Verdadeiro ou falso" : "Escolha a certa"}</small>
+            <br />
             <b>{passo.pergunta.texto}</b>
           </p>
-          <div role="radiogroup" aria-label="Alternativas">
-            {opcoes.opcoes.map((o, k) => {
-              const marcada = resp === k;
-              const estado = resp === null ? "" : k === opcoes.certa ? "certa" : marcada ? "errada" : "";
-              return (
-                <button
-                  key={o}
-                  role="radio"
-                  aria-checked={marcada}
-                  className={`opcao ${estado}`}
-                  disabled={resp !== null}
-                  onClick={() => {
-                    setResp(k);
-                    if (k === opcoes.certa) setAcertos((a) => a + 1);
-                  }}
-                >
-                  {o}
+          {tipo === "completar" ? (
+            <form
+              className="linha-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (resultado || !digitado.trim()) return;
+                const ok = conferirCompletar(passo.pergunta, digitado);
+                setResultado(ok ? "certa" : "errada");
+                if (ok) setAcertos((a) => a + 1);
+              }}
+            >
+              <input value={digitado} onChange={(e) => setDigitado(e.target.value)} maxLength={60} disabled={resultado !== null} aria-label="Sua resposta para completar" placeholder="Digite a palavra que falta" autoComplete="off" />
+              <button type="submit" className="ask" disabled={resultado !== null || !digitado.trim()}>
+                Conferir
+              </button>
+              {resultado === null && (
+                <button type="button" className="ghost" onClick={() => setDica(true)}>
+                  Dica
                 </button>
-              );
-            })}
-          </div>
-          {resp !== null && (
+              )}
+            </form>
+          ) : (
+            <div role="radiogroup" aria-label="Alternativas">
+              {opcoes.opcoes.map((o, k) => {
+                const marcada = resp === k;
+                const estado = resp === null ? "" : k === opcoes.certa ? "certa" : marcada ? "errada" : "";
+                return (
+                  <button
+                    key={o}
+                    role="radio"
+                    aria-checked={marcada}
+                    className={`opcao ${estado}`}
+                    disabled={resp !== null}
+                    onClick={() => {
+                      setResp(k);
+                      const ok = k === opcoes.certa;
+                      setResultado(ok ? "certa" : "errada");
+                      if (ok) setAcertos((a) => a + 1);
+                    }}
+                  >
+                    {o}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {dica && resultado === null && <p className="note" role="status">Dica: {dicaCompletar(passo.pergunta)}</p>}
+          {resultado !== null && (
             <div role="status">
-              <p className={`feedback ${resp === opcoes.certa ? "ok" : "no"}`}>
-                <b>{resp === opcoes.certa ? "Correto. " : "Não foi dessa vez. "}</b>
+              <p className={`feedback ${resultado === "certa" ? "ok" : "no"}`}>
+                <b>{resultado === "certa" ? "Correto. " : "Não foi dessa vez. "}</b>
+                {resultado === "errada" && tipo === "completar" ? `A palavra era “${passo.pergunta.resposta}”. ` : ""}
                 {passo.pergunta.porque}
               </p>
               <button className="ask" onClick={() => (i + 1 < total ? setI(i + 1) : terminar())}>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { PROVEDORES, SEM_CHAVE, lerCerebro, type ProvedorId } from "@/lib/cerebroia";
 import { conversarEmFluxo } from "@/lib/chatclient";
-import { MAX_MEMBROS, cabecalhoDoConselho, comIaAberta, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
+import { MAX_MEMBROS, cabecalhoDoConselho, comIaAberta, duplaNemotronKimi, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
 import { QUESTOES, acertou, custoEstimado, pergunta, type Placar } from "@/lib/bateria";
 
 const IDS = Object.keys(PROVEDORES) as ProvedorId[];
@@ -22,6 +22,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
   const [juiz, setJuiz] = useState<Membro | undefined>();
   const [sempre, setSempre] = useState(false);
   const [debate, setDebate] = useState(false);
+  const [revezamento, setRevezamento] = useState(false);
   const [nq, setNq] = useState(5);
   const [conf, setConf] = useState(false);
   const [bat, setBat] = useState<{ fazendo: boolean; passo: string; placar: Placar[] }>({ fazendo: false, passo: "", placar: [] });
@@ -42,6 +43,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
       setJuiz(c.juiz);
       setSempre(c.sempre);
       setDebate(Boolean(c.debate));
+      setRevezamento(Boolean(c.revezamento));
       return;
     }
     // quem já colou a chave do "Cérebro de IA" não precisa colar de novo
@@ -179,7 +181,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
     const usadas: Chaves = {};
     for (const m of entram) usadas[m.p] = chavesTodas[m.p];
     const j = juiz && entram.some((m) => igual(m, juiz)) ? juiz : entram[0];
-    if (!salvarConselho({ chaves: usadas, membros: entram, juiz: j, sempre, debate })) return setMsg("Dados fora do formato: confira as chaves e os nomes dos modelos.");
+    if (!salvarConselho({ chaves: usadas, membros: entram, juiz: j, sempre, debate: debate && !revezamento, revezamento })) return setMsg("Dados fora do formato: confira as chaves e os nomes dos modelos.");
     setChaves(usadas);
     setNovas({});
     setMembros(entram);
@@ -243,6 +245,22 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
         <button type="button" className="ask" onClick={() => setMembros(montarCompleto(chavesTodas))} disabled={!Object.keys(chavesTodas).length}>
           Montar conselho completo
         </button>
+        <button
+          type="button"
+          className="ask"
+          onClick={() => {
+            const d = duplaNemotronKimi(chavesTodas);
+            if (!d) return setMsg("A dupla precisa de uma chave da NVIDIA ou do OpenRouter (que têm o Nemotron e o Kimi). Cole uma chave acima.");
+            setMembros(d);
+            setJuiz(d[0]);
+            setRevezamento(true);
+            setDebate(false);
+            setMsg("Dupla pronta: o Nemotron raciocina, o Kimi confere e completa, e o Nemotron escreve a resposta final. Toque em Salvar.");
+            setOk(true);
+          }}
+        >
+          Montar a dupla Nemotron + Kimi (revezamento)
+        </button>
         <select aria-label="Juiz do conselho" value={juiz ? `${juiz.p}|${juiz.m}` : ""} onChange={(e) => setJuiz(entram.find((m) => `${m.p}|${m.m}` === e.target.value))}>
           <option value="">Juiz: o primeiro da lista</option>
           {entram.map((m) => (
@@ -252,7 +270,10 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
           ))}
         </select>
         <label className="marca">
-          <input type="checkbox" checked={debate} onChange={(e) => setDebate(e.target.checked)} /> Debate: depois da primeira rodada, cada modelo lê os outros e revisa a própria resposta antes do juiz (pensam juntos; dobra as chamadas)
+          <input type="checkbox" checked={revezamento} onChange={(e) => setRevezamento(e.target.checked)} /> Revezamento: em vez de responderem ao mesmo tempo, os modelos trabalham em fila (até 3): o juiz começa, o próximo confere e COMPLETA o raciocínio, e assim por diante; depois o juiz escreve a resposta final. Mais lento, mais completo em problemas difíceis
+        </label>
+        <label className="marca">
+          <input type="checkbox" checked={debate && !revezamento} disabled={revezamento} onChange={(e) => setDebate(e.target.checked)} /> Debate: depois da primeira rodada, cada modelo lê os outros e revisa a própria resposta antes do juiz (pensam juntos; dobra as chamadas)
         </label>
         <label className="marca">
           <input type="checkbox" checked={sempre} onChange={(e) => setSempre(e.target.checked)} /> Reunir o conselho em toda mensagem (gasta mais do limite grátis)

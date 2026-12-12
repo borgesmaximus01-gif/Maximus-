@@ -1,7 +1,20 @@
 import type { ModeId } from "./security";
 
-export type Pergunta = { texto: string; opcoes: string[]; certa: number; porque: string };
-export type Passo = { titulo: string; fala: string; quadro: string[]; pergunta: Pergunta };
+/**
+ * Pergunta do passo. `escolha` (padrão): 3 opções. `vf`: verdadeiro ou falso (opções "Verdadeiro" e "Falso"; `certa` 0 ou 1).
+ * `completar`: o texto traz "_____" e a pessoa digita a palavra; vale `resposta` ou qualquer item de `aceitas`.
+ */
+export type Pergunta = { texto: string; opcoes: string[]; certa: number; porque: string; tipo?: "escolha" | "vf" | "completar"; resposta?: string; aceitas?: string[]; dica?: string };
+export type Passo = {
+  titulo: string;
+  fala: string;
+  quadro: string[];
+  pergunta: Pergunta;
+  /** exemplo concreto do dia a dia, escrito no fim do quadro */
+  exemplo?: string;
+  /** etapas de um processo, desenhadas como caixas com setas no quadro 3D */
+  esquema?: string[];
+};
 export type Curso = {
   id: string;
   titulo: string;
@@ -14,6 +27,8 @@ export type Curso = {
   /** ids de fontes da Biblioteca */
   fontes: string[];
   passos: Passo[];
+  /** o que levar da aula, em poucas linhas (mostrado no fim) */
+  revisao?: string[];
 };
 
 /**
@@ -309,4 +324,33 @@ export function embaralhar(p: Pergunta, seed: number): { opcoes: string[]; certa
     [idx[i], idx[j]] = [idx[j], idx[i]];
   }
   return { opcoes: idx.map((i) => p.opcoes[i]), certa: idx.indexOf(p.certa) };
+}
+
+
+const semAcento = (t: string) => t.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9% ]+/g, " ").replace(/\s+/g, " ").trim();
+/** Distância de edição, só para tolerar um erro de digitação em palavras longas. */
+function distancia(a: string, b: string): number {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+
+/** Confere a resposta digitada de uma pergunta "completar": ignora maiúsculas, acentos e artigos; aceita 1 letra errada em palavras de 6 letras ou mais. */
+export function conferirCompletar(p: Pergunta, digitado: string): boolean {
+  const alvo = [p.resposta ?? "", ...(p.aceitas ?? [])].map(semAcento).filter(Boolean);
+  const d = semAcento(digitado).replace(/^(o|a|os|as|um|uma) /, "");
+  if (!d || !alvo.length) return false;
+  return alvo.some((a) => {
+    const aa = a.replace(/^(o|a|os|as|um|uma) /, "");
+    if (d === aa) return true;
+    return aa.length >= 6 && d.length >= 5 && distancia(d, aa) <= 1;
+  });
+}
+
+/** Dica para "completar": a inicial e o tamanho da palavra, sem entregar a resposta. */
+export function dicaCompletar(p: Pergunta): string {
+  if (p.dica) return p.dica;
+  const r = (p.resposta ?? "").trim();
+  return r ? `Começa com “${r[0]}” e tem ${r.length} letras.` : "Releia os pontos do quadro.";
 }
