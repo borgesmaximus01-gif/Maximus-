@@ -33,3 +33,15 @@ Voz neural e texturas ligam sozinhas, sem configurar nada, porque a CSP agora ab
 - Laboratórios 3D de nível AAA (Blender, PBR, KTX2, Rapier): pipeline não existe e depende de produção de ativos; nenhum modelo novo foi criado.
 - Qualificação de 31.800 questões e as seis suítes originais: não executadas (exigem modelos e chaves que não existem neste ambiente).
 - Catálogo OpenJarvis/Claude não conferido contra as fontes oficiais (sites fora da lista de rede).
+
+## Fase 5 — extensões e voz sem CDN (lógica testada; nada ligado à interface ainda)
+
+| Item | Onde | Testado | Falta |
+|---|---|---|---|
+| Cliente MCP (protocolo) | `src/lib/extensoes/mcp.ts` | URL https pública, JSON-RPC, validação de argumentos, confirmação, resultado como dado, tudo com transporte simulado | rota de servidor com checagem de DNS, tela de cadastro, servidor MCP real |
+| Ganchos (hooks) | `src/lib/extensoes/ganchos.ts` | bloquear > confirmar > liberar, condição por argumento, formato inválido | ligar ao executor de ferramentas, tela |
+| Plugins (só a porta de entrada) | `src/lib/extensoes/plugins.ts` | licença, procedência GitHub, hash, permissões, entra desligado | nenhum código de plugin é carregado; execução exige isolamento verificado |
+| Projetos isolados | `src/lib/extensoes/projetos.ts` | contexto só do projeto ativo, notas como dado | tela, ligar ao prompt, arquivos por projeto |
+| Voz neural sem CDN | `scripts/copiar-voz.mjs`, `urlLocal` em `src/lib/voz/neural.ts` | reescrita de URL; build serve `/voz/*.wasm` com `application/wasm` (conferido por curl) | execução real do Piper no navegador; a CSP usa Trusted Types e `strict-dynamic`, o que pode barrar o ONNX Runtime (aí a voz do aparelho assume) |
+
+cdnjs e jsDelivr saíram da CSP: ONNX Runtime e fonemizador vêm de `/voz` (copiados no build; `public/voz` não é versionado). Os pesos da voz continuam vindo do Hugging Face.

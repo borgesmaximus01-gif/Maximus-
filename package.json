@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit",
     "security:audit": "npm audit --omit=dev --audit-level=high",
     "security:probe": "node scripts/security-probe.mjs",
-    "predev": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
-    "prebuild": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
+    "predev": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs && node scripts/copiar-voz.mjs",
+    "prebuild": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs && node scripts/copiar-voz.mjs",
     "avaliar": "vitest run --config vitest.avaliar.config.mts avaliacao/avaliar.eval.ts",
     "avaliar:cognicao": "vitest run --config vitest.avaliar.config.mts avaliacao/cognitiva.eval.ts",
     "avaliar:parametros": "vitest run --config vitest.avaliar.config.mts avaliacao/parametros.eval.ts",
@@ -21,6 +21,7 @@
     "ciclo:verificar": "tsx scripts/ciclo.mts verify"
   },
   "dependencies": {
+    "@diffusionstudio/piper-wasm": "1.0.0",
     "@diffusionstudio/vits-web": "1.0.3",
     "@fontsource/cormorant-garamond": "^5.3.1",
     "@fontsource/jost": "^5.3.1",

@@ -76,3 +76,14 @@ describe("voz neural aberta com queda para a voz do aparelho (motor simulado)", 
     expect(reserva).toHaveBeenCalledOnce();
   });
 });
+
+import { urlLocal } from "../src/lib/voz/neural";
+describe("endereços da voz neural servidos pelo próprio site", () => {
+  it("reescreve só os dois CDNs da biblioteca para /voz", () => {
+    expect(urlLocal("https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.18.0/ort-wasm-simd-threaded.wasm")).toBe("/voz/ort/ort-wasm-simd-threaded.wasm");
+    expect(urlLocal("https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.wasm")).toBe("/voz/piper_phonemize.wasm");
+    expect(urlLocal("https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/piper_phonemize.data")).toBe("/voz/piper_phonemize.data");
+    expect(urlLocal("https://huggingface.co/diffusionstudio/piper-voices/resolve/main/x.onnx")).toBe("https://huggingface.co/diffusionstudio/piper-voices/resolve/main/x.onnx");
+    expect(urlLocal("https://cdnjs.cloudflare.com/ajax/libs/outra/1.0/x.js")).toBe("https://cdnjs.cloudflare.com/ajax/libs/outra/1.0/x.js");
+  });
+});

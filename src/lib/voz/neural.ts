@@ -4,8 +4,7 @@ import { dividirFrases, falarFrases, type Lingua, type Prefs } from "../vozes";
  * Voz neural ABERTA (Piper, licença MIT, via @diffusionstudio/vits-web) rodando no navegador, com queda automática para a voz do aparelho.
  *
  * Regras:
- *  - Liga sozinha. NEXT_PUBLIC_VOZ_NEURAL=0 desliga (e tira da CSP, em src/proxy.ts, os dois hosts de CDN que a biblioteca usa
- *    para o ONNX Runtime e o WASM do fonemizador). Também não tenta se a conexão não for lenta nem estiver em economia de dados (o modelo tem dezenas de MB).
+ *  - Liga sozinha. NEXT_PUBLIC_VOZ_NEURAL=0 desliga. O ONNX Runtime e o fonemizador saem do próprio site (/voz), sem CDN na CSP. Também não tenta se a conexão não for lenta nem estiver em economia de dados (o modelo tem dezenas de MB).
  *  - Qualquer falha (rede, CSP, tempo, áudio) cai na voz do navegador SEM travar a conversa e deixa a neural desligada pelo resto da sessão.
  *  - Nenhum áudio é inventado: se a neural não sintetizou, quem fala é a voz do aparelho.
  * NÃO verificado num aparelho real: o ambiente de desenvolvimento não alcança os hosts dos modelos. Os testes simulam o motor.
@@ -15,6 +14,29 @@ export const VOZ_NEURAL_POR_LINGUA: Record<Lingua, string> = {
   "en-US": "en_US-hfc_female-medium",
   "es-ES": "es_ES-davefx-medium",
 };
+/**
+ * A biblioteca traz fixos os endereços do ONNX Runtime (cdnjs) e do fonemizador (jsDelivr). Em vez de abrir a CSP para esses CDNs,
+ * o site serve os mesmos arquivos de /voz/ (copiados no build por scripts/copiar-voz.mjs) e esta função reescreve só esses dois prefixos.
+ */
+const CDN_ORT = "https://cdnjs.cloudflare.com/ajax/libs/onnxruntime-web/1.18.0/";
+const CDN_PIPER = "https://cdn.jsdelivr.net/npm/@diffusionstudio/piper-wasm@1.0.0/build/";
+export function urlLocal(url: string): string {
+  if (url.startsWith(CDN_ORT)) return `/voz/ort/${url.slice(CDN_ORT.length)}`;
+  if (url.startsWith(CDN_PIPER)) return `/voz/${url.slice(CDN_PIPER.length).replace(/^piper_phonemize\//, "")}`;
+  return url;
+}
+let shimInstalado = false;
+function instalarShim() {
+  if (shimInstalado || typeof window === "undefined") return;
+  shimInstalado = true;
+  const original = window.fetch.bind(window);
+  window.fetch = ((entrada: RequestInfo | URL, init?: RequestInit) => {
+    if (typeof entrada === "string") return original(urlLocal(entrada), init);
+    if (entrada instanceof URL) return original(urlLocal(entrada.href), init);
+    return original(entrada, init);
+  }) as typeof fetch;
+}
+
 export const TEMPO_PRIMEIRA_FRASE_MS = 45_000;
 export const TEMPO_FRASE_MS = 20_000;
 
@@ -42,7 +64,7 @@ export function conexaoServe(): boolean {
 }
 
 const padrao: Deps = {
-  carregarMotor: async () => (await import("@diffusionstudio/vits-web")) as unknown as Motor,
+  carregarMotor: async () => (instalarShim(), (await import("@diffusionstudio/vits-web")) as unknown as Motor),
   tocar: (audio) => {
     const url = URL.createObjectURL(audio);
     const a = new Audio(url);
