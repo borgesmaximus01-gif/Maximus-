@@ -53,6 +53,7 @@ export const CATALOGO: Capacidade[] = [
   C("cl-revisao", "claude", "Revisão independente", "homologada", "Honor/superior revisa e pode reprovar; sem modelo fica 'indisponível'.", ["src/lib/organizacao/revisao.ts"], ["tests/organizacao.test.ts"]),
   C("cl-continuidade", "claude", "Continuidade entre sessões", "parcial", "Ordens persistidas no aparelho (últimas 20) e log do ciclo; sem sincronização entre aparelhos.", ["src/lib/ordens.ts"], ["tests/ordens.test.ts"]),
   C("cl-projetos", "claude", "Projetos e ambientes de trabalho", "ausente", "Precisa de espaços isolados (contexto, arquivos, memória) por projeto; hoje há só o estado único do dono."),
+  C("cl-gerador3d", "claude", "Gerador de modelos 3D (TripoSR/TRELLIS) e Blender via MCP", "infra", "Ver docs/geradores-3d.md: GPU gratuita (nó Kaggle) para o gerador e Blender local pela ponte, com autorização. Critério: imagem real → GLB válido aberto no Estúdio 3D."),
   /* JARVIS e Alfred (ficção → requisito) */
   C("ja-persona", "jarvis-alfred", "Conduta de assistente (precisão, discrição, discordar com razão)", "parcial", "Persona no prompt do Max; sem avaliação comparativa de tom.", ["src/lib/max/persona.ts"], ["tests/organizacao.test.ts"]),
   C("ja-antecipacao", "jarvis-alfred", "Antecipar problemas", "parcial", "Proatividade só por instrução no prompt e métricas de agenda; falta motor de eventos seletivo (seção 30).", ["src/lib/max/persona.ts"]),
