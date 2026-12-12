@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { vozCtor, type Rec } from "@/lib/useSpeech";
 import { paraFala } from "@/lib/fala";
-import { LINGUAS, falarFrases, lerPrefs, salvarPrefs, vozesDaLingua, type Lingua, type Prefs, type VozInfo } from "@/lib/vozes";
+import { falarNeural } from "@/lib/voz/neural";
+import { LINGUAS, lerPrefs, salvarPrefs, vozesDaLingua, type Lingua, type Prefs, type VozInfo } from "@/lib/vozes";
 import type { EstadoVoz } from "./JarvisCore";
 import { Emblema } from "./Emblema";
 import Markdown from "./Markdown";
@@ -83,7 +84,7 @@ export default function JarvisVoz({ onClose, enviar, cor, reduced, abertura }: P
     setEstado("falando");
     // Com fones, o microfone fica aberto durante a fala: se você falar por cima, o MAXIMUS cala e passa a ouvir.
     if (prefsRef.current.interromper && vozCtor()) ouvirRef.current(true);
-    fala.current = falarFrases(
+    fala.current = falarNeural(
       fala1,
       prefsRef.current,
       () => {

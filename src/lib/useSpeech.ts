@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { paraFala } from "./fala";
-import { falarFrases, lerPrefs } from "./vozes";
+import { lerPrefs } from "./vozes";
+import { falarNeural } from "./voz/neural";
 
 export type Rec = {
   lang: string;
@@ -69,7 +70,7 @@ export function useSpeech(onText: (t: string) => void) {
   const fala = useRef<{ parar: () => void } | null>(null);
   const speak = useCallback((text: string) => {
     fala.current?.parar();
-    fala.current = falarFrases(paraFala(text), lerPrefs(), () => {
+    fala.current = falarNeural(paraFala(text), lerPrefs(), () => {
       fala.current = null;
     });
   }, []);

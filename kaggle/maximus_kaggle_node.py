@@ -23,6 +23,7 @@ Termos: o Kaggle limita o uso a fins pessoais e não comerciais e tem cotas. Use
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import hmac
 import http.client
@@ -33,6 +34,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.error
@@ -47,6 +49,9 @@ MAX_CORPO = 256 * 1024
 MAX_TOKENS_TETO = 4096
 SIMULTANEOS = 2
 RITMO_POR_MIN = 60
+MAX_IMAGEM_3D = 3 * 1024 * 1024
+MAX_GLB = 24 * 1024 * 1024
+TEMPO_3D_S = 300
 URL_TUNEL = re.compile(r"https://[a-z0-9-]+(?:-[a-z0-9]+)*\.trycloudflare\.com")
 TOKEN_OK = re.compile(r"^[A-Za-z0-9_-]{24,128}$")
 RAIZ_PADRAO = Path("/kaggle/working/maximus-no") if Path("/kaggle/working").exists() else Path.home() / ".maximus-no"
@@ -168,7 +173,46 @@ class Estado:
             return True
 
 
-def criar_entrada(estado: Estado, porta: int, porta_modelo: int) -> ThreadingHTTPServer:
+# ----------------------------------------------------------------------------- imagem -> 3D (TripoSR)
+def eh_png_ou_jpeg(b: bytes) -> bool:
+    return b[:8] == b"\x89PNG\r\n\x1a\n" or b[:3] == b"\xff\xd8\xff"
+
+
+def executar_triposr(argv: list[str], timeout: int) -> int:
+    """Roda o TripoSR como processo filho, sem shell. Separado para os testes trocarem por um falso."""
+    return subprocess.run(argv, capture_output=True, timeout=timeout, check=False).returncode
+
+
+def gerar_glb(imagem: bytes, pasta_triposr: Path | None, runner=executar_triposr, timeout: int = TEMPO_3D_S) -> bytes:
+    """
+    Gera um GLB a partir de UMA imagem com o TripoSR (MIT) já instalado em `pasta_triposr` (git clone + requirements).
+    Levanta ValueError (pedido ruim) ou RuntimeError (o gerador falhou); nunca devolve um modelo inventado.
+    O comando segue o README do TripoSR (`python run.py <imagem> --output-dir <pasta> --model-save-format glb`);
+    NÃO foi executado numa GPU nesta sessão de desenvolvimento.
+    """
+    if pasta_triposr is None or not (pasta_triposr / "run.py").is_file():
+        raise RuntimeError("TripoSR não está instalado neste nó (use --triposr com a pasta clonada)")
+    if not imagem or len(imagem) > MAX_IMAGEM_3D or not eh_png_ou_jpeg(imagem):
+        raise ValueError("imagem inválida: envie PNG ou JPEG de até 3 MiB")
+    with tempfile.TemporaryDirectory(prefix="maximus3d-") as tmp:
+        entrada = Path(tmp) / "entrada.png"
+        saida = Path(tmp) / "saida"
+        entrada.write_bytes(imagem)
+        argv = [sys.executable, str(pasta_triposr / "run.py"), str(entrada), "--output-dir", str(saida), "--model-save-format", "glb"]
+        try:
+            codigo = runner(argv, timeout)
+        except subprocess.TimeoutExpired as e:
+            raise RuntimeError("o TripoSR passou do tempo limite") from e
+        achados = sorted(saida.rglob("*.glb")) if saida.exists() else []
+        if codigo != 0 or not achados:
+            raise RuntimeError("o TripoSR não produziu um GLB")
+        glb = achados[0].read_bytes()
+        if len(glb) > MAX_GLB or glb[:4] != b"glTF":
+            raise RuntimeError("o arquivo produzido não é um GLB válido")
+        return glb
+
+
+def criar_entrada(estado: Estado, porta: int, porta_modelo: int, pasta_triposr: Path | None = None, runner=executar_triposr) -> ThreadingHTTPServer:
     token_b = estado.token.encode()
 
     class H(BaseHTTPRequestHandler):
@@ -211,10 +255,41 @@ def criar_entrada(estado: Estado, porta: int, porta_modelo: int) -> ThreadingHTT
                 return self._resp(200, {"object": "list", "data": [{"id": estado.modelo, "object": "model", "owned_by": "kaggle-node"}]})
             self._resp(404, {"error": "rota não existe"})
 
+        def _gerar_3d(self, pasta: Path | None, run) -> None:
+            if pasta is None:
+                return self._resp(501, {"error": "este nó não tem o TripoSR instalado"})
+            if not estado.ritmo_ok():
+                return self._resp(429, {"error": "devagar"})
+            try:
+                n = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self._resp(400, {"error": "Content-Length inválido"})
+            if n <= 0 or n > MAX_IMAGEM_3D * 2:
+                return self._resp(413, {"error": "corpo fora do limite"})
+            try:
+                corpo = json.loads(self.rfile.read(n))
+                imagem = base64.b64decode(corpo["imagem_base64"], validate=True)
+            except (ValueError, KeyError, TypeError):
+                return self._resp(400, {"error": "JSON ou imagem inválidos"})
+            if not estado.vagas.acquire(blocking=False):
+                return self._resp(429, {"error": "ocupado"})
+            try:
+                glb = gerar_glb(imagem, pasta, run)
+                self._resp(200, {"glb_base64": base64.b64encode(glb).decode(), "gerador": "triposr"})
+            except ValueError as e:
+                self._resp(400, {"error": str(e)})
+            except RuntimeError as e:
+                self._resp(502, {"error": str(e)})
+            finally:
+                estado.vagas.release()
+
         def do_POST(self):
             if not self._cabeca():
                 return
-            if self.path.split("?", 1)[0] != "/v1/chat/completions":
+            rota = self.path.split("?", 1)[0]
+            if rota == "/maximus/3d":
+                return self._gerar_3d(pasta_triposr, runner)
+            if rota != "/v1/chat/completions":
                 return self._resp(404, {"error": "rota não existe"})
             if not estado.backend_vivo:
                 return self._resp(503, {"error": "modelo ainda não está pronto"})
@@ -386,6 +461,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--hf-arquivo")
     ap.add_argument("--apelido")
     ap.add_argument("--contexto", type=int)
+    ap.add_argument("--triposr", default=os.environ.get("MAXIMUS_TRIPOSR", ""), help="pasta do TripoSR já clonado e instalado (liga a rota /maximus/3d, imagem -> GLB)")
     ap.add_argument("--so-medir", action="store_true", help="só mede e mostra o hardware e o modelo escolhido")
     a = ap.parse_args(argv)
 
@@ -411,7 +487,7 @@ def main(argv: list[str] | None = None) -> int:
     gguf = baixar(repo, arquivo, RAIZ_PADRAO / "modelos")
     binario = achar_llama_server(RAIZ_PADRAO)
     llama = subir_modelo(binario, gguf, apelido, ctx, bool(hw["gpus"]), PORTA_MODELO)
-    entrada = criar_entrada(estado, PORTA_ENTRADA, PORTA_MODELO)
+    entrada = criar_entrada(estado, PORTA_ENTRADA, PORTA_MODELO, Path(a.triposr) if a.triposr else None)
     threading.Thread(target=entrada.serve_forever, daemon=True).start()
 
     log("esperando o modelo carregar na GPU…")
