@@ -43,6 +43,8 @@ export const OrdemSchema = z
     critica: z.boolean().optional(),
     revisao: RevisaoSchema.optional(),
     retrabalhos: z.number().int().min(0).max(3).optional(),
+    /** por que a ordem está em "aguardando": dependência de outra ordem, falta de recursos (cota/orçamento) ou autorização do dono */
+    espera: z.enum(["dependencia", "recursos", "autorizacao"]).optional(),
     motivoBloqueio: z.string().max(300).optional(),
     historico: z.array(z.object({ fase: z.enum(FASES), quando: z.number().int().min(0) }).strict()).max(14).optional(),
     fim: z.number().int().min(0).optional(),

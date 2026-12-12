@@ -153,3 +153,36 @@ describe("executarEquipe", () => {
     expect(r.motivoBloqueio).toContain("Apogeu");
   });
 });
+
+import { aguardar, retomar, rotuloDaOrdem } from "@/lib/organizacao/fila";
+import { ErroProvedor } from "@/lib/cerebroia";
+
+describe("espera por recursos e por autorização (§9)", () => {
+  const base = () => ({ ...novaOrdem("maestro", "escreva um teste simples"), fase: "executando" as const });
+  it("aguardar registra o motivo e o rótulo; retomar limpa", () => {
+    const r = aguardar(base(), "recursos", "cota", 5);
+    expect(r.ok && rotuloDaOrdem(r.ordem)).toBe("aguardando recursos");
+    const v = r.ok ? retomar(r.ordem, 6) : r;
+    expect(v.ok && v.ordem.espera).toBeUndefined();
+    expect(v.ok && rotuloDaOrdem(v.ordem)).toBe("em execução");
+  });
+  it("espera por autorização só retoma com a autorização do dono", () => {
+    const r = aguardar(base(), "autorizacao", "publicar", 5);
+    if (!r.ok) throw new Error("falhou");
+    expect(rotuloDaOrdem(r.ordem)).toBe("aguardando autorização");
+    expect(retomar(r.ordem, 6)).toEqual({ ok: false, erro: "aguardando autorização do dono" });
+    expect(retomar(r.ordem, 6, { autorizada: true }).ok).toBe(true);
+    expect(retomar(base(), 6).ok).toBe(false);
+  });
+  it("429 do provedor coloca a ordem em aguardando recursos, sem bloquear", async () => {
+    const salvas: string[] = [];
+    const o = await executarOrdem(novaOrdem("maestro", "escreva um teste simples"), { cumprir: async () => { throw new ErroProvedor(429); }, salvar: (x) => salvas.push(String(x.fase)) });
+    expect(o.fase).toBe("aguardando");
+    expect(o.espera).toBe("recursos");
+    expect(rotuloDaOrdem(o)).toBe("aguardando recursos");
+  });
+  it("reprovada pelo revisor aparece como reprovada", () => {
+    const o = { ...base(), fase: "bloqueada" as const, revisao: { por: "honor", veredito: "reprovado" as const, motivo: "x", quando: 1 } };
+    expect(rotuloDaOrdem(o)).toBe("reprovada");
+  });
+});

@@ -1434,3 +1434,17 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 
 .entrada input { background: rgba(0, 0, 0, 0.5); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-height: 46px; color: var(--text); font: inherit; }
 .entrada input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .entrada .erro { color: var(--danger); font-size: 0.9rem; margin: 0; }
+
+/* botão de emergência: fixo (fora da barra do topo, que corta e sobrepõe itens); confirmação e aviso também fixos */
+button.emerg { position: fixed; right: 10px; bottom: 76px; z-index: 400; background: var(--panel-solid); color: var(--danger); border-color: color-mix(in srgb, var(--danger) 50%, transparent); min-width: 34px; min-height: 34px; padding-inline: 10px; }
+.emerg-txt { display: none; margin-left: 6px; }
+.emerg-faixa { position: fixed; z-index: 450; inset: 0 0 auto 0; display: flex; gap: 12px; align-items: center; justify-content: center; padding: 8px 12px; background: #2a0d12; border-bottom: 1px solid var(--danger); color: var(--text); font-size: 0.85rem; }
+.emerg-faixa b { color: var(--danger); font-weight: 600; }
+.emerg-caixa { position: fixed; z-index: 450; bottom: 120px; right: 10px; left: 10px; margin-inline: auto; max-width: 420px; display: grid; gap: 10px; padding: 14px; background: var(--panel-solid); border: 1px solid var(--danger); border-radius: 12px; }
+.emerg-caixa p { margin: 0; }
+.emerg-caixa button { min-height: 40px; }
+@media (min-width: 900px) {
+  .emerg-txt { display: inline; }
+  button.emerg { right: auto; left: 12px; bottom: 12px; }
+  .emerg-caixa { bottom: 56px; left: 12px; right: auto; margin-inline: 0; }
+}

@@ -42,4 +42,6 @@ Metas de publicação da §19 (por canal ou total) · onde estão as seis suíte
 - ☑ Auditoria e nove documentos (este PR).
 - ◐ B-01 portão de acesso: implementado e testado localmente (12 testes, servidor real com curl, passo no CI); **fica desligado até o dono definir `MAXIMUS_ACESSO` na Vercel** e depende de publicar (L5 não validado).
 - ◐ B-02 orçamento do servidor: `src/lib/orcamento.ts` conta cada chamada real com chave do servidor, por provedor/dia/minuto, recusa com 429 (o conselho passa a outra voz); `/api/orcamento` mostra os contadores; o gateway PAGO fica em 0 por padrão. Limite: contadores por instância (durável: B-05). 8 testes novos.
-- Próximo: B-06/B-07 (estados e central de comando com eventos reais).
+- ◐ B-06 estados "aguardando recursos" e "aguardando autorização" (+ rótulo "reprovada"): `espera` na ordem, `aguardar`/`retomar`/`rotuloDaOrdem` em `organizacao/fila.ts`; 429 do provedor coloca a ordem em espera por recursos. Autorização do dono ainda não tem tela que a conceda.
+- ◐ B-09 botão de emergência: trava agentes (`executarOrdem` e `cumprirOrdem`), apaga conexões e encerra a sessão **deste navegador**; verificado em Chromium (390 e 1440 px). Revogar todos os aparelhos = trocar `MAXIMUS_ACESSO`/`MAXIMUS_ACESSO_EPOCA`; pausar o ciclo = `CICLO_PAUSADO=1`.
+- Próximo: B-07 (central de comando com eventos reais).
