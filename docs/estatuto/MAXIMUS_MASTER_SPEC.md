@@ -11,7 +11,7 @@ Por requisito: prioridade da §66 (Cr crítica, Al altíssima, Hi alta, Ev evolu
 | 2 | Personalidade consistente do Max | P | Al | `src/lib/max/persona.ts` (prompt, só para o Max), contestação de premissa no texto da persona; consistência não medida |
 | 3 | Identidade cristã/católica e base de conhecimento | P | Al | modo "fé" em `src/lib/modes.ts` (referências listadas, prompt); **não há base indexada** de Escritura/Catecismo/Vaticano |
 | 4 | Biblioteca de comportamento humano (PNL crítica) | N | Al | nenhum material nem método; só mencionado em modos genéricos |
-| 5 | Registro multimodelo e adaptadores por provedor | P | Cr | `src/lib/cerebroia.ts`, `catalogo*.ts`, `modelos.ts`, `trio1t.ts`; ver MODEL_REGISTRY (campos de licença/contexto/cota incompletos; "3 de 1T" e "~145B" a identificar) |
+| 5 | Registro multimodelo e adaptadores por provedor | P | Cr | `src/lib/cerebroia.ts`, `catalogo*.ts`, `modelos.ts`, `trio1t.ts`; ver MODEL_REGISTRY (campos de licença/contexto/cota incompletos; trio de 1T identificado em `trio1t.ts`; "~145B" a identificar) |
 | 6 | Orquestrador: filas persistentes, 4 regimes, revisão cruzada | P | Cr | Conselho/debate/juiz (`conselho.ts`), fila de ordens (`organizacao/`), ciclo (`ciclo/`); **faltam os 4 regimes nomeados, orçamento por regime e fila persistente no servidor** (fila vive no navegador) |
 | 7 | Metodologia de raciocínio (12 passos) | P | Al | `cognicao/` (plano, camadas, falhas, bateria de 120 cenários) e `docs/COGNICAO.md`; não ligado como fluxo único visível |
 | 8 | 53 agentes com contrato operacional | C | Cr | `agents.ts` (27) + `auxiliares.ts` (26); contrato em `organizacao/contrato.ts`; `tests/organizacao.test.ts`, `auxiliares.test.ts`. Memória individual e indicadores de desempenho reais: parciais |

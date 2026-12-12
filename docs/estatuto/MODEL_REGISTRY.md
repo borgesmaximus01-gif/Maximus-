@@ -17,7 +17,7 @@ Campos que o §5 exige e **ainda não estão no registro tipado** (item B-04): l
 | LLM no navegador (WebLLM) | local | pequeno | sem chave; capacidade limitada |
 
 ## Pendências de identificação (§5, §63)
-- **"Três modelos de ~1T"**: o repositório escolheu Kimi K2, Ling 2.6 1T e DeepSeek V4 Pro (`trio1t.ts`). Se o dono tinha outros três em mente, falta a lista original: **não substituir por semelhança de parâmetros**.
+- **Três modelos de ~1T: identificados** (PR #17, `src/lib/trio1t.ts`, confirmado pelo coordenador): Kimi K2 (OpenRouter/NVIDIA/Cloudflare), Ling 2.6 1T (OpenRouter) e DeepSeek V4 Pro (NVIDIA). Disponibilidade grátis só se confirma por chamada real.
 - **"Modelo de ~140–145B"**: nenhum modelo nesse tamanho está catalogado. Candidato não confirmado; registrar como não identificado.
 - **Dois repositórios 3D** do dono: TripoSR foi adotado no lugar de "Scooter" (não identificado). TRELLIS/Hunyuan3D/Pixal3D avaliados em `docs/geradores-3d.md`.
 

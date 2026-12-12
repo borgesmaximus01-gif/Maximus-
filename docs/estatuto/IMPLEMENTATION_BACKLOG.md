@@ -36,7 +36,7 @@ B-20 Reflexões privadas (cifradas no cofre; sem envio a modelo externo por padr
 B-30 Mundo das Ideias/salas · B-31 Simulações com premissas · B-32 Modo Comandante · B-33 Conselho estratégico pessoal · B-34 Autodiagnóstico · B-35 Autoaperfeiçoamento controlado (fluxo da §44, sempre em PR) · B-36 Offline (PWA) · B-37 Home Assistant · B-38 Radar de oportunidades · B-39 Modo Aprendiz.
 
 ## Pendências do dono (não bloqueiam o resto)
-Metas de publicação da §19 (por canal ou total) · onde estão as seis suítes originais · quais eram os três modelos de ~1T, o de ~145B e os dois repositórios 3D · escolha entre *Vercel Authentication* e portão próprio (B-01; recomendo o portão próprio por ser gratuito, e independente de plano).
+Metas de publicação da §19 (por canal ou total) · onde estão as seis suítes originais · qual era o modelo de ~145B e os dois repositórios 3D · escolha entre *Vercel Authentication* e portão próprio (B-01; recomendo o portão próprio por ser gratuito, e independente de plano).
 
 ## Progresso desta thread
 - ☑ Auditoria e nove documentos (este PR).
