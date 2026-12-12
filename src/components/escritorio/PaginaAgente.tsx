@@ -1,0 +1,81 @@
+"use client";
+
+import { useState } from "react";
+import { contratoDe } from "@/lib/organizacao/contrato";
+import { ehNomeado, estadoComRevisoes, faseDe, indicadores, type EstadoAgente } from "@/lib/organizacao/fila";
+import { executarOrdem } from "@/lib/organizacao/execucao";
+import { cumprirOrdem, novaOrdem, inserirOrdem, ordensDe, substituirOrdem } from "@/lib/ordens";
+import { AGENTS } from "@/lib/agents";
+import type { State } from "@/lib/store";
+import css from "./Escritorio.module.css";
+
+const ESTADO: Record<EstadoAgente, string> = { disponivel: "disponível", planejando: "planejando", executando: "executando", aguardando: "aguardando dependência", revisando: "revisando", concluido: "concluído", bloqueado: "bloqueado" };
+const FASE = { planejando: "planejando", executando: "executando", aguardando: "aguardando", revisando: "em revisão", concluida: "concluída", bloqueada: "bloqueada" } as const;
+const seg = (ms: number) => (ms < 90_000 ? `${Math.round(ms / 1000)} s` : `${Math.round(ms / 60_000)} min`);
+
+type Props = { id: string; state: State; hojeIso: string; onChange: (fn: (s: State) => State) => void; onFalar: (agente: string) => void };
+
+/** Página do agente: contrato, estado real, indicadores medidos nas ordens e delegação direta pelo dono. */
+export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: Props) {
+  const c = contratoDe(id);
+  const [texto, setTexto] = useState("");
+  const [critica, setCritica] = useState(false);
+  if (!c) return null;
+  const ordens = ordensDe(state);
+  const ind = indicadores(id, ordens);
+  const minhas = ordens.filter((o) => o.agente === id);
+  const nomeado = ehNomeado(id);
+
+  const delegar = () => {
+    const t = texto.trim();
+    if (t.length < 3) return;
+    const o = { ...novaOrdem(id, t), de: "dono", critica: critica || undefined };
+    onChange((s) => inserirOrdem(s, o));
+    setTexto("");
+    const agora = new Date();
+    void executarOrdem(o, {
+      salvar: (x) => onChange((s) => substituirOrdem(s, x)),
+      cumprir: async (agente, pedido) => {
+        const r = await cumprirOrdem(agente, pedido, state, hojeIso, agora.getHours() * 60 + agora.getMinutes(), 300);
+        return r;
+      },
+    }).catch(() => undefined);
+  };
+
+  return (
+    <div className={css.detalhe} aria-live="polite">
+      <p><strong>{c.nome}</strong> <small>{c.cargo} · {c.departamento} · {ESTADO[estadoComRevisoes(id, ordens)]}</small></p>
+      <p className="note">{c.missao}</p>
+      <p className="note">Responde a: {c.superior ? contratoDe(c.superior)?.nome : "você"}. Revisor: {c.revisor ? contratoDe(c.revisor)?.nome : "—"}. {c.podeReprovar ? "Pode reprovar entregas de outros." : ""}</p>
+      <p className="note">Competências: {c.competencias.join(", ")}. Ferramentas: {c.ferramentas.join(", ")}.</p>
+      <p className="note">Delega a: {c.delegaPara.length ? c.delegaPara.map((x) => contratoDe(x)?.nome ?? x).join(", ") : "ninguém"}. Teto: {c.chamadasPorDia} chamadas de modelo por dia.</p>
+      <p>
+        Indicadores (últimas {ind.amostra} ordens deste aparelho): {ind.concluidas} concluída(s), {ind.bloqueadas} bloqueada(s), {ind.emAndamento} em andamento
+        {ind.taxaAprovacao !== null ? `; aprovação na revisão ${Math.round(ind.taxaAprovacao * 100)}% (${ind.revisadas} revisada(s))` : "; nenhuma revisão conclusiva ainda"}
+        {ind.retrabalhos ? `; ${ind.retrabalhos} retrabalho(s)` : ""}
+        {ind.tempoMedioMs !== null ? `; tempo médio ${seg(ind.tempoMedioMs)}` : ""}.
+      </p>
+      {minhas.length > 0 && (
+        <ul className="note">
+          {minhas.slice(0, 5).map((o) => (
+            <li key={o.id}>
+              {FASE[faseDe(o)]}: “{o.pedido.slice(0, 80)}”
+              {o.revisao ? ` · ${o.revisao.por}: ${o.revisao.veredito === "indisponivel" ? "revisão indisponível (sem modelo)" : o.revisao.veredito}` : ""}
+              {o.motivoBloqueio ? ` · ${o.motivoBloqueio}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+      {nomeado ? (
+        <form className={css.form} onSubmit={(e) => { e.preventDefault(); delegar(); }}>
+          <input value={texto} onChange={(e) => setTexto(e.target.value)} maxLength={300} placeholder={`Delegar a ${c.nome}`} aria-label={`Delegar tarefa a ${c.nome}`} />
+          <label className="note"><input type="checkbox" checked={critica} onChange={(e) => setCritica(e.target.checked)} /> exigir revisão de {contratoDe(c.revisor ?? "honor")?.nome}</label>
+          <button type="submit" className="ask" disabled={texto.trim().length < 3}>Delegar</button>
+        </form>
+      ) : (
+        <p className="note">Auxiliar: recebe trabalho de {AGENTS[c.superior ?? ""]?.name}. Delegue ao superior.</p>
+      )}
+      <button type="button" className="ask" onClick={() => onFalar(id)}>Falar com {c.nome}</button>
+    </div>
+  );
+}
