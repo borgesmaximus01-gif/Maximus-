@@ -8,7 +8,7 @@ import { CORES, type Alvo, type Dir, type Forma } from "./studio";
  * (adicione, abra, agende, conclua...). Todo o resto vai para a conversa normalmente.
  */
 
-export type TabId = "chat" | "hoje" | "imperio" | "conexoes" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "fabrica" | "perfil";
+export type TabId = "chat" | "hoje" | "imperio" | "conexoes" | "aula" | "estudio" | "midia" | "camera" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "fabrica" | "agente" | "perfil";
 
 export type Action =
   | { kind: "addTask"; texto: string; data: string; hora?: string; dur?: number; prio?: 1 | 2 | 3 }
@@ -200,6 +200,7 @@ const ABAS: [RegExp, TabId][] = [
   [/\b(midia|editor de video|editar video|editar audio|editor de audio)\b/, "midia"],
   [/\b(cerebro|rede neural|redes neurais|memoria)\b/, "cerebro"],
   [/\b(laboratorio|lab)\b/, "lab"],
+  [/\b(agente|ferramentas do max|analisar codigo|analise de codigo)\b/, "agente"],
   [/\bpesquisa\b/, "pesquisa"],
   [/\b(biblioteca|livros)\b/, "biblioteca"],
   [/\bperfil\b/, "perfil"],

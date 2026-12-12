@@ -1,7 +1,7 @@
 import type { ModeId } from "./security";
 
 /** Cenas extras (ferramentas) além dos modos. Cada uma tem seu próprio modelo 3D e cor. */
-export const TOOL_IDS = ["hoje", "imperio", "conexoes", "aula", "estudio", "midia", "camera", "cerebro", "lab", "pesquisa", "biblioteca", "cripto", "fabrica"] as const;
+export const TOOL_IDS = ["hoje", "imperio", "conexoes", "aula", "estudio", "midia", "camera", "cerebro", "lab", "pesquisa", "biblioteca", "cripto", "fabrica", "agente"] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type SceneId = ModeId | ToolId;
 
@@ -59,6 +59,12 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     funcao: "Instrumentos para medir, simular e decidir: energia, força, sono, dinheiro, revisão e respiração.",
     status: "Instrumentos calibrados",
     cor: "#c2bcae",
+  },
+  agente: {
+    nome: "Agente",
+    funcao: "O Max usa ferramentas reais (cálculo, web, repositórios, npm, análise de código, conversão de arquivos) antes de responder.",
+    status: "Ferramentas prontas",
+    cor: "#d9b25f",
   },
   pesquisa: {
     nome: "Pesquisa",

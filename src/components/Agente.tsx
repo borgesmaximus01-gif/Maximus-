@@ -1,0 +1,231 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { cabecalhosIA } from "@/lib/conselho";
+import { SKILLS } from "@/lib/agente/skills";
+import { FERRAMENTAS_META } from "@/lib/agente/meta";
+import { ESPECIALISTAS, perfilDe } from "@/lib/agente/especialistas";
+import { exportarJson, exportarMarkdown, lerDiario, limparDiario, registrar, type Entrada } from "@/lib/agente/diario";
+import Markdown from "./Markdown";
+import css from "./Agente.module.css";
+
+type Passo = { n: number; ferramenta: string; args: Record<string, unknown>; pensamento?: string; ok?: boolean; resultado?: string };
+type Arq = { caminho: string; fonte: string };
+
+const EXT = /\.(?:[mc]?[jt]sx?|py|html?|csv|tsv|json|xml|txt|md|markdown)$/i;
+const MAX_ARQ = 80_000;
+const MAX_ARQS = 30;
+const EXEMPLOS = ["Qual a versão mais recente do pacote zod e que licença ele usa?", "Compare duas fontes sobre jejum intermitente e cite os endereços.", "Analise os arquivos que enviei: o que muda se eu alterar o arquivo principal?"];
+
+export default function Agente() {
+  const [pedido, setPedido] = useState("");
+  const [skill, setSkill] = useState("");
+  const [agente, setAgente] = useState("max");
+  const [arqs, setArqs] = useState<Arq[]>([]);
+  const [passos, setPassos] = useState<Passo[]>([]);
+  const [resposta, setResposta] = useState("");
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [rodando, setRodando] = useState(false);
+  const ctrl = useRef<AbortController | null>(null);
+  const [diario, setDiario] = useState<Entrada[]>(() => lerDiario());
+  const trocarAgente = (id: string) => {
+    setAgente(id);
+    setDiario(lerDiario(undefined, id));
+    setPassos([]);
+    setResposta("");
+    setErro("");
+  };
+  const baixar = (json = false) => {
+    const url = URL.createObjectURL(new Blob([json ? exportarJson(diario, agente) : exportarMarkdown(diario)], { type: json ? "application/json" : "text/markdown" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `diario-${agente}.${json ? "json" : "md"}`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  async function enviarArquivos(lista: FileList | null) {
+    if (!lista) return;
+    const novos: Arq[] = [];
+    const ignorados: string[] = [];
+    for (const f of Array.from(lista)) {
+      if (!EXT.test(f.name) || f.size > MAX_ARQ * 2) {
+        ignorados.push(f.name);
+        continue;
+      }
+      const caminho = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+      novos.push({ caminho: caminho.slice(0, 200), fonte: (await f.text()).slice(0, MAX_ARQ) });
+    }
+    setArqs((a) => [...a, ...novos].slice(0, MAX_ARQS));
+    setAviso(ignorados.length ? `Ignorei ${ignorados.length} arquivo(s) de tipo não suportado ou grande demais: ${ignorados.slice(0, 3).join(", ")}${ignorados.length > 3 ? "…" : ""}` : "");
+  }
+
+  async function rodar() {
+    if (rodando || pedido.trim().length < 2) return;
+    setRodando(true);
+    setErro("");
+    setResposta("");
+    setPassos([]);
+    ctrl.current = new AbortController();
+    const reg = { passos: [] as Entrada["passos"], resposta: "", parou: undefined as string | undefined, erro: undefined as string | undefined };
+    try {
+      const res = await fetch("/api/agente", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...cabecalhosIA() },
+        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}) }),
+        credentials: "same-origin",
+        signal: ctrl.current.signal,
+      });
+      if (!res.ok || !res.body) {
+        const j = (await res.json().catch(() => ({}))) as { error?: unknown };
+        throw new Error(typeof j.error === "string" ? j.error : "Não consegui falar com o agente.");
+      }
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let resto = "";
+      let terminou = false;
+      const trata = (linha: string) => {
+        if (!linha.trim()) return;
+        let e: Record<string, unknown>;
+        try {
+          e = JSON.parse(linha);
+        } catch {
+          return;
+        }
+        if (e.t === "passo" && typeof e.n === "number" && typeof e.ferramenta === "string") reg.passos.push({ ferramenta: e.ferramenta as string, args: (e.args as Record<string, unknown>) ?? {}, pensamento: typeof e.pensamento === "string" ? e.pensamento : undefined }), setPassos((p) => [...p, { n: e.n as number, ferramenta: e.ferramenta as string, args: (e.args as Record<string, unknown>) ?? {}, pensamento: typeof e.pensamento === "string" ? e.pensamento : undefined }]);
+        else if (e.t === "obs" && typeof e.n === "number") (Object.assign(reg.passos[(e.n as number) - 1] ?? {}, { ok: e.ok === true, resultado: String(e.texto ?? "") }), setPassos)((p) => p.map((x) => (x.n === e.n ? { ...x, ok: e.ok === true, resultado: String(e.texto ?? "") } : x)));
+        else if (e.t === "fim" && typeof e.texto === "string") {
+          terminou = true;
+          setResposta(e.texto);
+          reg.resposta = e.texto;
+          if (typeof e.parou === "string") reg.parou = e.parou;
+          if (e.parou) setAviso(e.parou === "limite" ? "O agente chegou ao limite de passos; a resposta pode estar incompleta." : "O agente ficou repetindo uma ferramenta e foi parado.");
+        } else if (e.t === "erro" && typeof e.erro === "string") {
+          terminou = true;
+          setErro(e.erro);
+          reg.erro = e.erro;
+        }
+      };
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        resto += dec.decode(value, { stream: true });
+        let i: number;
+        while ((i = resto.indexOf("\n")) >= 0) {
+          trata(resto.slice(0, i));
+          resto = resto.slice(i + 1);
+        }
+      }
+      trata(resto);
+      if (!terminou) setErro("A conexão caiu antes do fim da resposta.");
+    } catch (e) {
+      if ((e as Error).name !== "AbortError") setErro((e as Error).message || "Não consegui falar com o agente.");
+    } finally {
+      if (reg.resposta || reg.erro) setDiario(registrar({ id: `${Date.now().toString(36)}`, quando: new Date().toLocaleString("pt-BR"), pedido: pedido.trim(), skill: skill || undefined, ...reg }, undefined, agente));
+      setRodando(false);
+    }
+  }
+
+  return (
+    <div className={`panel ${css.painel}`} role="tabpanel">
+      <p className="lead">
+        O Max usa ferramentas de verdade antes de responder: calcula, busca na Wikipédia, lê páginas e repositórios públicos, consulta pacotes do npm, analisa a estrutura de código e converte arquivos em Markdown. Ele só lê e calcula: não altera nada no seu computador. Precisa de uma IA ligada em Conexões.
+      </p>
+      <ul className={css.ferrs} aria-label="Ferramentas deste especialista">
+        {FERRAMENTAS_META.filter((f) => perfilDe(agente).ferramentas.includes(f.nome)).map((f) => (
+          <li key={f.nome} title={f.descricao}>{f.nome}</li>
+        ))}
+      </ul>
+
+      <label className="field">
+        Pedido
+        <textarea className={css.texto} value={pedido} onChange={(e) => setPedido(e.target.value)} maxLength={4000} placeholder="O que você quer que o Max descubra, calcule ou analise?" aria-label="Pedido para o agente" />
+      </label>
+      <div className="ideas-row" aria-label="Exemplos">
+        {EXEMPLOS.map((x) => (
+          <button key={x} type="button" onClick={() => setPedido(x)}>{x}</button>
+        ))}
+      </div>
+
+      <div className={css.linha}>
+        <label className="field">
+          Especialista
+          <select className={css.sel} value={agente} onChange={(e) => trocarAgente(e.target.value)}>
+            {ESPECIALISTAS.map((x) => (
+              <option key={x.id} value={x.id}>{x.nome} ({x.area})</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Método
+          <select className={css.sel} value={skill} onChange={(e) => setSkill(e.target.value)}>
+            <option value="">Automático</option>
+            {SKILLS.map((s) => (
+              <option key={s.id} value={s.id}>{s.nome}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          Arquivos (código, HTML, CSV, JSON, texto)
+          <input type="file" multiple accept=".js,.jsx,.ts,.tsx,.mjs,.cjs,.py,.html,.htm,.csv,.tsv,.json,.xml,.txt,.md" onChange={(e) => void enviarArquivos(e.target.files)} />
+        </label>
+        <button type="button" className="ask" onClick={() => void rodar()} disabled={rodando || pedido.trim().length < 2}>
+          {rodando ? "Trabalhando…" : "Executar"}
+        </button>
+        {rodando && (
+          <button type="button" onClick={() => ctrl.current?.abort()}>Cancelar</button>
+        )}
+      </div>
+      {arqs.length > 0 && (
+        <p className={css.arqs}>
+          {arqs.length} arquivo(s) enviado(s) com o pedido: {arqs.slice(0, 5).map((a) => a.caminho).join(", ")}{arqs.length > 5 ? "…" : ""}{" "}
+          <button type="button" onClick={() => setArqs([])}>Remover</button>
+        </p>
+      )}
+      {aviso && <p className={css.aviso} role="status">{aviso}</p>}
+      {erro && <p className={css.aviso} role="alert">{erro}</p>}
+
+      {passos.length > 0 && (
+        <ol className={css.passos} aria-label="Passos do agente">
+          {passos.map((p) => (
+            <li key={p.n} className={`${css.passo} ${p.ok === false ? css.falhou : ""}`}>
+              <details>
+                <summary>
+                  {p.n}. {p.ferramenta}
+                  {p.ok === undefined ? " …" : p.ok ? "" : " (falhou)"}
+                </summary>
+                {p.pensamento && <p>{p.pensamento}</p>}
+                <pre>{JSON.stringify(p.args, null, 2)}</pre>
+                {p.resultado && <pre>{p.resultado}</pre>}
+              </details>
+            </li>
+          ))}
+        </ol>
+      )}
+      {diario.length > 0 && (
+        <details className={css.passo}>
+          <summary>Diário de decisões ({diario.length})</summary>
+          <p className={css.arqs}>Cada execução fica registrada só neste navegador: pedido, ferramentas escolhidas, resultado e resposta.</p>
+          <div className={css.linha}>
+            <button type="button" onClick={() => baixar()}>Baixar em Markdown</button>
+            <button type="button" onClick={() => baixar(true)}>Baixar em JSON</button>
+            <button type="button" onClick={() => (limparDiario(undefined, agente), setDiario([]))}>Apagar diário</button>
+          </div>
+          <ul className={css.passos}>
+            {diario.slice(0, 8).map((d) => (
+              <li key={d.id}>
+                <strong>{d.quando}</strong>: {d.pedido.slice(0, 120)} ({d.passos.length} passo(s){d.erro ? ", erro" : ""})
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      {resposta && (
+        <div className={css.resposta} aria-live="polite">
+          <Markdown text={resposta} />
+        </div>
+      )}
+    </div>
+  );
+}
