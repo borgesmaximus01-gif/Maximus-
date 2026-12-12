@@ -1,5 +1,7 @@
 "use client";
 
+import Extensoes from "./Extensoes";
+import { extensoesParaEnvio } from "@/lib/extensoes/envio";
 import { useRef, useState } from "react";
 import { cabecalhosIA } from "@/lib/conselho";
 import { SKILLS } from "@/lib/agente/skills";
@@ -74,7 +76,7 @@ export default function Agente() {
       const res = await fetch("/api/agente", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...cabecalhosIA() },
-        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}) }),
+        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}), ...extensoesParaEnvio() }),
         credentials: "same-origin",
         signal: ctrl.current.signal,
       });
@@ -133,6 +135,7 @@ export default function Agente() {
       <p className="lead">
         O Max usa ferramentas de verdade antes de responder: calcula, busca na Wikipédia, lê páginas e repositórios públicos, consulta pacotes do npm, analisa a estrutura de código e converte arquivos em Markdown. Ele só lê e calcula: não altera nada no seu computador. Precisa de uma IA ligada em Conexões.
       </p>
+      <Extensoes />
       <ul className={css.ferrs} aria-label="Ferramentas deste especialista">
         {FERRAMENTAS_META.filter((f) => perfilDe(agente).ferramentas.includes(f.nome)).map((f) => (
           <li key={f.nome} title={f.descricao}>{f.nome}</li>

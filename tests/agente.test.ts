@@ -427,3 +427,39 @@ describe("/api/agente com especialista", () => {
     expect(sistema).not.toContain("- analisar_codigo");
   });
 });
+
+describe("ganchos do dono no laço do agente", () => {
+  const gancho = (o: Record<string, unknown>) => ({ id: "g", quando: "antes" as const, ferramenta: "calcular", acao: "bloquear" as const, motivo: "sem contas hoje", ...o });
+  it("gancho que bloqueia impede a ferramenta de rodar e o modelo vê o motivo", async () => {
+    const r = roteiro(['{"ferramenta":"calcular","args":{"expressao":"2+2"}}', "Não pude calcular."]);
+    const ev: Evento[] = [];
+    await executarAgente({ pedido: "2+2", llm: r.llm, ctx: ctx(), ganchos: [gancho({})], emit: (e) => ev.push(e) });
+    expect(ev[1]).toMatchObject({ t: "obs", ok: false });
+    expect((ev[1] as { texto: string }).texto).toMatch(/Bloqueada por regra do dono: sem contas hoje/);
+  });
+  it("gancho de confirmação também impede, pois o servidor não pode perguntar ao dono", async () => {
+    const r = roteiro(['{"ferramenta":"calcular","args":{"expressao":"2+2"}}', "ok"]);
+    const ev: Evento[] = [];
+    await executarAgente({ pedido: "2+2", llm: r.llm, ctx: ctx(), ganchos: [gancho({ acao: "confirmar" })], emit: (e) => ev.push(e) });
+    expect((ev[1] as { texto: string }).texto).toMatch(/Exige confirmação do dono/);
+  });
+  it("gancho 'depois' retém o resultado e o de registro anota sem impedir", async () => {
+    const ev1: Evento[] = [];
+    await executarAgente({ pedido: "2+2", llm: roteiro(['{"ferramenta":"calcular","args":{"expressao":"2+2"}}', "ok"]).llm, ctx: ctx(), ganchos: [gancho({ quando: "depois" })], emit: (e) => ev1.push(e) });
+    expect(ev1[1]).toMatchObject({ ok: false });
+    expect((ev1[1] as { texto: string }).texto).toMatch(/retido por regra do dono/);
+    const ev2: Evento[] = [];
+    await executarAgente({ pedido: "2+2", llm: roteiro(['{"ferramenta":"calcular","args":{"expressao":"2+2"}}', "ok"]).llm, ctx: ctx(), ganchos: [gancho({ acao: "registrar", quando: "depois" })], emit: (e) => ev2.push(e) });
+    expect(ev2[1]).toMatchObject({ ok: true });
+    expect((ev2[1] as { texto: string }).texto).toMatch(/2\+2 = 4[\s\S]*registro: g: calcular/);
+  });
+  it("ferramentas extras (MCP) e o contexto do projeto chegam ao modelo", async () => {
+    const r = roteiro(['{"ferramenta":"mcp_x","args":{}}', "pronto"]);
+    const extra = { nome: "mcp_x", descricao: "d", args: "{}", rede: false, executar: async () => "veio do MCP" };
+    const ev: Evento[] = [];
+    await executarAgente({ pedido: "usa", llm: r.llm, ctx: ctx(), extras: [extra], contexto: "Projeto ativo: Alfa", emit: (e) => ev.push(e) });
+    expect(r.vistos[0][0].content).toContain("mcp_x");
+    expect(r.vistos[0][0].content).toContain("Projeto ativo: Alfa");
+    expect(ev[1]).toMatchObject({ ok: true, texto: "veio do MCP" });
+  });
+});

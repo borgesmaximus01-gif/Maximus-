@@ -86,7 +86,7 @@ async function askModel(cfg: Cfg, body: ReturnType<typeof sanitizeRequest>, cons
     const paraTarefa = textoParaTarefa(body.messages);
     const tarefa = classificarTarefa(paraTarefa);
     const conselho = conselhoBase ? rotearConselho(conselhoBase, paraTarefa).conselho : null;
-    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}` + (DICA_TAREFA[tarefa] ? `\n\n${DICA_TAREFA[tarefa]}` : "") + (preVoo(profundidade(ultima)) ? `\n\n${preVoo(profundidade(ultima))}` : "");
+    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, projeto: body.projeto, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}` + (DICA_TAREFA[tarefa] ? `\n\n${DICA_TAREFA[tarefa]}` : "") + (preVoo(profundidade(ultima)) ? `\n\n${preVoo(profundidade(ultima))}` : "");
     const destinos = conselho ? [conselho.juiz, ...conselho.vozes, ...conselho.reservas].map((v) => v.cfg.base) : [cfg.base];
     const base: Msg[] = ajustarHistorico<Msg>([{ role: "system", content: sistema }, ...body.messages], orcamentoMinimo(destinos));
     if (conselho && deveReunir(conselho, ultima)) {
