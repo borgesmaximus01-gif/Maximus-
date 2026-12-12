@@ -269,7 +269,7 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
   };
 
   return (
-    <article className={`cartao-conexao ${salvo ? "ligado" : "desligado"}`}>
+    <article id="conselho-ia" className={`cartao-conexao ${salvo ? "ligado" : "desligado"}`}>
       <header>
         <h3>Conselho de IAs</h3>
         <span className="selo">{salvo ? `Conectado (${membros.length})` : "Desconectado"}</span>

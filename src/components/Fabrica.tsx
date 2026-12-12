@@ -20,8 +20,8 @@ import Vendas from "./fabrica/Vendas";
  * Funciona sem IA, com modelos prontos; com o Conselho de IAs configurado, cada ferramenta ganha um botão que escreve com os seus modelos.
  * O projeto fica só neste navegador.
  */
-export default function Fabrica({ onEditarVideo }: { onEditarVideo: (linhas: string[]) => void }) {
-  const [secao, setSecao] = useState<Secao>("ideias");
+export default function Fabrica({ onEditarVideo, secao, onSecao }: { onEditarVideo: (linhas: string[]) => void; secao: Secao; onSecao: (s: Secao) => void }) {
+  const setSecao = onSecao;
   const [p, setP] = useState<Projeto>(projetoVazio);
   const [pronto, setPronto] = useState(false);
   const [msg, setMsg] = useState("");

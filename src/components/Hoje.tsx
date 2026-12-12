@@ -54,9 +54,10 @@ export default function Hoje({ state, onChange, hojeIso, agoraMin, extra }: Prop
 
       <div className="week" role="group" aria-label="Semana">
         {sem.map((d) => (
-          <button key={d.data} className={`${d.data === dia ? "on" : ""} ${d.data === hojeIso ? "now" : ""}`} aria-pressed={d.data === dia} onClick={() => setDia(d.data)} aria-label={`${diaSemana(d.data)} ${dataBR(d.data)}, ${d.total} ${d.total === 1 ? "tarefa" : "tarefas"}`}>
+          <button key={d.data} className={`${d.data === dia ? "on" : ""} ${d.data === hojeIso ? "now" : ""}`} aria-pressed={d.data === dia} onClick={() => setDia(d.data)}>
             <small>{diaSemana(d.data)}</small>
             <b>{d.data.slice(8)}</b>
+            <span className="sr">, {dataBR(d.data)}, {d.total} {d.total === 1 ? "tarefa" : "tarefas"}</span>
             <i ref={estilo({ "--p": d.total ? d.feitas / d.total : 0 })} data-has={d.total > 0 || undefined} />
           </button>
         ))}
