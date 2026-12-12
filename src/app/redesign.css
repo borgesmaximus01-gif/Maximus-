@@ -162,3 +162,13 @@ dialog.mx-gaveta { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; }
 .mx-modelo { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; margin-left: var(--sp-4); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--br-1); font-size: 0.78rem; }
 .mx-modelo:hover { border-color: var(--au-400); color: var(--br-0); }
 .mx-modelo-pt { width: 6px; height: 6px; border-radius: 50%; background: var(--au-400); }
+
+.mx-anexos { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-2); }
+.mx-anexos li { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 0 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: 999px; font-size: 0.78rem; color: var(--br-1); max-width: 100%; }
+.mx-anexos li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
+.mx-anexos button { min-width: 32px; min-height: 32px; background: none; border: 0; color: var(--br-1); font-size: 1.1rem; }
+.mx-anexos button:hover { color: var(--au-300); }
+.cmd-opts .mx-modelo:first-of-type { margin-left: var(--sp-4); }
+
+/* evita deslocamento de layout: o conteúdo do chat só aparece depois de ler o estado salvo (aviso de IA, histórico) */
+.chat[data-pronto="0"] { visibility: hidden; }
