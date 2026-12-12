@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { lerExperiencia, type Experiencia } from "../cognicao/experiencias";
 import { Config, Controle, Estado, Tarefa } from "./tipos";
 import { abrir, encadear, selar, verificar, type Corpo, type Entrada, type Rascunho } from "./log";
 
@@ -58,6 +59,11 @@ export class Armazem {
   tarefas = (): Tarefa[] => (JSON.parse(this.lerArq(this.p("tarefas.json")) ?? "{}").tarefas ?? []).map((t: unknown) => Tarefa.parse(t));
   salvarTarefas(t: Tarefa[]) {
     this.gravarArq(this.p("tarefas.json"), JSON.stringify({ tarefas: t }, null, 1));
+  }
+  /** Biblioteca de experiências (tarefas que terminaram, com sucesso ou reprovadas). Entradas fora do formato são descartadas. */
+  experiencias = (): Experiencia[] => ((JSON.parse(this.lerArq(this.p("experiencias.json")) ?? "{}").experiencias ?? []) as unknown[]).map(lerExperiencia).filter((e): e is Experiencia => e !== null);
+  salvarExperiencias(e: Experiencia[]) {
+    this.gravarArq(this.p("experiencias.json"), JSON.stringify({ experiencias: e }, null, 1));
   }
   controleLocal = () => Controle.parse(lerJson(this.p("controle.json")));
   contexto = () => (this.lerArq(this.p("contexto.md")) ?? "").slice(0, 3000);

@@ -6,6 +6,7 @@ import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { semPensamento } from "@/lib/pensamento";
 import { ErroProvedor, avisoDoErro } from "@/lib/cerebroia";
 import { candidatosDeJuiz, cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, nomeReal, reunirVozes, rotearConselho, type ConselhoServidor } from "@/lib/conselho";
+import { preVoo, profundidade } from "@/lib/cognicao/profundidade";
 import { DICA_TAREFA, classificarTarefa } from "@/lib/modelos";
 import { conversarUmaVez } from "@/lib/llmstream";
 
@@ -83,7 +84,7 @@ async function askModel(cfg: Cfg, body: ReturnType<typeof sanitizeRequest>, cons
     const ultima = body.messages[body.messages.length - 1]?.content ?? "";
     const tarefa = classificarTarefa(ultima);
     const conselho = conselhoBase ? rotearConselho(conselhoBase, ultima).conselho : null;
-    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}` + (DICA_TAREFA[tarefa] ? `\n\n${DICA_TAREFA[tarefa]}` : "");
+    const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}` + (DICA_TAREFA[tarefa] ? `\n\n${DICA_TAREFA[tarefa]}` : "") + (preVoo(profundidade(ultima)) ? `\n\n${preVoo(profundidade(ultima))}` : "");
     const base: Msg[] = [{ role: "system", content: sistema }, ...body.messages];
     if (conselho && deveReunir(conselho, ultima)) {
       // Vários modelos respondem juntos; o juiz confere e escreve a resposta final.
