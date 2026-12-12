@@ -134,7 +134,10 @@ describe("roteamento por tarefa", () => {
     // sem rotear, nada muda
     const sem = conselhoDosCabecalhos(new Headers(cabecalho({ rotear: false })));
     if (!sem || sem === "invalido") throw new Error("esperava conselho");
-    expect(rotearConselho(sem, "escreva uma função em python").conselho).toBe(sem);
+    // sem roteamento as mesmas vozes ficam (só a amostragem da tarefa é aplicada, em cópias)
+    const rot = rotearConselho(sem, "escreva uma função em python").conselho;
+    expect(rot.vozes.map((v) => v.m)).toEqual(sem.vozes.map((v) => v.m));
+    expect(rot.reservas.map((v) => v.m)).toEqual(sem.reservas.map((v) => v.m));
   });
   it("de ponta a ponta: pergunta de código chama no máximo 4 vozes mais a síntese e informa a tarefa", async () => {
     const cs = simula();
