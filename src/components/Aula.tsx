@@ -12,6 +12,7 @@ import { cabecalhosIA, temIA } from "@/lib/conselho";
 import Markdown from "./Markdown";
 import Pratica from "./Pratica";
 import AulaAvaliacao from "./AulaAvaliacao";
+import GraficoLousa from "./GraficoLousa";
 import { depoisDaExposicao } from "@/lib/aula/fases";
 import { lerEstados, registrarAula, salvarEstados } from "@/lib/pratica";
 import { somaDias } from "@/lib/calc";
@@ -492,6 +493,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
             );
           })}
         </ul>
+        {passo.grafico && ponto >= L && <GraficoLousa g={passo.grafico} />}
         {passo.exemplo && exVisivel > 0 && (
           <div className="exemplo" aria-live="polite">
             <b>Exemplo resolvido</b>

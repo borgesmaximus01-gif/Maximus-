@@ -33,6 +33,7 @@
     "@scure/bip39": "^2.5.0",
     "@vercel/blob": "^2.9.0",
     "hash-wasm": "^4.13.0",
+    "katex": "^0.16.47",
     "next": "^16.5.1",
     "postprocessing": "^6.39.6",
     "react": "^19.3.1",

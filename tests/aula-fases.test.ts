@@ -18,3 +18,12 @@ describe("método da aula: exposição, síntese, depois perguntas", () => {
     expect(s.some((i) => i.pontos.some((p) => p.formula))).toBe(true);
   });
 });
+
+import { validar } from "@/lib/aula/grafico";
+describe("gráficos dos cursos", () => {
+  it("todo gráfico declarado num curso é válido", () => {
+    let n = 0;
+    for (const c of CURSOS) for (const p of c.passos) if (p.grafico) { n++; expect(validar(p.grafico), `${c.id}/${p.titulo}`).toBeNull(); }
+    expect(n).toBeGreaterThan(0);
+  });
+});
