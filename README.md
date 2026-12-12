@@ -62,6 +62,20 @@ O que eles fazem sozinhos roda no navegador, sem IA paga (`src/lib/operacao.ts`)
 
 O que você escreve fica só neste navegador, numa chave própria (`maximus.fabrica.v1`, apagada pelo "Apagar tudo" e pelo apagar-dados do MAXIMUS) e pode ser baixado como arquivo do projeto. Os testes da parte pura estão em `tests/fabrica.test.ts`.
 
+## Produção de vídeo em três idiomas (Império › Fábrica › Produção 3 idiomas)
+
+Fluxo por idioma (português, inglês, espanhol), cada um com as suas versões, o seu pacote e a sua conta; nada se mistura:
+
+1. **Pesquisa**: fontes que você registra com endereço `https://`, data de publicação, data de consulta e o que mostram. O sinal de demanda vem do **Estudo** (API oficial do YouTube) ou de números que você anota. Não há raspagem de YouTube, TikTok ou sites.
+2. **Ideias**: validação por critérios (2 fontes de sites diferentes, uma fonte sólida, uma recente, sinal de demanda, ângulo próprio). Diz se há evidência mínima; não prevê audiência nem renda.
+3. **Roteiro** por idioma (modelos próprios em pt/en/es, não tradução) ou adaptação com a sua IA (`tarefa: adaptar`, que reescreve para o idioma em vez de traduzir palavra por palavra).
+4. **Legendas** `.srt` e `.vtt`, com tempo estimado pelo ritmo do idioma ou ajustado à duração medida da narração.
+5. **Revisão automática**: bloqueia idioma trocado (texto e título), lacunas `[ ]`, promessa de ganho, cópia de textos de terceiros que você colar, legendas sobrepostas, limite da plataforma. A **aprovação é sua**.
+6. **Voz**: prévia pelas vozes do navegador e narração final com voz aberta no seu computador: `node scripts/voz-local.mjs <pasta-do-pacote> [--motor espeak|piper --modelo voz.onnx]`. Gera `narracao.wav`, mede a duração e grava `legendas.ajustadas.*`. Testado com espeak-ng; o Piper está suportado mas **não foi testado** aqui (a licença de cada voz é da voz).
+7. **Pacote** `.zip` por idioma (roteiro, narração, SRT, VTT, publicação, fontes, manifesto com SHA-256) e **registro de versões**: rascunho → revisado → aprovado → produzido → publicado, um passo por vez. "Produzido" e "publicado" são registros informados por você (arquivo; endereço da rede certa, data e confirmação). O MAXIMUS não cria contas, não publica e não verifica a publicação.
+
+Código em `src/lib/producao/`, tela em `src/components/fabrica/Producao.tsx`, testes em `tests/producao.test.ts`.
+
 **Editor de vídeo (Oficina › Mídia).** Além de corte, velocidade, cor, título e fades, agora tem: **formato** do vídeo final (original, vertical 9:16, quadrado 1:1, retrato 4:5, horizontal 16:9) com **zoom** e **enquadramento** horizontal e vertical; **legendas** (digite ou cole o roteiro e toque em "Espalhar no trecho", ou importe um `.srt`; ajuste início, fim e texto de cada uma; baixe o `.srt`) gravadas no vídeo; **prévia final** igual à exportação. WebM sem duração no cabeçalho (como o que o próprio editor exporta) passa a abrir.
 
 ### Estudo de conteúdo (YouTube e listas de TikTok)
@@ -337,6 +351,8 @@ src/components/Midia.tsx, EditorVideo.tsx, EditorAudio.tsx, GerarVideo.tsx
 src/lib/legendas.ts         legendas: SRT, espalhar o roteiro no trecho, legenda de cada instante
 src/lib/fabrica/            Fábrica: ideias, roteiro, e-book (EPUB/zip), curso, marketing, vendas, projeto salvo, pedidos à IA
 src/lib/estudo/              Estudo de conteúdo: coleta pela API do YouTube, lista importada (TikTok etc.), análise de padrões
+src/lib/producao/            produção de vídeo em 3 idiomas: idiomas, pesquisa, revisão, versões, pacote, VTT
+scripts/voz-local.mjs       narração com voz aberta (espeak-ng/Piper) e legendas ajustadas
 src/lib/fabrica/canais.ts   canais dark e de história: playbooks, ideias, roteiro, checagem
 src/lib/agentesMetodo.ts    método de pensar, conferir e escalar de cada agente
 src/lib/obsidian/           cofre do Obsidian (exportar .zip) e importação de notas
