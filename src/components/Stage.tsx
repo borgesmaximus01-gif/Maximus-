@@ -173,10 +173,17 @@ function Tilt({ children, enabled }: { children: React.ReactNode; enabled: boole
 }
 
 /** Ajusta a câmera para telas estreitas (celular), mantendo o modelo inteiro visível. */
-function Rig({ longe }: { longe: boolean }) {
+function Rig({ longe, sala }: { longe: boolean; sala?: boolean }) {
   const { camera, size } = useThree();
   useEffect(() => {
     const aspect = size.width / size.height;
+    if (sala) {
+      // sala de aula: de frente para o quadro, um pouco acima das carteiras
+      const z = aspect < 0.9 ? 11 : aspect < 1.4 ? 8.4 : 8;
+      camera.position.set(0, 1.0, z);
+      camera.lookAt(0, 0.55, 0);
+      return;
+    }
     if (longe) {
       // Império: a torre inteira e um pedaço da cidade
       const z = aspect < 0.9 ? 18 : aspect < 1.4 ? 15 : 12.5;
@@ -187,7 +194,7 @@ function Rig({ longe }: { longe: boolean }) {
     const z = aspect < 0.9 ? 10.5 : aspect < 1.4 ? 8.6 : 7.4;
     camera.position.set(0, 0.6, z);
     camera.lookAt(0, -0.55, 0);
-  }, [camera, size, longe]);
+  }, [camera, size, longe, sala]);
   return null;
 }
 
@@ -196,7 +203,8 @@ export default function Stage(props: Props) {
   const [dpr, setDpr] = useState(2); // só desce (nunca volta), para não piscar redimensionando; nunca abaixo de 1,25 (menos que isso serrilha)
   // Estilo pixel art: a cena é desenhada em baixa resolução e ampliada sem suavizar (CSS image-rendering: pixelated).
   // O Estúdio 3D e o Atlas do laboratório ficam em alta resolução, porque ali você precisa ver o detalhe.
-  const pix = props.mode !== "estudio" && !(props.mode === "lab" && props.atlas);
+  const sala = props.mode === "aula";
+  const pix = props.mode !== "estudio" && !sala && !(props.mode === "lab" && props.atlas);
   const [pixDpr] = useState(() => (typeof window !== "undefined" && window.innerWidth < 700 ? 0.42 : 0.3));
   return (
     <Canvas
@@ -210,7 +218,7 @@ export default function Stage(props: Props) {
       {/* se o aparelho não acompanha, baixa a resolução em vez de travar */}
       {!pix && <PerformanceMonitor onDecline={() => setDpr(1.25)} />}
       <color attach="background" args={["#050506"]} />
-      <fog attach="fog" args={["#050506", cidade ? 12 : 9, cidade ? 30 : 24]} />
+      <fog attach="fog" args={["#050506", cidade ? 12 : sala ? 22 : 9, cidade ? 30 : sala ? 40 : 24]} />
       <ambientLight intensity={0.3} />
       <pointLight position={[3, 4, 5]} intensity={46} color="#fff1d0" />
       <pointLight position={[-5, 1, -3]} intensity={22} color="#8f8a80" />
@@ -222,8 +230,8 @@ export default function Stage(props: Props) {
         <Lightformer form="rect" intensity={2} position={[5, 0, -3]} scale={[4, 6, 1]} rotation-y={-Math.PI / 2} color="#e6bb5a" />
         <Lightformer form="ring" intensity={2} position={[4, 0, 3]} scale={3} color="#ffffff" />
       </Environment>
-      <Rig longe={cidade} />
-      {!cidade && (
+      <Rig longe={cidade} sala={sala} />
+      {!cidade && !sala && (
         <>
           <Dust color={props.color} />
           <Sparkles count={36} scale={[6, 4.5, 6]} size={2.2} speed={0.2} opacity={0.5} color={props.color} noise={0.6} />
@@ -232,23 +240,25 @@ export default function Stage(props: Props) {
           <Horizonte />
         </>
       )}
-      <Tilt enabled={!props.reduced}>
+      <Tilt enabled={!props.reduced && !sala}>
         <Swapper {...props} />
       </Tilt>
       <OrbitControls
         key={cidade ? "cidade" : "palco"}
-        target={cidade ? [0, 0.7, 0] : [0, 0, 0]}
+        target={cidade ? [0, 0.7, 0] : sala ? [0, 0.55, 0] : [0, 0, 0]}
         enablePan={false}
         enableZoom={cidade}
-        minDistance={6}
-        maxDistance={18}
+        minDistance={sala ? 6 : 6}
+        maxDistance={sala ? 14 : 18}
         minPolarAngle={cidade ? Math.PI / 4 : Math.PI / 3.2}
         maxPolarAngle={cidade ? Math.PI / 2.08 : Math.PI / 1.8}
-        autoRotate={!props.reduced}
+        autoRotate={!props.reduced && !sala}
+        minAzimuthAngle={sala ? -0.55 : undefined}
+        maxAzimuthAngle={sala ? 0.55 : undefined}
         autoRotateSpeed={cidade ? 0.25 : 0.5}
       />
       <EffectComposer multisampling={pix ? 0 : 8}>
-        <Bloom intensity={0.7} luminanceThreshold={0.3} luminanceSmoothing={0.35} mipmapBlur />
+        <Bloom intensity={sala ? 0.3 : 0.7} luminanceThreshold={sala ? 0.95 : 0.3} luminanceSmoothing={0.35} mipmapBlur />
         <Vignette eskil={false} offset={0.25} darkness={0.85} />
       </EffectComposer>
     </Canvas>

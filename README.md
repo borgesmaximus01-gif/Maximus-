@@ -213,6 +213,16 @@ Ordem de prioridade: chave do usuário, depois a IA do navegador, depois a chave
 
 O Nemotron não roda no navegador (não há versão compilada para WebGPU e os modelos têm dezenas de bilhões de parâmetros): só pela chave do OpenRouter ou da NVIDIA.
 
+## Aula sob demanda, sala 3D e IA aberta
+
+**Diga o tema, a aula se monta.** Em Aprendizado → Aula (ou no chat: "me ensina sobre juros compostos") o MAXIMUS monta uma aula de 5 a 6 passos sobre **qualquer assunto**: o professor fala, escreve os pontos no **quadro de uma sala de aula em 3D** (carteiras, estante, janela, relógio, globo; o professor gesticula, aponta e mexe a boca enquanto fala) e faz uma pergunta antes de seguir. Com uma IA ligada, a aula é escrita por ela (`src/lib/aulaLivre.ts`; o prompt proíbe inventar fatos, e a tela avisa para conferir o que for importante). Sem IA nenhuma, a aula é montada a partir do **verbete da Wikipédia** do tema (as perguntas são de completar uma palavra do texto), e a tela diz isso. Aulas prontas continuam na lista.
+
+**Agentes só ajudam, sem seletor.** O menu "Especialista" saiu do chat. A cada mensagem, `src/lib/agenteAuto.ts` escolhe o agente cuja área e missão mais combinam com o texto (e com o modo); se nenhum se destacar, o Max assume. Os métodos de pensar de cada agente continuam entrando no prompt, só que sem você precisar ver ou escolher.
+
+**Pensar além das contas.** O cérebro local (regras, contas, planos) **não é uma IA geral**; quem responde qualquer coisa é um modelo de linguagem. Por isso o chat mostra um aviso quando nenhuma IA está ligada, com dois botões: **Ligar a IA aberta (sem chave)** e **colar chave NVIDIA, OpenRouter, Groq ou Gemini**. A "IA aberta" usa um serviço público de terceiros (Pollinations) que não pede chave nem conta: é de graça, mas **mais lenta e menos capaz** que os modelos grandes, pode sair do ar ou mudar de regras, e **as suas perguntas passam por esse serviço**. Eu não consegui testá-la a partir do ambiente de desenvolvimento (rede bloqueada); testei o caminho do código (cabeçalho sem `Authorization`, conselho de um modelo, avisos), não a resposta real.
+
+**NVIDIA, GPT-OSS 120B e os de 1 trilhão.** Estão na lista: na NVIDIA, `openai/gpt-oss-120b`, Kimi K2 (1T), Nemotron e outros; no OpenRouter, `openai/gpt-oss-120b:free`. Eles **só respondem com uma chave grátis sua** (NVIDIA em build.nvidia.com ou OpenRouter): cole em Conexões → Conselho de IAs e toque em *Montar conselho completo*; com uma única chave NVIDIA, entram GPT-OSS 120B, Kimi K2 e Nemotron juntos. O MAXIMUS não vem com chave embutida (o site é público e qualquer visitante gastaria o seu limite).
+
 ## Como o "pensamento" funciona
 
 1. **Filtro de segurança primeiro**, sempre: risco de vida devolve acolhimento + CVV 188 / SAMU 192; tentativa de prompt injection é recusada.
@@ -362,3 +372,23 @@ O MAXIMUS é um projeto **cristão católico**, por decisão do autor. O prompt 
 2. Em *Settings → Environment Variables*, adicione `AI_GATEWAY_API_KEY` (e, se quiser, `MAXIMUS_MODEL`).
 3. Ative o **Vercel Firewall** com rate limiting para `/api/chat`, que dá o limite global que o contador em memória não dá.
 4. O workflow `.github/workflows/ci.yml` roda tipos, testes, auditoria, build e a sonda de segurança a cada push.
+
+## Aulas de nível universitário
+
+**Aprendizado › Aula.** Cinco aulas de graduação escritas à mão e conferidas por contas (Cálculo I, Álgebra Linear, Probabilidade e Estatística, Algoritmos e Estruturas de Dados, Física I), cada passo com explicação falada, lousa com fórmulas, **exemplo resolvido passo a passo** e pergunta de verificação (`src/lib/aulaUni.ts`). O professor fala com a voz do navegador (Web Speech, custo zero, ligada por padrão, com pausar/pular/desligar); a legenda acompanha a fala. A sala 3D agora é limpa (lousa e atril, sem carteiras) e renderizada em alta resolução.
+
+**Aula sob medida:** escreva o que quer aprender (“integrais por partes, nível faculdade, 30 minutos, com exercícios”). O pedido é interpretado (tema, nível, duração, foco) e, havendo modelo de IA configurado em Conexões → Conselho de IAs, a rota `/api/aula` pede a aula em JSON, valida com zod e a guarda neste navegador. Sem IA, abre a aula pronta mais próxima e avisa. Aulas geradas por IA podem conter erros e são marcadas como tal.
+
+## Aula universitária, IA já ativa e medição real
+
+- **Aula universitária (Aprendizado › Aula).** Digite um tema; o professor (modelo de linguagem) escreve uma aula de nível de faculdade em seções (motivação, definição, dedução, exemplo resolvido, erros comuns), com lousa grande (fórmulas em LaTeX/MathML), voz do professor pelo navegador e exercícios. O gabarito é conferido: um segundo modelo (outro, se houver) resolve os exercícios **sem ver a resposta** e o que divergir é descartado (`src/lib/aulaUni.ts`, `/api/aula`). Sem IA configurada, essa parte avisa e as aulas prontas continuam. A sala 3D da aula agora tem só lousa, giz e estante do professor, sem carteiras.
+- **IA ativa sozinha.** Se o servidor tiver `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `NVIDIA_API_KEY` ou `GEMINI_API_KEY` (todas grátis, sem cartão; veja `.env.example`), o app monta o conselho sem ninguém abrir Conexões: GPT-OSS 120B como juiz, modelo leve (GPT-OSS 20B) para pergunta simples, conselho para as difíceis e cadeia de reserva se um provedor estourar o limite. A configuração do navegador, quando existe, continua mandando mais.
+- **Medir, não afirmar.** `npm run avaliar` roda a bateria ampla (`src/lib/bateriaAmpla.ts`, 36 questões em 10 áreas com conferência por máquina) em cada modelo configurado e no conselho, e grava `avaliacao/resultados/AAAA-MM-DD.{json,md}`. Sem chave, não mede nada e não escreve resultado. Não existe aqui nenhuma nota medida de "nível Claude": isso só sai depois de rodar com chaves reais.
+
+### Treino adaptativo e revisão espaçada
+
+Na aba **Aula**, a seção **Treino e revisão** gera exercícios **por código** (oito tópicos: derivadas, matrizes, probabilidade e Bayes, mecânica, química, microeconomia, contagem e complexidade, genética), com três níveis de dificuldade. A resposta certa é calculada pela mesma conta que gera o enunciado, então o gabarito não depende de modelo de IA. A dificuldade segue uma escada (dois acertos seguidos sobem, um erro desce) e cada tópico tem agendamento SM-2 (intervalos de 1, 6 dias e depois multiplicados pelo fator de facilidade). Concluir uma aula agenda a primeira revisão dos tópicos dela. O progresso fica só neste navegador (`maximus.pratica.v1`). Código em `src/lib/pratica.ts`, testes em `tests/pratica.test.ts`.
+
+### Motor único de aula
+
+Aulas escritas à mão (`src/lib/aulasProntas.ts`, nove de graduação e seis introduções), aulas criadas pela IA com exercícios conferidos por segunda leitura (`/api/aula`, `src/lib/aulaUni.ts`), aula pelo verbete da Wikipédia quando não há IA (`src/lib/aulaLivre.ts`) e a sala 3D com professor (`SalaDeAula.tsx`) passam todas pelo mesmo formato `Curso` e pela mesma tela (`Aula.tsx`).

@@ -1,5 +1,7 @@
 "use client";
 
+import { escolherAgente } from "@/lib/agenteAuto";
+import AvisoIA from "./AvisoIA";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MODES, MODE_MAP } from "@/lib/modes";
@@ -101,7 +103,6 @@ const INTRO: Record<ModeId, string> = {
 
 const intro = (m: ModeId): Msg[] => [{ role: "assistant", content: INTRO[m], intro: true }];
 const hhmm = (d = new Date()) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-const AREAS_AGENTE = [...new Set(Object.values(AGENTS).map((a) => a.area))];
 
 export default function Shell() {
   const [mode, setMode] = useState<ModeId>("jarvis");
@@ -121,6 +122,7 @@ export default function Shell() {
   const [timer, setTimer] = useState<{ fim: number } | null>(null);
   const [resta, setResta] = useState(0);
   const [cursoCmd, setCursoCmd] = useState<string | undefined>();
+  const [temaCmd, setTemaCmd] = useState<string | undefined>();
   const [atlas, setAtlas] = useState<string | null>(null);
   const [peca, setPeca] = useState<string | null>(null);
   const [img, setImg] = useState<EstadoImagem | null>(null);
@@ -328,7 +330,7 @@ export default function Shell() {
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
         profile: state.profile,
         goals: state.goals.filter((g) => !g.feito).slice(0, 8).map((g) => ({ area: g.area, texto: g.texto })),
-        agente: Object.hasOwn(AGENTS, state.agente) ? state.agente : "max",
+        agente: escolherAgente(content, mode, state.agente),
         agenda,
         ...(trechos.length ? { memoria: trechos } : {}),
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
@@ -507,9 +509,13 @@ export default function Shell() {
         return ok("", false);
       case "aula": {
         const c = buscarCurso(a.q);
-        if (!c) return null;
-        setCursoCmd(c.id);
         setTab("aula");
+        if (!c) {
+          // tema livre: o professor monta a aula na hora
+          setTemaCmd(a.q);
+          return ok(`Montando uma aula sobre ${a.q}.`, false);
+        }
+        setCursoCmd(c.id);
         return ok(`Aula: ${c.titulo}.`, false);
       }
       case "estAdd": {
@@ -812,6 +818,7 @@ export default function Shell() {
         <div className="body">
           {tab === "chat" && (
             <div className="chat" role="tabpanel">
+              <AvisoIA onConexoes={() => setTab("conexoes")} onToast={(m) => setToast({ msg: m })} />
               <div className="log" ref={logRef} aria-live="polite" aria-relevant="additions">
                 {chats[mode].map((x, i) => (
                   <article key={i} className={`msg ${x.role} ${x.tag === "alerta" ? "alerta" : ""}`}>
@@ -902,7 +909,7 @@ export default function Shell() {
 
           {tab === "camera" && <Camera />}
 
-          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} speak={state.voice ? speech.speak : undefined} />}
+          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} temaInicial={temaCmd} speak={speech.speak} />}
 
           {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} onGerar={gerarEstudio} />}
 
@@ -1092,22 +1099,6 @@ export default function Shell() {
             </button>
           </div>
           <div className="cmd-opts">
-            <label>
-              <span>Especialista</span>
-              <select value={Object.hasOwn(AGENTS, state.agente) ? state.agente : "max"} onChange={(e) => setState((s) => ({ ...s, agente: e.target.value }))} aria-label="Especialista">
-                {AREAS_AGENTE.map((area) => (
-                  <optgroup key={area} label={area}>
-                    {Object.entries(AGENTS)
-                      .filter(([, a]) => a.area === area)
-                      .map(([id, a]) => (
-                        <option key={id} value={id}>
-                          {a.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
             <label className="voice">
               <input
                 type="checkbox"

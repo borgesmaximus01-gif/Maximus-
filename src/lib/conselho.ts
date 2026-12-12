@@ -1,5 +1,5 @@
 import { z } from "./zod";
-import { PROVEDORES, PROV_IDS, baseEChave, cabecalhosCerebro, cerebroDosCabecalhos, extraRaciocinio, lerCerebro, type ProvedorId } from "./cerebroia";
+import { PROVEDORES, PROV_IDS, SEM_CHAVE, baseEChave, cabecalhosCerebro, cerebroDosCabecalhos, extraRaciocinio, lerCerebro, type ProvedorId } from "./cerebroia";
 import { lerCatalogoSalvo, vivosOrdenados } from "./catalogoVivo";
 import { classificarTarefa, familia, ordenarPorTarefa, type Tarefa } from "./modelos";
 import { conversarEmFluxo, llmConfig, type Cfg } from "./llmstream";
@@ -20,7 +20,7 @@ const chaveRe = /^[\x21-\x7e]{8,200}$/;
 const Membro = z.object({ p: z.enum(PROVS), m: z.string().regex(modeloRe) }).strict();
 export type Membro = z.infer<typeof Membro>;
 const chave = () => z.string().regex(chaveRe).optional();
-const Chaves = z.object({ openrouter: chave(), nvidia: chave(), groq: chave(), gemini: chave(), cloudflare: chave(), mistral: chave() }).strict();
+const Chaves = z.object({ openrouter: chave(), nvidia: chave(), groq: chave(), gemini: chave(), cloudflare: chave(), mistral: chave(), aberta: chave() }).strict();
 export type Chaves = z.infer<typeof Chaves>;
 
 /** O que o navegador guarda. */
@@ -38,6 +38,9 @@ export const PREFERIDOS: Membro[] = [
   { p: "openrouter", m: "moonshotai/kimi-k2:free" },
   { p: "nvidia", m: "deepseek-ai/deepseek-v4-pro-0813" },
   { p: "groq", m: "openai/gpt-oss-120b" },
+  { p: "nvidia", m: "openai/gpt-oss-120b" },
+  { p: "openrouter", m: "openai/gpt-oss-120b:free" },
+  { p: "nvidia", m: "moonshotai/kimi-k2-instruct" },
   { p: "gemini", m: "gemini-flash-latest" },
   { p: "nvidia", m: "moonshotai/kimi-k3" },
   { p: "nvidia", m: "moonshotai/kimi-k2-thinking" },
@@ -46,8 +49,8 @@ export const PREFERIDOS: Membro[] = [
   { p: "cloudflare", m: "@cf/openai/gpt-oss-120b" },
   { p: "mistral", m: "mistral-large-latest" },
   { p: "cloudflare", m: "@cf/moonshotai/kimi-k2.5" },
-  { p: "openrouter", m: "openai/gpt-oss-120b:free" },
   { p: "groq", m: "openai/gpt-oss-20b" },
+  { p: "aberta", m: "openai" },
 ];
 
 /** O mesmo modelo por dois provedores não acrescenta uma voz nova. */
@@ -150,7 +153,7 @@ export const temIA = () => lerConselho() !== null || lerCerebro() !== null;
 
 /* ------------------------------------------------------------ servidor */
 export type Voz = { rotulo: string; cfg: Cfg; key: string; /** provedor e modelo reais, para dizer a quem respondeu */ p: ProvedorId; m: string };
-export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean; /** segunda rodada: cada modelo lê os outros e revisa */ debate: boolean; /** entram no lugar de uma voz que falhar */ reservas: Voz[]; /** escolhe as vozes pela tarefa */ rotear: boolean };
+export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean; /** segunda rodada: cada modelo lê os outros e revisa */ debate: boolean; /** entram no lugar de uma voz que falhar */ reservas: Voz[]; /** escolhe as vozes pela tarefa */ rotear: boolean; /** modelo leve para perguntas simples; só no conselho do ambiente */ auxiliar?: Voz; /** "ambiente": montado sozinho a partir das chaves do servidor */ origem?: "ambiente" };
 
 /** "provedor · modelo": o nome real que aparece para o usuário (nunca o apelido). */
 export const nomeReal = (v: { p: ProvedorId; m: string }) => `${v.p} · ${v.m}`;
@@ -163,7 +166,7 @@ const voz = (p: ProvedorId, m: string, chave: string): Voz | null => {
 /** `null`: sem cabeçalho. `"invalido"`: fora do formato. Cada voz só recebe a chave do próprio provedor. */
 export function conselhoDosCabecalhos(h: Headers): ConselhoServidor | null | "invalido" {
   const bruto = h.get(H_CONSELHO);
-  if (bruto === null) return null;
+  if (bruto === null) return conselhoDoAmbiente();
   if (bruto.length > 5000) return "invalido";
   let j: unknown;
   try {
@@ -194,6 +197,57 @@ export function conselhoDosCabecalhos(h: Headers): ConselhoServidor | null | "in
     if (v) reservas.push(v); // reserva sem chave do provedor é ignorada: ela só existe para ajudar
   }
   return { vozes, juiz, sempre: p.data.s === 1, debate: p.data.d === 1, reservas, rotear: p.data.a === 1 };
+}
+
+/** Chaves grátis que o dono do app põe UMA vez nas variáveis de ambiente do servidor (Vercel). Nada vai ao navegador. */
+const ENV_CHAVE: Partial<Record<ProvedorId, string>> = { openrouter: "OPENROUTER_API_KEY", nvidia: "NVIDIA_API_KEY", groq: "GROQ_API_KEY", gemini: "GEMINI_API_KEY" };
+/** Ordem do juiz: GPT-OSS 120B (Groq) primeiro, depois os grandes da NVIDIA/OpenRouter, depois o Gemini. */
+const JUIZ_PREF: Membro[] = [
+  { p: "groq", m: "openai/gpt-oss-120b" },
+  { p: "openrouter", m: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+  { p: "nvidia", m: "nvidia/nemotron-3-ultra-550b-a55b" },
+  { p: "gemini", m: "gemini-flash-latest" },
+];
+const AUX_PREF: Membro[] = [
+  { p: "groq", m: "openai/gpt-oss-20b" },
+  { p: "openrouter", m: "nvidia/nemotron-3.5-lightning:free" },
+  { p: "nvidia", m: "nvidia/nemotron-3-nano-30b-a3b" },
+  { p: "gemini", m: "gemini-2.5-flash-lite" },
+];
+
+/**
+ * O conselho que o servidor monta sozinho com as chaves das variáveis de ambiente: o MAXIMUS já nasce ativo, sem ninguém
+ * configurar em Conexões. Devolve `null` se não houver nenhuma chave (aí vale o cérebro local, e isso é dito ao usuário).
+ * O juiz é o GPT-OSS 120B quando há chave da Groq; o auxiliar leve atende as perguntas simples.
+ */
+export function conselhoDoAmbiente(env: Record<string, string | undefined> = process.env): ConselhoServidor | null {
+  const chaves: Chaves = {};
+  for (const p of Object.keys(ENV_CHAVE) as ProvedorId[]) {
+    const v = env[ENV_CHAVE[p] ?? ""]?.trim();
+    if (v && chaveRe.test(v)) chaves[p] = v;
+  }
+  const membros = montarCompleto(chaves);
+  const juizM = JUIZ_PREF.find((m) => chaves[m.p]) ?? membros[0];
+  if (!juizM) return null;
+  const vozes = membros.map((m) => voz(m.p, m.m, chaves[m.p]!)).filter((v): v is Voz => v !== null);
+  let juiz = vozes.find((v) => v.p === juizM.p && v.m === juizM.m);
+  if (!juiz) {
+    const j = voz(juizM.p, juizM.m, chaves[juizM.p]!);
+    if (!j) return null;
+    juiz = j;
+    vozes.unshift(juiz);
+  }
+  const auxM = AUX_PREF.find((m) => chaves[m.p]);
+  return { vozes, juiz, sempre: env.MAXIMUS_CONSELHO_SEMPRE === "1", debate: env.MAXIMUS_DEBATE === "1", reservas: [], rotear: env.MAXIMUS_ROTEAR !== "0", auxiliar: (auxM && voz(auxM.p, auxM.m, chaves[auxM.p]!)) || undefined, origem: "ambiente" };
+}
+
+/**
+ * Roteamento por complexidade: pergunta simples vai ao modelo leve (quando há um), pergunta difícil ao juiz grande
+ * (ou ao conselho). Só age no conselho do ambiente; quem configurou o próprio modelo escolhe o que usa.
+ */
+export function modeloParaPergunta<T extends { key: string; cfg: Cfg }>(base: T, conselho: ConselhoServidor | null, ultima: string): { key: string; cfg: Cfg; leve: boolean } {
+  if (conselho?.origem === "ambiente" && conselho.auxiliar && !perguntaDificil(ultima)) return { key: conselho.auxiliar.key, cfg: conselho.auxiliar.cfg, leve: true };
+  return { key: base.key, cfg: base.cfg, leve: false };
 }
 
 export type CerebroUnico = { key: string; cfg: Cfg; proprio: boolean };
@@ -370,4 +424,15 @@ Escreva a resposta final, a melhor possível:
 export function mensagensSintese(base: Msg[], respostas: Resposta[]): Msg[] {
   const bloco = respostas.map((r, i) => `[Especialista ${i + 1}: ${r.rotulo}]\n${r.texto}`).join("\n\n");
   return [...base, { role: "user", content: `${SINTESE_PROMPT}\n\nRESPOSTAS DOS ESPECIALISTAS:\n\n${bloco}` }];
+}
+
+/**
+ * "Ligar a IA aberta": um toque, sem chave e sem conta. Entra no conselho que já existe (ou cria um só com ela).
+ * É um serviço de terceiros, aberto e gratuito: pode ficar lento ou sair do ar, e o que você pergunta passa por ele.
+ */
+export function comIaAberta(atual: Conselho | null): Conselho {
+  const m: Membro = { p: "aberta", m: PROVEDORES.aberta.modelo };
+  if (!atual) return { chaves: { aberta: SEM_CHAVE }, membros: [m], sempre: false };
+  const membros = atual.membros.some((x) => x.p === m.p && x.m === m.m) ? atual.membros : [...atual.membros, m].slice(-MAX_MEMBROS);
+  return { ...atual, chaves: { ...atual.chaves, aberta: SEM_CHAVE }, membros };
 }

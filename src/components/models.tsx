@@ -1,5 +1,6 @@
 "use client";
 
+import SalaDeAula from "./SalaDeAula";
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -914,72 +915,6 @@ function Today({ color, progress }: P) {
   );
 }
 
-/* ------------------------------------------------------------ Sala de aula */
-function Classroom({ color }: P) {
-  const chalk = useRef<THREE.Group>(null!);
-  useFrame((st) => {
-    const t = st.clock.elapsedTime;
-    chalk.current.children.forEach((c, i) => {
-      c.position.y = 0.2 + Math.sin(t * 0.9 + i * 1.7) * 0.08;
-      c.rotation.z = Math.sin(t * 0.6 + i) * 0.12;
-    });
-  });
-  return (
-    <group position={[0, -0.2, 0]} rotation={[-0.12, 0, 0]}>
-      <mesh position={[0, 1.15, -1.5]}>
-        <planeGeometry args={[4.2, 2.2]} />
-        <meshBasicMaterial color={color} transparent opacity={0.07} toneMapped={false} side={THREE.DoubleSide} depthWrite={false} />
-      </mesh>
-      <group position={[0, 1.15, -1.5]}>
-        <Frame size={[4.2, 2.2, 0.03]} color={color} />
-      </group>
-      {[0.55, 0.15, -0.25].map((y, i) => (
-        <mesh key={i} position={[-0.9 + i * 0.15, 1.15 + y, -1.47]}>
-          <boxGeometry args={[1.8 - i * 0.35, 0.025, 0.01]} />
-          <Glow color={i === 1 ? GOLD : "#ffffff"} opacity={0.85} />
-        </mesh>
-      ))}
-      <mesh position={[1.25, 1.2, -1.47]}>
-        <ringGeometry args={[0.38, 0.4, 48]} />
-        <Glow color={GOLD} />
-      </mesh>
-      <group position={[0, 0, -0.6]}>
-        <mesh position={[0, 0.35, 0]}>
-          <boxGeometry args={[0.9, 0.7, 0.45]} />
-          <Glow color={GOLD} opacity={0.18} />
-        </mesh>
-        <group position={[0, 0.35, 0]}>
-          <Frame size={[0.9, 0.7, 0.45]} color={GOLD} />
-        </group>
-      </group>
-      {[-1, 0, 1].map((r) =>
-        [0, 1].map((c) => (
-          <group key={`${r}-${c}`} position={[r * 1.35, 0, 0.7 + c * 1.1]}>
-            <mesh position={[0, 0.28, 0]}>
-              <boxGeometry args={[0.8, 0.04, 0.5]} />
-              <Glow color={color} opacity={0.85} />
-            </mesh>
-            {[[-0.34, -0.2], [0.34, -0.2], [-0.34, 0.2], [0.34, 0.2]].map(([x, z], k) => (
-              <mesh key={k} position={[x, 0.14, z]}>
-                <boxGeometry args={[0.03, 0.28, 0.03]} />
-                <Glow color={color} opacity={0.6} />
-              </mesh>
-            ))}
-          </group>
-        )),
-      )}
-      <group ref={chalk}>
-        {["?", "∑", "π"].map((_, i) => (
-          <mesh key={i} position={[-1.4 + i * 1.4, 0.2, -0.9]}>
-            <octahedronGeometry args={[0.13, 0]} />
-            <Glow color={i === 1 ? GOLD : color} />
-          </mesh>
-        ))}
-      </group>
-    </group>
-  );
-}
-
 /* --------------------------------------------------------------- Mídia */
 const BARRAS = Array.from({ length: 18 }, (_, i) => i);
 function Media({ color }: P) {
@@ -1277,7 +1212,7 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   imperio: () => <Imperio />,
   camera: Lens,
   conexoes: Rede,
-  aula: Classroom,
+  aula: SalaDeAula,
   estudio: () => <group />,
   midia: Media,
   cerebro: CerebroModel,

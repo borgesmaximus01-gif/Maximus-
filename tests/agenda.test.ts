@@ -82,10 +82,10 @@ describe("aulas", () => {
       for (const p of c.passos) {
         expect(p.fala.length).toBeGreaterThan(40);
         expect(p.quadro.length).toBeGreaterThanOrEqual(2);
-        expect(p.pergunta.opcoes.length).toBeGreaterThanOrEqual(3);
-        expect(p.pergunta.certa).toBeGreaterThanOrEqual(0);
-        expect(p.pergunta.certa).toBeLessThan(p.pergunta.opcoes.length);
-        expect(p.pergunta.porque.length).toBeGreaterThan(20);
+        expect(p.pergunta!.opcoes.length).toBeGreaterThanOrEqual(3);
+        expect(p.pergunta!.certa).toBeGreaterThanOrEqual(0);
+        expect(p.pergunta!.certa).toBeLessThan(p.pergunta!.opcoes.length);
+        expect(p.pergunta!.porque.length).toBeGreaterThan(20);
       }
     }
   });
@@ -94,6 +94,7 @@ describe("aulas", () => {
       for (const p of c.passos)
         for (let seed = 1; seed < 20; seed++) {
           const q = p.pergunta;
+          if (!q) continue;
           const e = embaralhar(q, seed);
           expect([...e.opcoes].sort()).toEqual([...q.opcoes].sort());
           expect(e.opcoes[e.certa]).toBe(q.opcoes[q.certa]);

@@ -9,11 +9,13 @@ import { z } from "./zod";
 export const H_PROV = "x-maximus-ia";
 export const H_MODELO = "x-maximus-modelo";
 export const H_CHAVE = "x-maximus-chave";
+/** Valor no lugar da chave para provedores abertos, que não pedem chave nenhuma. Nunca vai como Authorization. */
+export const SEM_CHAVE = "sem-chave-aberta";
 
 type Sugestao = { id: string; rotulo: string; params: string; principal?: boolean };
 
 /** Provedores com plano grátis aceitos pelo MAXIMUS. Cerebras fica de fora: deixou de ter plano grátis contínuo (só crédito de teste). */
-export const PROV_IDS = ["openrouter", "nvidia", "groq", "gemini", "cloudflare", "mistral"] as const;
+export const PROV_IDS = ["openrouter", "nvidia", "groq", "gemini", "cloudflare", "mistral", "aberta"] as const;
 export const PROVEDORES = {
   openrouter: {
     nome: "OpenRouter (grátis, com Nemotron)",
@@ -24,6 +26,7 @@ export const PROVEDORES = {
       { id: "nvidia/nemotron-3-super-120b-a12b:free", rotulo: "Nemotron 3 Super", params: "120B (12B ativos)" },
       { id: "inclusionai/ling-2.6-1t:free", rotulo: "Ling 2.6", params: "1T (1 trilhão)" },
       { id: "moonshotai/kimi-k2:free", rotulo: "Kimi K2", params: "1T (32B ativos)" },
+      { id: "openai/gpt-oss-120b:free", rotulo: "GPT-OSS", params: "120B, raciocina" },
       { id: "moonshotai/kimi-k2-thinking", rotulo: "Kimi K2 Thinking (pago, centavos)", params: "1T (32B ativos), raciocina" },
       { id: "moonshotai/kimi-k3", rotulo: "Kimi K3 (pago, centavos)", params: "2,8T (2,8 trilhões), o maior aberto" },
       { id: "deepseek/deepseek-v4-pro-0813", rotulo: "DeepSeek V4 Pro (pago, centavos)", params: "cerca de 1,6T" },
@@ -44,6 +47,8 @@ export const PROVEDORES = {
     sugestoes: [
       { id: "nvidia/nemotron-3-ultra-550b-a55b", rotulo: "Nemotron 3 Ultra", params: "550B (55B ativos)", principal: true },
       { id: "nvidia/nemotron-3-super-120b-a12b", rotulo: "Nemotron 3 Super", params: "120B (12B ativos)" },
+      { id: "openai/gpt-oss-120b", rotulo: "GPT-OSS", params: "120B, raciocina" },
+      { id: "moonshotai/kimi-k2-instruct", rotulo: "Kimi K2", params: "1T (32B ativos)" },
       { id: "deepseek-ai/deepseek-v4-pro-0813", rotulo: "DeepSeek V4 Pro", params: "cerca de 1,6T (pode travar no plano grátis)" },
       { id: "moonshotai/kimi-k3", rotulo: "Kimi K3", params: "2,8T (a NVIDIA avisa que pode sair do ar)" },
       { id: "moonshotai/kimi-k2-thinking", rotulo: "Kimi K2 Thinking", params: "1T (32B ativos), raciocina" },
@@ -99,6 +104,18 @@ export const PROVEDORES = {
     ] as Sugestao[],
     onde: "https://console.mistral.ai/api-keys",
     dica: "No plano grátis a Mistral pode usar as suas conversas para treinar modelos: não envie dados sensíveis.",
+  },
+  aberta: {
+    nome: "IA aberta (sem chave, sem conta)",
+    base: "https://text.pollinations.ai/openai",
+    modelo: "openai",
+    semChave: true,
+    sugestoes: [
+      { id: "openai", rotulo: "IA aberta", params: "modelo geral, sem chave", principal: true },
+      { id: "openai-large", rotulo: "IA aberta (grande)", params: "mais forte, mais lenta" },
+      { id: "mistral", rotulo: "Mistral aberto", params: "alternativa" },
+    ] as Sugestao[],
+    onde: "https://pollinations.ai",
   },
 } as const;
 
