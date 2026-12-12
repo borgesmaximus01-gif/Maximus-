@@ -6,6 +6,20 @@ export const PropostaSchema = z.union([
   z.object({ kind: z.literal("mover"), id: z.string().max(40), data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hora: z.string().regex(/^\d{2}:\d{2}$/).optional() }).strict(),
 ]);
 
+/** Fases reais de uma ordem. O status antigo (trabalhando/entregue/falhou) é só a projeção legada da fase. */
+export const FASES = ["planejando", "executando", "aguardando", "revisando", "concluida", "bloqueada"] as const;
+export type Fase = (typeof FASES)[number];
+
+export const RevisaoSchema = z
+  .object({
+    por: z.string().max(20),
+    veredito: z.enum(["aprovado", "ressalvas", "reprovado", "indefinido", "indisponivel"]),
+    motivo: z.string().max(400),
+    quando: z.number().int().min(0),
+  })
+  .strict();
+export type Revisao = z.infer<typeof RevisaoSchema>;
+
 export const OrdemSchema = z
   .object({
     id: z.string().max(40),
@@ -17,6 +31,21 @@ export const OrdemSchema = z
     fonte: z.enum(["ia", "local"]).optional(),
     propostas: z.array(PropostaSchema).max(6).optional(),
     aplicada: z.boolean().optional(),
+    /** fase real da ordem; ausente em ordens antigas */
+    fase: z.enum(FASES).optional(),
+    /** quem deu a ordem: "dono" ou o id do agente que delegou */
+    de: z.string().max(20).optional(),
+    /** ordem-mãe, quando esta é uma delegação */
+    pai: z.string().max(40).optional(),
+    /** ordens que precisam estar concluídas antes desta começar */
+    dependeDe: z.array(z.string().max(40)).max(6).optional(),
+    /** pede revisão independente (Honor) antes de concluir */
+    critica: z.boolean().optional(),
+    revisao: RevisaoSchema.optional(),
+    retrabalhos: z.number().int().min(0).max(3).optional(),
+    motivoBloqueio: z.string().max(300).optional(),
+    historico: z.array(z.object({ fase: z.enum(FASES), quando: z.number().int().min(0) }).strict()).max(14).optional(),
+    fim: z.number().int().min(0).optional(),
   })
   .strict();
 export type Ordem = z.infer<typeof OrdemSchema>;

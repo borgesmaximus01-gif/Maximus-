@@ -1,4 +1,5 @@
 import { createElement, type ReactNode } from "react";
+import FormulaKatex from "./FormulaKatex";
 import { blocos, latexParaMath, TAGS_MATH, trechos, type MNode } from "@/lib/mdx";
 import Codigo from "./Codigo";
 
@@ -16,7 +17,7 @@ function desenhaNo(n: MNode, k: number): ReactNode {
 
 function Formula({ tex, destaque }: { tex: string; destaque: boolean }) {
   const arvore = latexParaMath(tex);
-  if (!arvore || !("c" in arvore)) return <code className="tex-erro">{destaque ? `$$${tex}$$` : `$${tex}$`}</code>;
+  if (!arvore || !("c" in arvore)) return <FormulaKatex tex={tex} destaque={destaque} />;
   const el = createElement("math", { display: destaque ? "block" : "inline", alttext: tex }, ...arvore.c.map(desenhaNo));
   return destaque ? <div className="tex-bloco">{el}</div> : <span className="tex">{el}</span>;
 }

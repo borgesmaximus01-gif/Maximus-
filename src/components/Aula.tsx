@@ -11,6 +11,10 @@ import { PALCO_VAZIO, definirPalco, limparPalco } from "@/lib/aulaPalco";
 import { cabecalhosIA, temIA } from "@/lib/conselho";
 import Markdown from "./Markdown";
 import Pratica from "./Pratica";
+import AulaAvaliacao from "./AulaAvaliacao";
+import GraficoLousa from "./GraficoLousa";
+import { duracaoDe, estadoEm, linhaDoPasso } from "@/lib/aula/linhaDoTempo";
+import { depoisDaExposicao } from "@/lib/aula/fases";
 import { lerEstados, registrarAula, salvarEstados } from "@/lib/pratica";
 import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
@@ -299,17 +303,15 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
   const [resp, setResp] = useState<number | null>(null);
   const [acertos, setAcertos] = useState(0);
   const [fim, setFim] = useState(false);
+  const [avaliando, setAvaliando] = useState(false);
   const [duvida, setDuvida] = useState("");
   const [agendado, setAgendado] = useState(false);
   const [voz, setVoz] = useState(true);
   const [pausado, setPausado] = useState(false);
   const [falando, setFalando] = useState(false);
-  const seed = useRef(Math.floor(Math.random() * 1e6) + 1);
   const passo = curso.passos[i];
   const prof = AGENTS[curso.professor]?.name ?? "Professor";
   const md = Boolean(curso.geradoPorIA);
-  const perg = passo.pergunta;
-  const opcoes = useMemo(() => (perg ? embaralhar(perg, seed.current + i * 7) : null), [perg, i]);
   const total = curso.passos.length;
   const nPerguntas = curso.passos.filter((p) => p.pergunta).length;
   const nota = notaFinal(acertos, nPerguntas);
@@ -384,7 +386,10 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
   const atual = beats[Math.min(beat, beats.length - 1)];
   const L = passo.quadro.length;
   const frac = terminouFala || beat >= nFala ? 1 : (beat + chars / Math.max(1, beats[beat]?.t.length ?? 1)) / nFala;
-  const ponto = Math.min(L, Math.ceil(frac * L - 1e-9));
+  // A lousa é conduzida pela linha do tempo de comandos validados: o instante vem do ritmo da fala e o estado é reconstruído a partir dela.
+  const linha = useMemo(() => linhaDoPasso(passo), [passo]);
+  const lousa = estadoEm(linha, Math.round(frac * duracaoDe(linha)));
+  const ponto = Math.min(L, lousa.linhas.length);
   const passosEx = beats.slice(nFala);
   const exVisivel = Math.max(0, Math.min(passosEx.length, beat - nFala + (terminouFala ? 0 : 1)));
 
@@ -408,17 +413,25 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
     cancelarFala();
     setBeat(beats.length);
   };
-  const terminar = () => {
-    onChange((s) => concluirAula(s, curso.id, nota));
-    salvarEstados(registrarAula(lerEstados(), curso.id, nota, hojeIso)); // agenda a revisão espaçada dos tópicos desta aula
+  const terminar = (ac = acertos) => {
+    const n = notaFinal(ac, nPerguntas);
+    setAcertos(ac);
+    setAvaliando(false);
+    onChange((s) => concluirAula(s, curso.id, n));
+    salvarEstados(registrarAula(lerEstados(), curso.id, n, hojeIso)); // agenda a revisão espaçada dos tópicos desta aula
     setFim(true);
-    definirPalco({ ativo: true, titulo: "Fim da aula", linhas: [`Você acertou ${acertos} de ${nPerguntas} (${nota}%).`], falando: false, passo: total, total });
+    definirPalco({ ativo: true, titulo: "Fim da aula", linhas: [`Você acertou ${ac} de ${nPerguntas} (${n}%).`], falando: false, passo: total, total });
   };
   const proximo = () => {
     cancelarFala();
     if (i + 1 < total) setI(i + 1);
-    else terminar();
+    else if (depoisDaExposicao(curso) === "avaliacao") {
+      limparPalco();
+      setAvaliando(true);
+    } else terminar();
   };
+
+  if (avaliando) return <AulaAvaliacao curso={curso} onFim={(ac) => terminar(ac)} />;
 
   if (fim) {
     return (
@@ -462,7 +475,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
           </small>
         </div>
         <span className="bar" role="progressbar" aria-valuenow={i} aria-valuemin={0} aria-valuemax={total} aria-label="Progresso da aula">
-          <i ref={estilo({ width: `${((i + (resp !== null || !perg ? 1 : 0)) / total) * 100}%` })} />
+          <i ref={estilo({ width: `${((i + (terminouFala ? 1 : 0)) / total) * 100}%` })} />
         </span>
       </div>
       {curso.geradoPorIA && <p className="note">Aula escrita por IA. Os exercícios marcados como conferidos passaram por uma segunda leitura independente; mesmo assim, confirme o essencial num livro-texto.</p>}
@@ -484,6 +497,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
             );
           })}
         </ul>
+        {lousa.grafico && <GraficoLousa g={lousa.grafico} />}
         {passo.exemplo && exVisivel > 0 && (
           <div className="exemplo" aria-live="polite">
             <b>Exemplo resolvido</b>
@@ -531,52 +545,10 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
         <p className="legenda">{terminouFala ? beats[beats.length - 1].t : atual.t.slice(0, chars)}{!terminouFala && <span className="cursor" aria-hidden="true" />}</p>
       </section>
 
-      {terminouFala && perg && opcoes && (
-        <section className="pergunta">
-          <div>
-            <b>
-              <Linha t={perg.texto} md={md} />
-            </b>
-          </div>
-          <div role="radiogroup" aria-label="Alternativas">
-            {opcoes.opcoes.map((o, k) => {
-              const marcada = resp === k;
-              const estado = resp === null ? "" : k === opcoes.certa ? "certa" : marcada ? "errada" : "";
-              return (
-                <button
-                  key={o}
-                  role="radio"
-                  aria-checked={marcada}
-                  className={`opcao ${estado}`}
-                  disabled={resp !== null}
-                  onClick={() => {
-                    setResp(k);
-                    if (k === opcoes.certa) setAcertos((a) => a + 1);
-                  }}
-                >
-                  <Linha t={o} md={md} />
-                </button>
-              );
-            })}
-          </div>
-          {resp !== null && (
-            <div role="status">
-              <div className={`feedback ${resp === opcoes.certa ? "ok" : "no"}`}>
-                <b>{resp === opcoes.certa ? "Correto. " : "Não foi dessa vez. "}</b>
-                <Linha t={perg.porque} md={md} />
-                {curso.geradoPorIA && perg.verificado === false && <small> Gabarito não conferido por uma segunda leitura.</small>}
-              </div>
-              <button className="ask" onClick={proximo}>
-                {i + 1 < total ? "Próximo passo" : "Encerrar aula"}
-              </button>
-            </div>
-          )}
-        </section>
-      )}
-      {terminouFala && !perg && (
+      {terminouFala && (
         <div className="row">
           <button className="ask" onClick={proximo}>
-            {i + 1 < total ? "Próximo passo" : "Encerrar aula"}
+            {i + 1 < total ? "Próximo passo" : nPerguntas ? "Ir à síntese e às perguntas" : "Encerrar aula"}
           </button>
         </div>
       )}

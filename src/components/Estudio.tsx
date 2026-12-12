@@ -1,6 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { lerConselho } from "@/lib/conselho";
+import { definirModeloGerado, modeloGerado } from "@/lib/modeloGerado";
+import { gerarDeImagem } from "@/lib/geracao3d";
+import { ACABAMENTOS } from "@/lib/texturas";
 import { CORES, FORMAS, MAX_OBJS, LIM, NOME_COR, casa, criar, resumo, type Forma, type Obj } from "@/lib/studio";
 
 const ROTULO: Record<Forma, string> = { cubo: "Cubo", esfera: "Esfera", cilindro: "Cilindro", cone: "Cone", toro: "Toro", plano: "Plano" };
@@ -10,6 +14,7 @@ export default function Estudio({ objs, onChange, onGerar }: { objs: Obj[]; onCh
   const [aviso, setAviso] = useState("");
   const [desc, setDesc] = useState("");
   const [manter, setManter] = useState(false);
+  const [temGerado, setTemGerado] = useState(false);
   const [gerando, setGerando] = useState(false);
 
   async function gerar(e: React.FormEvent) {
@@ -19,6 +24,29 @@ export default function Estudio({ objs, onChange, onGerar }: { objs: Obj[]; onCh
     setAviso("A IA está montando o modelo…");
     setAviso(await onGerar(desc, manter));
     setGerando(false);
+  }
+  async function deImagem(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f || gerando) return;
+    setGerando(true);
+    setAviso("Enviando a imagem ao nó Kaggle (TripoSR)… pode levar alguns minutos.");
+    const r = await gerarDeImagem(f, lerConselho()?.chaves.kaggle ?? "");
+    setGerando(false);
+    if (!r.ok) return setAviso(r.motivo);
+    definirModeloGerado(await r.glb.arrayBuffer());
+    setAviso("Modelo GLB gerado pelo nó e mostrado no palco. Use “Baixar GLB do modelo gerado” para guardar o arquivo.");
+    setTemGerado(true);
+  }
+  const [acab, setAcab] = useState(() => (typeof localStorage === "undefined" ? "liso" : (localStorage.getItem("maximus.acabamento.v1") ?? "liso")));
+  function mudarAcabamento(id: string) {
+    setAcab(id);
+    try {
+      localStorage.setItem("maximus.acabamento.v1", id);
+    } catch {
+      /* sem armazenamento: vale só agora */
+    }
+    window.dispatchEvent(new Event("maximus:acabamento"));
   }
   const set = (id: string, patch: Partial<Obj>) => onChange(objs.map((o) => (o.id === id ? { ...o, ...patch } : o)));
 
@@ -69,6 +97,35 @@ export default function Estudio({ objs, onChange, onGerar }: { objs: Obj[]; onCh
         <button className="ask" onClick={() => void exportar("glb")}>Baixar GLB</button>
         <button className="ask" onClick={() => void exportar("obj")}>Baixar OBJ</button>
         <button className="ask" onClick={() => void exportar("png")}>Baixar PNG</button>
+        <label className="ghost" htmlFor="est-img3d" style={{ cursor: "pointer" }}>
+          Imagem → 3D (nó Kaggle)
+        </label>
+        {temGerado && (
+          <button
+            className="ghost"
+            onClick={() => {
+              const b = modeloGerado();
+              if (!b) return;
+              const url = URL.createObjectURL(new Blob([b], { type: "model/gltf-binary" }));
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "maximus-imagem-3d.glb";
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}
+          >
+            Baixar GLB do modelo gerado
+          </button>
+        )}
+        <input id="est-img3d" type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => void deImagem(e)} disabled={gerando} />
+      </div>
+      <div className="row">
+        <label htmlFor="est-acab">Acabamento (textura aberta CC0, com queda para o liso)</label>
+        <select id="est-acab" value={acab} onChange={(e) => mudarAcabamento(e.target.value)}>
+          {ACABAMENTOS.map((a) => (
+            <option key={a.id} value={a.id}>{a.rotulo}</option>
+          ))}
+        </select>
       </div>
       {aviso && <p className="note" role="status">{aviso}</p>}
 

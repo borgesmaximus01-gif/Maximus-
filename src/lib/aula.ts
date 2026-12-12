@@ -1,5 +1,6 @@
 import type { ModeId } from "./security";
 import { CURSOS_UNI } from "./aulasProntas";
+import type { Grafico } from "./aula/grafico";
 
 export type Pergunta = { texto: string; opcoes: string[]; certa: number; porque: string; /** gabarito conferido por uma segunda leitura (aulas geradas) */ verificado?: boolean };
 export type Exemplo = { enunciado: string; resolucao: string[] };
@@ -13,6 +14,8 @@ export type Passo = {
   quadro: string[];
   /** exemplo resolvido, mostrado passo a passo */
   exemplo?: Exemplo;
+  /** gráfico de funções desenhado na lousa depois dos pontos do quadro */
+  grafico?: Grafico;
   /** passos de fechamento ou de leitura podem não ter pergunta */
   pergunta?: Pergunta;
 };

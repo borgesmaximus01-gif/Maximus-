@@ -4,6 +4,8 @@ const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   transpilePackages: ["three"],
+  // @diffusionstudio/vits-web (voz neural) carrega um ramo de Node com require("fs") que nunca roda no navegador.
+  turbopack: { resolveAlias: { fs: { browser: "./src/lib/voz/vazio.ts" } } },
   async headers() {
     // Cabeçalhos estáticos. A CSP (com nonce por requisição) é aplicada em src/proxy.ts.
     return [
