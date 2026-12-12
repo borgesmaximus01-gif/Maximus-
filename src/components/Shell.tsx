@@ -56,6 +56,7 @@ import { garantirRoteador, memoriaParaChat, type TrechoChat } from "@/lib/neural
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import Aula from "./Aula";
 import HudJarvis from "./HudJarvis";
+import Holofote from "./Holofote";
 import Cripto from "./Cripto";
 import Fabrica from "./Fabrica";
 import Hoje from "./Hoje";
@@ -740,6 +741,7 @@ export default function Shell() {
         <i className="bracket bl" />
         <i className="bracket br" />
         <HudJarvis modo={info.nome} />
+        <Holofote />
       </div>
 
       <header className="topbar">

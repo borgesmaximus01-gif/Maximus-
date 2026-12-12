@@ -1391,3 +1391,11 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 
 .pratica .sec { margin: 0; }
 .pratica-enun { font: 500 1.1rem / 1.5 var(--display); color: #fff; }
 .pratica-lista { margin: 0; }
+
+/* Holofote que segue o mouse (Holofote.tsx) e brilho lento no título do modo (inspirados no React Bits) */
+.ledger li, .panel .ledger-head, .aviso-ia { position: relative; }
+[data-holofote]::before { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgba(230, 187, 90, 0.11), transparent 70%); }
+[data-holofote] > * { position: relative; z-index: 1; }
+.hero h2 { background: linear-gradient(100deg, var(--text) 40%, #fff3cf 50%, var(--text) 60%) 0 0 / 250% 100% no-repeat; background-color: var(--text); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: hero-brilho 9s ease-in-out 1.2s infinite; }
+@keyframes hero-brilho { 0%, 70% { background-position: 150% 0; } 100% { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .hero h2 { animation: none; background: none; -webkit-text-fill-color: currentColor; } }
