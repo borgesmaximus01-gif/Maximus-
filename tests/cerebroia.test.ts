@@ -63,7 +63,7 @@ describe("catálogo de modelos", () => {
     for (const p of Object.values(PROVEDORES)) {
       expect(p.sugestoes.filter((s) => "principal" in s && s.principal)).toHaveLength(1);
       expect(p.sugestoes[0].id).toBe(p.modelo);
-      for (const s of p.sugestoes) expect(s.id).toMatch(/^[A-Za-z0-9._:/-]{1,80}$/);
+      for (const s of p.sugestoes) expect(s.id).toMatch(/^[A-Za-z0-9@._:/-]{1,80}$/);
     }
     const todos = [...PROVEDORES.openrouter.sugestoes, ...PROVEDORES.nvidia.sugestoes];
     expect(todos.some((s) => /^1T/.test(s.params))).toBe(true);

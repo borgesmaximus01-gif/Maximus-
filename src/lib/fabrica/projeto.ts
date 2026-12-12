@@ -1,6 +1,7 @@
 import { z } from "../zod";
 import { ETAPAS } from "./vendas";
 import { PLATAFORMAS, TONS } from "./roteiro";
+import { ProducaoSchema, producaoVazia } from "../producao/estado";
 
 /**
  * O que você está construindo na Fábrica. Fica só neste navegador, numa chave própria (não entra no estado principal,
@@ -55,6 +56,7 @@ export const ProjetoSchema = z
       .catch({ produto: "", publico: "", dor: "", beneficio: "", oferta: "", cta: "", marca: "", rodada: 0, texto: "" }),
     canais: z.object({ tipo: z.enum(["dark", "historia"]).catch("historia"), tema: t(120), minutos: n(1, 20, 8), rodada: n(0, 9999, 0) }).catch({ tipo: "historia", tema: "", minutos: 8, rodada: 0 }),
     estudos: z.object({ lista: z.array(EstudoS).max(6).catch([]), usar: z.boolean().catch(true) }).catch({ lista: [], usar: true }),
+    producao: ProducaoSchema.catch(producaoVazia()),
     vendas: z
       .object({
         produto: t(120),

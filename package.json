@@ -12,7 +12,12 @@
     "security:audit": "npm audit --omit=dev --audit-level=high",
     "security:probe": "node scripts/security-probe.mjs",
     "predev": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
-    "prebuild": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs"
+    "prebuild": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
+    "avaliar": "vitest run --config vitest.avaliar.config.mts avaliacao/avaliar.eval.ts",
+    "avaliar:parametros": "vitest run --config vitest.avaliar.config.mts avaliacao/parametros.eval.ts",
+    "ciclo": "tsx scripts/ciclo.mts",
+    "ciclo:status": "tsx scripts/ciclo.mts status",
+    "ciclo:verificar": "tsx scripts/ciclo.mts verify"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^5.3.1",
@@ -35,11 +40,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "axe-core": "^4.14.1",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   },

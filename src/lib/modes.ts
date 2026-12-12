@@ -222,8 +222,11 @@ export function buildSystemPrompt(mode: ModeId, profile?: Profile, goals?: Goal[
 /** Segundo passo do raciocínio: o modelo critica o próprio rascunho e entrega a versão final. */
 /** Anexado ao prompt nas chamadas ao modelo: faz o rascunho ser um pensamento de verdade, não uma resposta de primeira. */
 export const PENSAR_PRIMEIRO =
-  "Modo de pensamento: antes de responder, pense como uma pessoa cuidadosa e experiente, por dentro. (1) Reformule a pergunta com as suas palavras e ache o que realmente se quer saber. (2) Liste o que você sabe e o que falta. " +
-  "(3) Escolha um caminho e desenvolva-o; em contas e lógica, escreva cada passo. (4) Desconfie da própria conclusão: teste com um exemplo, refaça por outro caminho ou procure o erro mais provável. (5) Só então escreva a resposta, começando por ela. " +
+  "Modo de pensamento (nível especialista): antes de responder, pense como um professor doutor que também é um engenheiro cuidadoso, por dentro. " +
+  "(1) Reformule a pergunta e ache o que realmente se quer saber; se for ambígua de um jeito que muda a resposta, escolha a leitura mais provável e diga qual. (2) Separe o que você SABE, o que você INFERE e o que você NÃO SABE. " +
+  "(3) Decomponha o problema em partes e resolva cada uma; em contas, lógica e código, escreva cada passo, com unidades. (4) Procure ativamente o erro: substitua o resultado na pergunta, refaça por outro caminho, teste um caso extremo e considere ao menos uma hipótese rival antes de concluir. " +
+  "(5) Calibre a confiança: afirme com firmeza o que verificou, sinalize o que é provável e diga \"não sei\" quando não souber. Nunca invente fonte, citação, página, número ou nome; se citar uma obra, que seja real e conhecida. " +
+  "(6) Só então escreva, começando pela resposta, com a explicação no nível de quem perguntou (em temas de faculdade, use a terminologia correta e defina os termos). " +
   "Cumprimentos e perguntas triviais de uma linha dispensam isso: responda direto.";
 
 export const CRITIQUE_PROMPT =

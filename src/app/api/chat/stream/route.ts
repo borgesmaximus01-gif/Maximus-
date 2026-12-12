@@ -2,8 +2,9 @@ import { CRITIQUE_PROMPT, PENSAR_PRIMEIRO, buildSystemPrompt } from "@/lib/modes
 import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { conversarEmFluxo, llmConfig } from "@/lib/llmstream";
-import { avisoDoErro } from "@/lib/cerebroia";
-import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, reunirVozes } from "@/lib/conselho";
+import { ErroProvedor, avisoDoErro } from "@/lib/cerebroia";
+import { candidatosDeJuiz, cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, nomeReal, reunirVozes, rotearConselho, type Voz } from "@/lib/conselho";
+import { DICA_TAREFA, ROTULO_TAREFA, classificarTarefa, ordenarPorTarefa } from "@/lib/modelos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,8 @@ export const maxDuration = 120;
  *   {"t":"v","n":"Nome","s":"…"}         resposta de um modelo do conselho de IAs (painel "Como pensei")
  *   {"t":"a","s":"…"}                    texto da resposta final, aos poucos
  *   {"t":"fim","text":"…","source":"llm"|"local","flag"?,"aviso"?,"profilePatch"?}   sempre o último evento
+ *   {"t":"fb","de":"…","para":"…","motivo":"…"}   fallback: uma voz caiu e outra assumiu (nomes reais: provedor · modelo)
+ *   "modelos": quem de fato respondeu (provedor · modelo); "tarefa": como a pergunta foi classificada.
  *   "aviso": por que o modelo não respondeu (chave recusada, limite grátis, modelo inexistente); nunca inclui a chave.
  * Mesma porta de entrada do /api/chat (origem, taxa, tamanho, schema, filtro de crise e injeção).
  */
@@ -40,7 +43,7 @@ export async function POST(req: Request) {
   const key = un && un !== "invalido" ? un.key : undefined;
   const cfg = un && un !== "invalido" ? un.cfg : llmConfig();
   const cons = conselhoDosCabecalhos(req.headers);
-  const conselho = cons && cons !== "invalido" ? cons : null;
+  const conselhoBase = cons && cons !== "invalido" ? cons : null;
   // Modelos que pensam (Nemotron, GPT-OSS, Gemini) gastam parte do teto em raciocínio: no cérebro próprio o teto é maior.
   const teto = (n: number) => (proprio && proprio !== "invalido" ? n * 3 : n);
   const enc = new TextEncoder();
@@ -66,15 +69,18 @@ export async function POST(req: Request) {
         const timer = setTimeout(() => ctrl.abort(), 110_000);
         try {
           const ultima = body.messages[body.messages.length - 1]?.content ?? "";
-          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}`;
+          const tarefa = classificarTarefa(ultima);
+          const { conselho } = conselhoBase ? rotearConselho(conselhoBase, ultima) : { conselho: null };
+          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}` + (DICA_TAREFA[tarefa] ? `\n\n${DICA_TAREFA[tarefa]}` : "");
           const base = [{ role: "system" as const, content: sistema }, ...body.messages];
 
           // Conselho: vários modelos respondem juntos e o juiz escreve a resposta final.
           if (conselho && deveReunir(conselho, ultima)) {
             emit({ t: "e", n: "conselho" });
             // Com debate, a primeira rodada tem menos tempo para sobrar à segunda e à síntese.
-            const r1 = await reunirVozes(conselho, base, ctrl.signal, teto(1000), (r) => emit({ t: "v", n: r.rotulo, s: r.texto.slice(0, 1500) }), conselho.debate ? 45_000 : 65_000);
+            const r1 = await reunirVozes(conselho, base, ctrl.signal, teto(1000), (r) => emit({ t: "v", n: r.rotulo, s: r.texto.slice(0, 1500) }), conselho.debate ? 45_000 : 65_000, 10_000, (t) => emit({ t: "fb", ...t }));
             const erros = r1.erros;
+            const trocas = [...r1.trocas];
             let respostas = r1.respostas;
             if (!respostas.length) return fimLocal(avisoDoErro(erros[0]));
             if (conselho.debate && respostas.length > 1) {
@@ -82,42 +88,90 @@ export async function POST(req: Request) {
               respostas = await debaterVozes(conselho, base, respostas, ctrl.signal, teto(800), (r) => emit({ t: "v", n: `${r.rotulo} (revisão)`, s: r.texto.slice(0, 1500) }), 30_000);
             }
             const aviso = respostas.length < conselho.vozes.length ? `${respostas.length} de ${conselho.vozes.length} IAs do conselho responderam.` : undefined;
-            let texto = respostas[0].texto; // se a síntese falhar, vale a voz do juiz (ou a primeira que respondeu)
+            let texto = respostas[0].texto; // se todos os juízes falharem, vale a melhor resposta individual
+            let escreveu: string[] = respostas.map((r) => r.modelo);
             if (respostas.length > 1) {
               emit({ t: "e", n: "sintese" });
               let final = "";
-              try {
-                for await (const p of conversarEmFluxo(conselho.juiz.key, mensagensSintese(base, respostas), ctrl.signal, teto(900), conselho.juiz.cfg)) {
-                  if (p.k === "r") emit({ t: "r", s: p.s.slice(0, 600) });
-                  else if (final.length < MAX_FINAL) {
-                    const s = p.s.slice(0, MAX_FINAL - final.length);
-                    final += s;
-                    emit({ t: "a", s });
+              // Se o juiz cair, a próxima voz que respondeu assume a síntese (e a troca é registrada).
+              const juizes = candidatosDeJuiz(conselho, respostas);
+              for (const [i, j] of juizes.entries()) {
+                try {
+                  for await (const p of conversarEmFluxo(j.key, mensagensSintese(base, respostas), ctrl.signal, teto(900), j.cfg)) {
+                    if (p.k === "r") emit({ t: "r", s: p.s.slice(0, 600) });
+                    else if (final.length < MAX_FINAL) {
+                      const s = p.s.slice(0, MAX_FINAL - final.length);
+                      final += s;
+                      emit({ t: "a", s });
+                    }
                   }
+                } catch {
+                  /* este juiz falhou */
                 }
-              } catch {
-                /* o juiz falhou: vale a melhor resposta individual */
+                if (final.trim()) {
+                  escreveu = [...escreveu, `juiz: ${nomeReal(j)}`];
+                  break;
+                }
+                const prox = juizes[i + 1];
+                if (prox && !ctrl.signal.aborted) {
+                  const t = { de: nomeReal(j), para: nomeReal(prox), motivo: "juiz sem resposta" };
+                  trocas.push(t);
+                  emit({ t: "fb", ...t });
+                }
               }
               if (final.trim()) texto = final.trim();
               else emit({ t: "a", s: texto });
             } else emit({ t: "a", s: texto });
-            return emit({ t: "fim", text: texto.slice(0, MAX_FINAL), source: "llm", ...(aviso ? { aviso } : {}), profilePatch: local.profilePatch });
+            return emit({ t: "fim", text: texto.slice(0, MAX_FINAL), source: "llm", ...(aviso ? { aviso } : {}), modelos: escreveu, tarefa: ROTULO_TAREFA[tarefa], ...(trocas.length ? { trocas } : {}), profilePatch: local.profilePatch });
           }
 
           // Etapa 1: rascunho (vai para o painel de raciocínio).
           emit({ t: "e", n: "rascunho" });
           let rascunho = "";
           let pensouAntes = false;
-          for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(1000), cfg)) {
-            if (p.k === "r") {
-              pensouAntes = true;
-              emit({ t: "r", s: p.s.slice(0, 600) });
-            } else if (rascunho.length < MAX_RASCUNHO) {
-              const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
-              rascunho += s;
-              emit({ t: "d", s });
+          // Quem responde: o juiz (ou, em conversa rápida com roteamento, a voz mais ágil). Se cair, a próxima assume, com aviso.
+          const candidatos: { key: string; cfg: typeof cfg; nome: string }[] = conselho
+            ? (() => {
+                const todas: Voz[] = [conselho.juiz, ...conselho.vozes.filter((v) => v !== conselho.juiz), ...conselho.reservas];
+                const ord = conselho.rotear && tarefa === "rapido" ? ordenarPorTarefa(todas, "rapido") : todas;
+                return (ord.length ? ord : todas).map((v) => ({ key: v.key, cfg: v.cfg, nome: nomeReal(v) }));
+              })()
+            : [{ key: key!, cfg, nome: proprio ? cfg.model : "servidor" }];
+          const trocas1: { de: string; para: string; motivo: string }[] = [];
+          let quem = candidatos[0];
+          for (const [i, c] of candidatos.entries()) {
+            quem = c;
+            try {
+              for await (const p of conversarEmFluxo(c.key, base, ctrl.signal, teto(1000), c.cfg)) {
+                if (p.k === "r") {
+                  pensouAntes = true;
+                  emit({ t: "r", s: p.s.slice(0, 600) });
+                } else if (rascunho.length < MAX_RASCUNHO) {
+                  const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
+                  rascunho += s;
+                  emit({ t: "d", s });
+                }
+              }
+            } catch (e) {
+              // Só troca de modelo se este ainda não escreveu nada e o usuário não cancelou.
+              const prox = candidatos[i + 1];
+              if (rascunho.trim() || ctrl.signal.aborted || !prox) throw e;
+              const t = { de: c.nome, para: prox.nome, motivo: e instanceof ErroProvedor && e.status === 429 ? "limite grátis" : "provedor indisponível" };
+              trocas1.push(t);
+              emit({ t: "fb", ...t });
+              pensouAntes = false;
+              continue;
             }
+            if (rascunho.trim()) break;
+            const prox = candidatos[i + 1];
+            if (!prox) break;
+            const t = { de: c.nome, para: prox.nome, motivo: "resposta vazia" };
+            trocas1.push(t);
+            emit({ t: "fb", ...t });
           }
+          const key1 = quem.key;
+          const cfg1 = quem.cfg;
+          const meta = { modelos: [quem.nome], tarefa: ROTULO_TAREFA[tarefa], ...(trocas1.length ? { trocas: trocas1 } : {}) };
           rascunho = rascunho.trim();
           if (!rascunho) return fimLocal(proprio ? "O modelo respondeu vazio. Tente outro modelo em Conexões → Conselho de IAs." : undefined);
 
@@ -125,14 +179,14 @@ export async function POST(req: Request) {
           // (poupa tempo e o limite grátis do provedor, e não arrisca estragar uma resposta que já foi pensada).
           if (rascunho.length < CURTO || pensouAntes) {
             emit({ t: "a", s: rascunho });
-            return emit({ t: "fim", text: rascunho, source: "llm", profilePatch: local.profilePatch });
+            return emit({ t: "fim", text: rascunho, source: "llm", ...meta, profilePatch: local.profilePatch });
           }
 
           // Etapa 2: o modelo critica o rascunho e entrega a versão final, que é transmitida como a resposta.
           emit({ t: "e", n: "revisao" });
           let final = "";
           try {
-            for await (const p of conversarEmFluxo(key, [...base, { role: "assistant", content: rascunho }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, teto(600), cfg)) {
+            for await (const p of conversarEmFluxo(key1, [...base, { role: "assistant", content: rascunho }, { role: "user", content: CRITIQUE_PROMPT }], ctrl.signal, teto(600), cfg1)) {
               if (p.k === "r") emit({ t: "r", s: p.s.slice(0, 600) });
               else if (final.length < MAX_FINAL) {
                 const s = p.s.slice(0, MAX_FINAL - final.length);
@@ -144,7 +198,7 @@ export async function POST(req: Request) {
             /* a revisão falhou: vale o rascunho */
           }
           const texto = (final.trim() || rascunho).slice(0, MAX_FINAL);
-          emit({ t: "fim", text: texto, source: "llm", profilePatch: local.profilePatch });
+          emit({ t: "fim", text: texto, source: "llm", ...meta, profilePatch: local.profilePatch });
         } catch (e) {
           fimLocal(avisoDoErro(e));
         } finally {

@@ -9,6 +9,7 @@ import Ideias from "./fabrica/Ideias";
 import Canais from "./fabrica/Canais";
 import Estudo from "./fabrica/Estudo";
 import Roteiro from "./fabrica/Roteiro";
+import Producao from "./fabrica/Producao";
 import Ebook from "./fabrica/Ebook";
 import Curso from "./fabrica/Curso";
 import Marketing from "./fabrica/Marketing";
@@ -19,8 +20,8 @@ import Vendas from "./fabrica/Vendas";
  * Funciona sem IA, com modelos prontos; com o Conselho de IAs configurado, cada ferramenta ganha um botão que escreve com os seus modelos.
  * O projeto fica só neste navegador.
  */
-export default function Fabrica({ onEditarVideo }: { onEditarVideo: (linhas: string[]) => void }) {
-  const [secao, setSecao] = useState<Secao>("ideias");
+export default function Fabrica({ onEditarVideo, secao, onSecao }: { onEditarVideo: (linhas: string[]) => void; secao: Secao; onSecao: (s: Secao) => void }) {
+  const setSecao = onSecao;
   const [p, setP] = useState<Projeto>(projetoVazio);
   const [pronto, setPronto] = useState(false);
   const [msg, setMsg] = useState("");
@@ -77,6 +78,7 @@ export default function Fabrica({ onEditarVideo }: { onEditarVideo: (linhas: str
       {secao === "estudos" && <Estudo d={p.estudos} set={(x) => mudar("estudos", x)} {...comum} />}
       {secao === "canais" && <Canais d={p.canais} set={(x) => mudar("canais", x)} {...comum} />}
       {secao === "video" && <Roteiro d={p.roteiro} set={(x) => mudar("roteiro", x)} onEditarVideo={onEditarVideo} {...comum} />}
+      {secao === "producao" && <Producao d={p.producao} set={(x) => mudar("producao", x)} {...comum} />}
       {secao === "ebook" && <Ebook d={p.ebook} set={(x) => mudar("ebook", x)} {...comum} />}
       {secao === "curso" && <Curso d={p.curso} set={(x) => mudar("curso", x)} {...comum} />}
       {secao === "marketing" && <Marketing d={p.marketing} set={(x) => mudar("marketing", x)} {...comum} />}

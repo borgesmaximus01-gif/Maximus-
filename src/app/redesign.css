@@ -1,0 +1,174 @@
+/* =================================================================================================
+   MAXIMUS — SISTEMA DE DESIGN (camada de tokens + navegação por módulos)
+   Carregado por último. Documentação: docs/DESIGN-SYSTEM.md
+   Regras: preto obsidiana como base, dourado só para o que é interativo ou ativo, branco quente para texto.
+   Nenhum atributo style="" (a CSP proíbe): valores dinâmicos entram por variáveis via CSSOM.
+   ================================================================================================= */
+
+:root {
+  /* obsidiana: 0 é o fundo, 5 a superfície mais clara. Todos neutros com leve calor. */
+  --ob-0: #050506;
+  --ob-1: #0b0b0e;
+  --ob-2: #121216;
+  --ob-3: #1a1a1f;
+  --ob-4: #26262d;
+  --ob-5: #3a3a43;
+  /* dourado refinado: 300 realce, 400 padrão, 500 pressionado, 700 traço discreto */
+  --au-200: #f3dfa6;
+  --au-300: #e9c978;
+  --au-400: #e6bb5a;
+  --au-500: #c79a3a;
+  --au-700: #6b5631;
+  /* branco quente */
+  --br-0: #f4f0e8;
+  --br-1: #d6d1c6;
+  --br-2: #a39e93;
+  /* semânticas */
+  --mx-ok: #8fb996;
+  --mx-erro: #e0566c;
+  /* espaçamento (base 4) */
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --sp-7: 48px;
+  /* forma */
+  --rd-1: 4px; --rd-2: 8px; --rd-3: 12px;
+  /* movimento: curto e funcional */
+  --dur-1: 120ms; --dur-2: 200ms; --dur-3: 320ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  /* camadas */
+  --z-rail: 3; --z-console: 4; --z-dock: 20; --z-modal: 40;
+  /* alvo de toque mínimo */
+  --toque: 48px;
+  --dock-h: 0px;
+  --rail: 236px;
+
+  /* as variáveis antigas passam a apontar para os tokens (uma única fonte de verdade) */
+  --bg: var(--ob-0);
+  --panel-solid: var(--ob-1);
+  --text: var(--br-0);
+  --dim: var(--br-2);
+  --gold: var(--au-400);
+  --accent: var(--au-400);
+  --pale: var(--au-200);
+  --danger: var(--mx-erro);
+  --line: rgba(233, 201, 120, 0.15);
+  --line-strong: rgba(233, 201, 120, 0.4);
+}
+
+/* o título nunca fica abaixo de 4.5:1 sobre o holograma */
+.hero > p, .vitals dt, .vitals dd, .brand p { color: var(--br-1); }
+
+/* ------------------------------------------------------------------ base compartilhada */
+.mx-btn { min-height: 44px; padding: 0 var(--sp-5); background: var(--au-400); color: var(--ob-0); border: 0; border-radius: var(--rd-2); font-weight: 600; }
+.mx-btn:hover { background: var(--au-300); }
+kbd { font: 500 0.68rem/1 var(--display); padding: 3px 6px; border: 1px solid var(--line-strong); border-radius: var(--rd-1); color: var(--br-1); background: var(--ob-2); white-space: nowrap; }
+
+/* ------------------------------------------------------------------ barra lateral de módulos (desktop) */
+.mx-rail { grid-area: rail; position: relative; z-index: var(--z-rail); display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-2) var(--sp-3) var(--sp-5) var(--sp-3); overflow-y: auto; min-width: 0; background: linear-gradient(90deg, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0)); border-right: 1px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--ob-4) transparent; }
+.mx-rail button, .mx-gaveta button, .mx-doca button { background: none; border: 0; text-align: left; }
+.mx-busca { display: flex !important; align-items: center; gap: var(--sp-2); width: 100%; min-height: 40px; padding: 0 var(--sp-3) !important; color: var(--br-2); border: 1px solid var(--line) !important; border-radius: var(--rd-2); background: rgba(255, 255, 255, 0.03) !important; font-size: 0.86rem; transition: border-color var(--dur-2), color var(--dur-2); }
+.mx-busca:hover { color: var(--br-0); border-color: var(--line-strong) !important; }
+.mx-busca span { flex: 1; text-align: left; }
+.mx-modulos { list-style: none; padding: 0; display: grid; gap: 2px; }
+.mx-mod { border-radius: var(--rd-2); }
+.mx-mod-cab { display: grid !important; grid-template-columns: 28px 1fr auto; align-items: center; gap: var(--sp-2); width: 100%; min-height: 44px; padding: var(--sp-2) var(--sp-2); border-radius: var(--rd-2); color: var(--br-1); transition: background var(--dur-1), color var(--dur-1); }
+.mx-mod-cab:hover { background: rgba(255, 255, 255, 0.04); color: var(--br-0); }
+.mx-mod-ico { display: grid; place-items: center; color: var(--au-700); transition: color var(--dur-2); }
+.mx-mod.aberto .mx-mod-ico, .mx-mod.ativo .mx-mod-ico { color: var(--au-400); }
+.mx-mod-nome { display: grid; gap: 2px; font: 500 0.92rem/1.1 var(--body); letter-spacing: 0.01em; }
+.mx-mod-nome small { font: 300 0.72rem/1.25 var(--body); color: var(--br-2); }
+.mx-mod.ativo .mx-mod-nome { color: var(--au-200); }
+.mx-tecla { opacity: 0; transition: opacity var(--dur-2); }
+.mx-mod-cab:hover .mx-tecla, .mx-mod-cab:focus-visible .mx-tecla { opacity: 1; }
+.mx-itens { list-style: none; padding: 2px 0 var(--sp-2) 20px; margin: 0 0 0 13px; border-left: 1px solid var(--line); display: grid; gap: 1px; }
+.mx-itens[hidden] { display: none; }
+.mx-item { position: relative; display: flex !important; align-items: center; gap: var(--sp-3); width: 100%; min-height: 36px; padding: 6px var(--sp-3) !important; border-radius: var(--rd-2); color: var(--br-2); font: 400 0.86rem/1.15 var(--body); transition: background var(--dur-1), color var(--dur-1); }
+.mx-item svg { flex: none; opacity: 0.8; }
+.mx-item:hover { color: var(--br-0); background: rgba(255, 255, 255, 0.04); }
+.mx-item[aria-current="page"] { color: var(--br-0); background: linear-gradient(90deg, rgba(230, 187, 90, 0.16), rgba(230, 187, 90, 0.02)); }
+.mx-item[aria-current="page"]::before { content: ""; position: absolute; left: -21px; top: 8px; bottom: 8px; width: 2px; background: var(--au-400); border-radius: 2px; }
+.mx-item[aria-current="page"] svg { opacity: 1; color: var(--au-400); }
+
+/* ------------------------------------------------------------------ painel de conversa redimensionável */
+.console { position: relative; }
+.mx-redim { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; z-index: 6; cursor: col-resize; touch-action: none; }
+.mx-redim::after { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background var(--dur-2); }
+.mx-redim:hover::after, .mx-redim:focus-visible::after { background: var(--au-400); }
+.mx-redim:focus-visible { outline: none; }
+.mantido { display: contents; }
+.mantido[hidden] { display: none; }
+
+/* ------------------------------------------------------------------ paleta de comandos, ajuda e gaveta */
+dialog.mx-pal, dialog.mx-ajuda, dialog.mx-gaveta { color: var(--br-0); background: transparent; border: 0; padding: 0; max-width: none; max-height: none; overflow: visible; }
+dialog.mx-pal::backdrop, dialog.mx-ajuda::backdrop, dialog.mx-gaveta::backdrop { background: rgba(2, 2, 3, 0.72); backdrop-filter: blur(6px); }
+dialog.mx-pal { position: fixed; inset: 12vh 0 auto 0; margin: 0 auto; width: min(640px, calc(100vw - 24px)); }
+.mx-pal-caixa { background: var(--ob-1); border: 1px solid var(--line-strong); border-radius: var(--rd-3); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(0, 0, 0, 0.6); overflow: hidden; }
+.mx-pal-topo { display: flex; align-items: center; gap: var(--sp-3); padding: 0 var(--sp-4); border-bottom: 1px solid var(--line); color: var(--au-400); }
+.mx-pal-topo input { flex: 1; min-width: 0; min-height: 56px; background: none; border: 0; color: var(--br-0); font-size: 1rem; }
+.mx-pal-topo input:focus { outline: none; }
+.mx-pal-topo input::placeholder { color: var(--br-2); }
+.mx-pal-x { min-height: 32px; padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: var(--rd-2); color: var(--br-1); background: none; font-size: 0.78rem; }
+.mx-pal-lista { list-style: none; padding: var(--sp-2); max-height: min(52vh, 420px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ob-4) transparent; }
+.mx-pal-grupo { display: block; padding: var(--sp-3) var(--sp-3) var(--sp-1); font: 500 0.68rem/1 var(--display); letter-spacing: 0.14em; text-transform: uppercase; color: var(--au-500); }
+.mx-pal-op { display: flex; align-items: baseline; gap: var(--sp-3); padding: 10px var(--sp-3); border-radius: var(--rd-2); cursor: pointer; min-height: 44px; align-items: center; }
+.mx-pal-op.sel { background: linear-gradient(90deg, rgba(230, 187, 90, 0.18), rgba(230, 187, 90, 0.04)); box-shadow: inset 2px 0 0 var(--au-400); }
+.mx-pal-nome { font-size: 0.95rem; color: var(--br-0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.mx-pal-op small { flex: 1; min-width: 0; color: var(--br-2); font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-pal-vazio { padding: var(--sp-5); color: var(--br-2); text-align: center; }
+.mx-pal-rodape { display: flex; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line); color: var(--br-2); font-size: 0.75rem; }
+.mx-pal-rodape kbd { margin-right: 4px; }
+
+dialog.mx-ajuda { position: fixed; inset: 0; margin: auto; width: min(520px, calc(100vw - 24px)); height: fit-content; }
+.mx-ajuda-caixa { background: var(--ob-1); border: 1px solid var(--line-strong); border-radius: var(--rd-3); padding: var(--sp-5); display: grid; gap: var(--sp-4); }
+.mx-ajuda h2 { font: 500 1.5rem/1.1 var(--serif); color: var(--au-200); }
+.mx-ajuda dl { display: grid; gap: var(--sp-2); }
+.mx-ajuda dl div { display: grid; grid-template-columns: 11rem 1fr; gap: var(--sp-3); align-items: center; font-size: 0.9rem; }
+.mx-ajuda dd { color: var(--br-1); }
+.mx-ajuda .mx-btn { justify-self: start; }
+
+/* ------------------------------------------------------------------ celular e tablet: doca inferior e gaveta de módulos */
+.mx-doca { display: none; }
+dialog.mx-gaveta { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; }
+.mx-gaveta-caixa { background: var(--ob-1); border-top: 1px solid var(--line-strong); border-radius: var(--rd-3) var(--rd-3) 0 0; max-height: 86dvh; overflow-y: auto; padding: var(--sp-4) var(--sp-4) calc(var(--sp-5) + env(safe-area-inset-bottom)); }
+.mx-gaveta-caixa header { display: flex; justify-content: space-between; align-items: center; margin-bottom: var(--sp-3); }
+.mx-gaveta h2 { font: 500 1.5rem/1 var(--serif); color: var(--au-200); }
+.mx-gaveta .mx-mod-cab { min-height: var(--toque); }
+.mx-gaveta .mx-item { min-height: var(--toque); }
+.mx-gaveta .mx-tecla { display: none; }
+
+@media (max-width: 960px) {
+  :root { --dock-h: calc(56px + env(safe-area-inset-bottom)); --rail: 0px; }
+  .mx-rail { display: none; }
+  .mx-doca { display: grid; grid-template-columns: repeat(4, 1fr); position: fixed; inset: auto 0 0 0; z-index: var(--z-dock); height: var(--dock-h); padding-bottom: env(safe-area-inset-bottom); background: rgba(8, 8, 10, 0.96); backdrop-filter: blur(14px); border-top: 1px solid var(--line-strong); }
+  .mx-doca button { display: grid; justify-items: center; align-content: center; gap: 3px; min-height: var(--toque); color: var(--br-2); font: 400 0.7rem/1 var(--body); text-align: center; }
+  .mx-doca button[aria-current="page"] { color: var(--au-300); box-shadow: inset 0 2px 0 var(--au-400); }
+  .stage { height: 30vh; min-height: 210px; }
+  .hero h2 { font-size: 1.9rem; }
+  .console { min-height: calc(100dvh - 30vh - 60px); padding-bottom: var(--dock-h); }
+  .cmd { bottom: var(--dock-h) !important; }
+  .mx-redim { display: none; }
+  .app { padding-bottom: var(--dock-h); }
+  dialog.mx-pal { inset: 6vh 0 auto 0; }
+  .mx-ajuda dl div { grid-template-columns: 1fr; gap: 2px; }
+}
+@media (max-width: 400px) {
+  .topbar { padding: 8px 12px; }
+  .brand h1 { letter-spacing: 0.2em; font-size: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mx-item, .mx-mod-cab, .mx-busca, .mx-tecla { transition: none; }
+}
+
+/* ------------------------------------------------------------------ chip do modelo ativo no compositor */
+.cmd-opts { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); flex-wrap: wrap; }
+.mx-modelo { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 32px; margin-left: var(--sp-4); padding: 0 var(--sp-3); border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--br-1); font-size: 0.78rem; }
+.mx-modelo:hover { border-color: var(--au-400); color: var(--br-0); }
+.mx-modelo-pt { width: 6px; height: 6px; border-radius: 50%; background: var(--au-400); }
+
+.mx-anexos { list-style: none; display: flex; flex-wrap: wrap; gap: var(--sp-2); padding: 0 var(--sp-4) var(--sp-2); }
+.mx-anexos li { display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 0 0 var(--sp-3); border: 1px solid var(--line-strong); border-radius: 999px; font-size: 0.78rem; color: var(--br-1); max-width: 100%; }
+.mx-anexos li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 16ch; }
+.mx-anexos button { min-width: 32px; min-height: 32px; background: none; border: 0; color: var(--br-1); font-size: 1.1rem; }
+.mx-anexos button:hover { color: var(--au-300); }
+.cmd-opts .mx-modelo:first-of-type { margin-left: var(--sp-4); }
+
+/* evita deslocamento de layout: o conteúdo do chat só aparece depois de ler o estado salvo (aviso de IA, histórico) */
+.chat[data-pronto="0"] { visibility: hidden; }

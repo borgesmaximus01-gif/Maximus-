@@ -134,7 +134,7 @@ describe("simulação: cabeçalho do conselho com entrada hostil (5000 casos)", 
         for (const v of out.vozes) {
           expect(Object.values(PROVEDORES).map((p) => p.base)).toContain(v.cfg.base);
           expect(v.key).toMatch(/^[\x21-\x7e]{8,200}$/);
-          expect(v.cfg.model).toMatch(/^[A-Za-z0-9._:/-]{1,80}$/);
+          expect(v.cfg.model).toMatch(/^[A-Za-z0-9@._:/-]{1,80}$/);
         }
       }
     }
@@ -283,7 +283,7 @@ describe("simulação: conversa completa pelo servidor (1200 cenários)", () => 
       const N = cen.membros.length;
       const O = cen.membros.filter((m) => OKS.includes(comp(m.m))).length;
       const reuniu = N > 1 && (cen.sempre || /por ?que|compar|como/i.test(pergunta));
-      expect(chamadas.length).toBeLessThanOrEqual(2 * N + 1);
+      expect(chamadas.length).toBeLessThanOrEqual(3 * N + 1); // vozes + debate + juízes de reserva (até N tentativas de síntese)
       if (reuniu) {
         expect(ev.filter((e) => e.t === "v").length).toBeGreaterThanOrEqual(O); // cada voz que respondeu aparece
         expect(fim.source).toBe(O ? "llm" : "local");
@@ -295,7 +295,9 @@ describe("simulação: conversa completa pelo servidor (1200 cenários)", () => 
         if (!cen.debate) expect(chamadas.some((c) => c.prompt.includes("RESPOSTAS DOS OUTROS"))).toBe(false);
       } else {
         expect(ev.some((e) => e.t === "v")).toBe(false);
-        expect(new Set(chamadas.map((c) => c.modelo)).size).toBeLessThanOrEqual(1); // só o juiz fala
+        // só o juiz fala; se ele cair, o fallback chama a próxima voz (uma por vez, até alguém responder)
+        if (["ok", "big"].includes(comp(cen.membros[cen.juiz].m))) expect(new Set(chamadas.map((c) => c.modelo)).size).toBeLessThanOrEqual(1);
+        else expect(new Set(chamadas.map((c) => c.modelo)).size).toBeLessThanOrEqual(N);
       }
       fim.source === "llm" ? llm++ : local++;
       if (fim.aviso) comAviso++;
@@ -321,7 +323,7 @@ describe("simulação: conversa completa pelo servidor (1200 cenários)", () => 
       const N = cen.membros.length;
       const O = cen.membros.filter((m) => OKS.includes(comp(m.m))).length;
       if (N > 1) expect(j.source).toBe(O ? "llm" : "local");
-      expect(chamadas.length).toBeLessThanOrEqual(2 * N + 2);
+      expect(chamadas.length).toBeLessThanOrEqual(3 * N + 2);
     }
   }, 120_000);
 });

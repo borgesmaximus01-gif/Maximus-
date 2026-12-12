@@ -2,115 +2,90 @@
 
 import { useEffect, useState } from "react";
 import { MODE_MAP } from "@/lib/modes";
-import { GRUPOS_MENU, PILARES_MENU, grupoAtual, type Destino, type Grupo } from "@/lib/menu";
-import type { ModeId } from "@/lib/security";
-import type { ToolId } from "@/lib/scenes";
-import { estilo } from "@/lib/estilo";
+import { MODULOS, moduloAtual as moduloDe, type Item, type Modulo, type ModuloId } from "@/lib/modulos";
 import Icon, { TabIcon } from "./icons";
 
-type Props = { mode: ModeId; aba: string; onMode: (m: ModeId) => void; onAba: (a: ToolId) => void };
+/** Ícones dos oito módulos: traço fino, mesma gramática dos ícones de ferramentas. */
+export function IconeModulo({ id, size = 18 }: { id: ModuloId; size?: number }) {
+  const p = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
+  switch (id) {
+    case "max":
+      return <svg {...p}><circle cx="12" cy="12" r="8.2" /><circle cx="12" cy="12" r="3" /><path d="M12 3.8v2.4M12 17.8v2.4M3.8 12h2.4M17.8 12h2.4" /></svg>;
+    case "conselho":
+      return <svg {...p}><circle cx="12" cy="6" r="2.4" /><circle cx="5.5" cy="17" r="2.4" /><circle cx="18.5" cy="17" r="2.4" /><path d="M10.8 8.1 6.7 14.9M13.2 8.1l4.1 6.8M8 17h8" /></svg>;
+    case "imperio":
+      return <svg {...p}><path d="M9 21V6l3-3 3 3v15M5 21v-8h4M15 13h4v8M3 21h18" /></svg>;
+    case "imperium":
+      return <svg {...p}><path d="M4 19V9l4 3 4-6 4 6 4-3v10zM4 19h16" /></svg>;
+    case "vibe":
+      return <svg {...p}><path d="m8.5 7-5 5 5 5M15.5 7l5 5-5 5M13.4 4.6l-2.8 14.8" /></svg>;
+    case "labs":
+      return <svg {...p}><path d="M9.5 3.5h5M10.5 3.5v6.2L5 19a1.4 1.4 0 0 0 1.2 2.1h11.6A1.4 1.4 0 0 0 19 19l-5.5-9.3V3.5M7.8 15.5h8.4" /></svg>;
+    case "ideias":
+      return <svg {...p}><path d="M9 18.2h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" /></svg>;
+    case "assistente":
+      return <svg {...p}><circle cx="12" cy="8" r="3.4" /><path d="M5 20.5c.6-3.6 3.3-5.6 7-5.6s6.4 2 7 5.6" /></svg>;
+  }
+}
 
-/**
- * Menu único: Central, os quatro pilares (Mente, Espiritualidade, Saúde, Prosperidade) e os grupos
- * de ferramentas (Rotina, Aprendizado, Império, Oficina). Poucos itens à vista; cada um abre o que tem dentro.
- */
-export default function Trilho({ mode, aba, onMode, onAba }: Props) {
-  const atual = grupoAtual(mode, aba);
-  const [aberto, setAberto] = useState<string | null>(atual);
-  useEffect(() => {
-    if (atual) setAberto(atual);
-  }, [atual]);
+export function IconeItem({ item, size = 17 }: { item: Item; size?: number }) {
+  return item.alvo.tipo === "modo" ? <Icon id={item.alvo.id} size={size} /> : <TabIcon id={item.alvo.id} size={size} />;
+}
 
-  const ativoDestino = (d: Destino) => (d.tipo === "aba" ? aba === d.id : aba === "chat" || aba === "perfil" ? mode === d.id : false);
-  const ir = (d: Destino) => (d.tipo === "modo" ? onMode(d.id) : onAba(d.id));
+const corDe = (i: Item) => (i.alvo.tipo === "modo" ? MODE_MAP[i.alvo.id].cor : "#d9b064");
 
-  const grupo = (g: Grupo) => {
-    const unico = g.itens.length === 1;
-    const ativo = g.itens.some(ativoDestino);
-    const open = !unico && aberto === g.id;
-    return (
-      <div key={g.id} className={`pilar ${ativo ? "ativo" : ""} ${open ? "aberto" : ""} ${g.numeral ? "" : "ferramenta"}`}>
-        <button
-          className={`pilar-cab ${unico && ativo ? "on" : ""}`}
-          aria-expanded={unico ? undefined : open}
-          aria-controls={unico ? undefined : `grupo-${g.id}`}
-          aria-pressed={unico ? ativo : undefined}
-          onClick={() => (unico ? ir(g.itens[0]) : setAberto(open ? null : g.id))}
-          title={g.lema}
-        >
-          <span className="num" aria-hidden="true">{g.numeral ?? <IconeGrupo id={g.id} />}</span>
-          <span className="nome">
-            {g.nome}
-            <small>{g.lema}</small>
-          </span>
-        </button>
-        {!unico && (
-          <ul id={`grupo-${g.id}`} hidden={!open}>
-            {g.itens.map((d) => {
-              const on = ativoDestino(d);
-              const cor = d.tipo === "modo" ? MODE_MAP[d.id].cor : "#d9b064";
-              return (
-                <li key={`${d.tipo}-${d.id}`}>
-                  <button className={on ? "on" : ""} aria-pressed={on} ref={estilo({ "--c": cor })} onClick={() => ir(d)} title={d.tipo === "modo" ? MODE_MAP[d.id].funcao : d.nome}>
-                    {d.tipo === "modo" ? <Icon id={d.id} size={18} /> : <TabIcon id={d.id} size={18} />}
-                    <span>{d.nome}</span>
+type ListaProps = { ativoId: string | null; modulo: ModuloId; onIr: (i: Item) => void; idBase: string };
+
+/** Lista de módulos em acordeão, usada na barra lateral (desktop) e na gaveta (celular). */
+export function ListaModulos({ ativoId, modulo, onIr, idBase }: ListaProps) {
+  const [aberto, setAberto] = useState<ModuloId | null>(modulo);
+  useEffect(() => setAberto(modulo), [modulo]);
+  return (
+    <ul className="mx-modulos">
+      {MODULOS.map((m: Modulo) => {
+        const open = aberto === m.id;
+        const ativo = modulo === m.id;
+        return (
+          <li key={m.id} className={`mx-mod ${ativo ? "ativo" : ""} ${open ? "aberto" : ""}`}>
+            <button type="button" className="mx-mod-cab" aria-expanded={open} aria-controls={`${idBase}-${m.id}`} onClick={() => setAberto(open ? null : m.id)}>
+              <span className="mx-mod-ico"><IconeModulo id={m.id} /></span>
+              <span className="mx-mod-nome">
+                {m.nome}
+                <small>{m.lema}</small>
+              </span>
+              <kbd className="mx-tecla" aria-hidden="true">G {m.tecla.toUpperCase()}</kbd>
+            </button>
+            <ul id={`${idBase}-${m.id}`} hidden={!open} className="mx-itens">
+              {m.itens.map((i) => (
+                <li key={i.id}>
+                  <button type="button" className="mx-item" aria-current={ativoId === i.id ? "page" : undefined} data-cor={corDe(i)} title={i.dica} onClick={() => onIr(i)}>
+                    <IconeItem item={i} />
+                    <span>{i.nome}</span>
                   </button>
                 </li>
-              );
-            })}
-          </ul>
-        )}
-      </div>
-    );
-  };
+              ))}
+            </ul>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
-  const central = MODE_MAP.jarvis;
-  const centralOn = mode === "jarvis" && (aba === "chat" || aba === "perfil");
+type Props = { ativoId: string | null; modulo: ModuloId; onIr: (i: Item) => void; onBuscar: () => void };
+
+/** Barra lateral: busca universal no topo e os oito módulos. */
+export default function Trilho({ ativoId, modulo, onIr, onBuscar }: Props) {
   return (
-    <nav className="rail trilho" aria-label="Menu">
-      <button className={`central ${centralOn ? "on" : ""}`} aria-pressed={centralOn} onClick={() => onMode("jarvis")} ref={estilo({ "--c": central.cor })} title={central.funcao}>
-        <Icon id="jarvis" size={22} />
-        <span>Central</span>
+    <nav className="mx-rail" aria-label="Módulos">
+      <button type="button" className="mx-busca" onClick={onBuscar} aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+        <span>Buscar ou comandar</span>
+        <kbd aria-hidden="true">Ctrl K</kbd>
       </button>
-      <div className="secao" role="group" aria-label="Pilares">
-        {PILARES_MENU.map(grupo)}
-      </div>
-      <div className="secao baixo" role="group" aria-label="Ferramentas">
-        {GRUPOS_MENU.map(grupo)}
-      </div>
+      <ListaModulos ativoId={ativoId} modulo={modulo} onIr={onIr} idBase="mod" />
     </nav>
   );
 }
 
-function IconeGrupo({ id }: { id: string }) {
-  const p = { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  switch (id) {
-    case "rotina":
-      return (
-        <svg {...p}>
-          <circle cx="12" cy="12" r="8.5" />
-          <path d="M12 7.5V12l3 2" />
-        </svg>
-      );
-    case "aprendizado":
-      return (
-        <svg {...p}>
-          <path d="M3 8.5 12 4l9 4.5-9 4.5z" />
-          <path d="M7 10.5v4.5c1.5 1.4 3.2 2 5 2s3.5-.6 5-2v-4.5" />
-        </svg>
-      );
-    case "imperio":
-      return (
-        <svg {...p}>
-          <path d="M9 21V6l3-3 3 3v15" />
-          <path d="M5 21v-8h4M15 13h4v8M3 21h18" />
-        </svg>
-      );
-    default:
-      return (
-        <svg {...p}>
-          <path d="M14.5 5.5a4 4 0 0 0-5 5L4 16v4h4l5.5-5.5a4 4 0 0 0 5-5l-2.5 2.5-2.5-.5-.5-2.5z" />
-        </svg>
-      );
-  }
-}
+export { moduloDe };

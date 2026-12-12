@@ -3,11 +3,11 @@
  * O texto vem em `choices[0].delta.content`. Alguns provedores também enviam o raciocínio do modelo em
  * `delta.reasoning_content` ou `delta.reasoning`; quando vier, é repassado, quando não vier, não se inventa nada.
  */
-import { ErroProvedor } from "./cerebroia";
+import { ErroProvedor, SEM_CHAVE } from "./cerebroia";
 import { semPensamento, separadorPensamento } from "./pensamento";
 
 export type Pedaco = { k: "d" | "r"; s: string };
-export type Cfg = { base: string; model: string; /** pedido de raciocínio profundo, no formato do provedor */ extra?: Record<string, unknown> };
+export type Cfg = { base: string; model: string; /** pedido de raciocínio profundo, no formato do provedor */ extra?: Record<string, unknown>; /** o túnel grátis (Cloudflare Quick Tunnel) não entrega SSE: pede a resposta inteira de uma vez */ semFluxo?: boolean; /** amostragem ajustada por tarefa (src/lib/parametros.ts); sem isso valem os padrões de sempre */ temperature?: number; top_p?: number };
 
 export function llmConfig(): Cfg {
   return {
@@ -19,7 +19,7 @@ export function llmConfig(): Cfg {
 /** POST ao provedor; se ele recusar o pedido de raciocínio extra (400), tenta de novo sem ele. */
 async function postar(cfg: Cfg, key: string, corpo: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
   const envia = (extra?: Record<string, unknown>) =>
-    fetch(`${cfg.base}/chat/completions`, { method: "POST", signal, headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify({ ...extra, ...corpo }) });
+    fetch(`${cfg.base}/chat/completions`, { method: "POST", signal, redirect: "error", headers: { "Content-Type": "application/json", ...(key === SEM_CHAVE ? {} : { Authorization: `Bearer ${key}` }) }, body: JSON.stringify({ ...extra, ...corpo }) });
   const r = await envia(cfg.extra);
   if (r.status === 400 && cfg.extra && Object.keys(cfg.extra).length) {
     await r.body?.cancel().catch(() => {});
@@ -74,14 +74,20 @@ export async function* lerSse(corpo: ReadableStream<Uint8Array>, maxBytes = 200_
 }
 
 export async function* conversarEmFluxo(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number, cfg: Cfg = llmConfig()): AsyncGenerator<Pedaco> {
-  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, stream: true, messages }, signal);
+  if (cfg.semFluxo || /^https:\/\/[^/]+\.trycloudflare\.com\//.test(cfg.base)) {
+    // sem SSE: uma chamada comum; o texto sai como um único pedaço (o raciocínio, se vier separado, é descartado)
+    const t = await conversarUmaVez(key, messages, signal, maxTokens, 12000, cfg);
+    if (t) yield { k: "d", s: t };
+    return;
+  }
+  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: cfg.temperature ?? 0.6, ...(cfg.top_p !== undefined ? { top_p: cfg.top_p } : {}), stream: true, messages }, signal);
   if (!res.ok || !res.body) throw new ErroProvedor(res.status);
   yield* lerSse(res.body);
 }
 
 /** Chamada comum (sem fluxo) ao modelo. Devolve o texto, cortado em `max` caracteres. */
 export async function conversarUmaVez(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number, max = 6000, cfg: Cfg = llmConfig()): Promise<string> {
-  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: 0.4, messages }, signal);
+  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: cfg.temperature ?? 0.4, ...(cfg.top_p !== undefined ? { top_p: cfg.top_p } : {}), messages }, signal);
   if (!res.ok) throw new ErroProvedor(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
   const t = data.choices?.[0]?.message?.content;

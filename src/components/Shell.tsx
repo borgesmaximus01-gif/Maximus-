@@ -1,5 +1,7 @@
 "use client";
 
+import { escolherAgente } from "@/lib/agenteAuto";
+import AvisoIA from "./AvisoIA";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MODES, MODE_MAP } from "@/lib/modes";
@@ -41,34 +43,34 @@ import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
 import { nomeDaAba } from "@/lib/menu";
+import { MODULOS, acharItem, alvoId, itemAtivo, moduloAtual, type Item as ItemNav, type ModuloId } from "@/lib/modulos";
+import { gravarNav, gravarPainel, lerNav, lerPainel, limitarPainel, registrarRecente, PAINEL_MIN } from "@/lib/navstore";
+import type { Entrada } from "@/lib/paleta";
+import type { Secao } from "./fabrica/tipos";
+import Paleta from "./Paleta";
+import Doca from "./Doca";
+import { AjudaAtalhos, useAtalhos } from "./Atalhos";
 import { CODIGO, METODOS } from "@/lib/codigo";
 import { concluirOrdem, cumprirOrdem, inserirOrdem, novaOrdem } from "@/lib/ordens";
 import { Conflito, cofreAuto, enviarCofre, puxarCofre } from "@/lib/cofreCliente";
 import { ligarFaiscas } from "@/lib/faisca";
 import { ATLAS_MAP } from "@/lib/atlas";
 import { CenaSchema, MAX_OBJS, casa, criar, mudar, remover } from "@/lib/studio";
-import Estudio from "./Estudio";
-import Midia from "./Midia";
-import Cerebro, { type PedidoCerebro } from "./Cerebro";
+import type { PedidoCerebro } from "./Cerebro";
 import { garantirRoteador, memoriaParaChat, type TrechoChat } from "@/lib/neural/sessao";
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
-import Aula from "./Aula";
-import Cripto from "./Cripto";
-import Fabrica from "./Fabrica";
+import HudJarvis from "./HudJarvis";
+import Holofote from "./Holofote";
 import Hoje from "./Hoje";
 import { TabIcon } from "./icons";
 import Trilho from "./Trilho";
-import ImperioPainel from "./ImperioPainel";
-import Conexoes from "./Conexoes";
-import Lab from "./Lab";
 import Library, { LIB_DEFAULT, type LibFilter } from "./Library";
-import Research from "./Research";
 import { Ring } from "./charts";
 import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
 import { Emblema } from "./Emblema";
 import { conversarEmFluxo } from "@/lib/chatclient";
-import { cabecalhosIA } from "@/lib/conselho";
+import { cabecalhosIA, lerConselho, membrosComChave } from "@/lib/conselho";
 import { estilo } from "@/lib/estilo";
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
@@ -78,6 +80,20 @@ const Stage = dynamic(() => import("./Stage"), {
   loading: () => <div className="stage-loading">Carregando holograma…</div>,
 });
 
+
+/** Módulos pesados carregam só quando abertos: o início da aplicação baixa bem menos JavaScript. */
+const carregando = () => <p className="note" role="status">Carregando módulo…</p>;
+const Estudio = dynamic(() => import("./Estudio"), { ssr: false, loading: carregando });
+const Midia = dynamic(() => import("./Midia"), { ssr: false, loading: carregando });
+const Aula = dynamic(() => import("./Aula"), { ssr: false, loading: carregando });
+const Cripto = dynamic(() => import("./Cripto"), { ssr: false, loading: carregando });
+const Fabrica = dynamic(() => import("./Fabrica"), { ssr: false, loading: carregando });
+const ImperioPainel = dynamic(() => import("./ImperioPainel"), { ssr: false, loading: carregando });
+const Conexoes = dynamic(() => import("./Conexoes"), { ssr: false, loading: carregando });
+const Lab = dynamic(() => import("./Lab"), { ssr: false, loading: carregando });
+const Research = dynamic(() => import("./Research"), { ssr: false, loading: carregando });
+const Agente = dynamic(() => import("./Agente"), { ssr: false, loading: carregando });
+const Cerebro = dynamic(() => import("./Cerebro"), { ssr: false, loading: carregando });
 const JarvisVoz = dynamic(() => import("./JarvisVoz"), { ssr: false });
 const Camera = dynamic(() => import("./Camera"), { ssr: false });
 
@@ -101,7 +117,6 @@ const INTRO: Record<ModeId, string> = {
 
 const intro = (m: ModeId): Msg[] => [{ role: "assistant", content: INTRO[m], intro: true }];
 const hhmm = (d = new Date()) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-const AREAS_AGENTE = [...new Set(Object.values(AGENTS).map((a) => a.area))];
 
 export default function Shell() {
   const [mode, setMode] = useState<ModeId>("jarvis");
@@ -121,6 +136,7 @@ export default function Shell() {
   const [timer, setTimer] = useState<{ fim: number } | null>(null);
   const [resta, setResta] = useState(0);
   const [cursoCmd, setCursoCmd] = useState<string | undefined>();
+  const [temaCmd, setTemaCmd] = useState<string | undefined>();
   const [atlas, setAtlas] = useState<string | null>(null);
   const [peca, setPeca] = useState<string | null>(null);
   const [img, setImg] = useState<EstadoImagem | null>(null);
@@ -135,6 +151,43 @@ export default function Shell() {
   const [chamando, setChamando] = useState<Ligacao | null>(null);
   const chamandoRef = useRef<Ligacao | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const cmdRef = useRef<HTMLTextAreaElement>(null);
+  const [modeloAtivo, setModeloAtivo] = useState("IA não ligada");
+  const [palco3d, setPalco3d] = useState(false);
+  // O holograma 3D é o recurso mais caro da tela: só monta depois do primeiro uso ou de alguns segundos ociosos.
+  useEffect(() => {
+    let feito = false;
+    const ligar = () => {
+      if (feito) return;
+      feito = true;
+      setPalco3d(true);
+    };
+    const t = setTimeout(ligar, 4000);
+    const ev = ["pointerdown", "keydown", "touchstart"] as const;
+    ev.forEach((e) => window.addEventListener(e, ligar, { once: true, passive: true }));
+    return () => {
+      clearTimeout(t);
+      ev.forEach((e) => window.removeEventListener(e, ligar));
+    };
+  }, []);
+  const [anexos, setAnexos] = useState<{ nome: string; texto: string }[]>([]);
+  const arquivoRef = useRef<HTMLInputElement>(null);
+  const [paleta, setPaleta] = useState(false);
+  const [ajuda, setAjuda] = useState(false);
+  const [secaoFabrica, setSecaoFabrica] = useState<Secao>("ideias");
+  const [foco, setFoco] = useState<string | undefined>();
+  const [recentes, setRecentes] = useState<string[]>([]);
+  const [largura, setLargura] = useState<number | null>(null);
+  const consoleRef = useRef<HTMLElement>(null);
+  const [larguraReal, setLarguraReal] = useState(480);
+  useEffect(() => {
+    const el = consoleRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setLarguraReal(Math.round(el.getBoundingClientRect().width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [visitadas, setVisitadas] = useState<Set<string>>(() => new Set());
   const m = MODE_MAP[mode];
   const scene: SceneId = isTool(tab) ? tab : mode;
   const [ultimaFerramenta, setUltimaFerramenta] = useState<Tab | null>(null);
@@ -328,7 +381,7 @@ export default function Shell() {
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
         profile: state.profile,
         goals: state.goals.filter((g) => !g.feito).slice(0, 8).map((g) => ({ area: g.area, texto: g.texto })),
-        agente: Object.hasOwn(AGENTS, state.agente) ? state.agente : "max",
+        agente: escolherAgente(content, mode, state.agente),
         agenda,
         ...(trechos.length ? { memoria: trechos } : {}),
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
@@ -343,8 +396,10 @@ export default function Shell() {
       let resp = "";
       let conselho = "";
       let vozes = 0;
+      let trocasTxt = "";
+      let usados = "";
       const pensou = () =>
-        [conselho && `**Conselho de IAs**\n${conselho}`, raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
+        [usados && `**Quem respondeu (modelos reais)**\n${usados}`, trocasTxt && `**Fallback**\n${trocasTxt}`, conselho && `**Conselho de IAs**\n${conselho}`, raz && `**Raciocínio do modelo**\n${raz}`, rasc && rasc.trim() !== resp.trim() && `**Rascunho**\n${rasc}`].filter(Boolean).join("\n\n").slice(0, 4000);
       const mostra = () => {
         const m: Msg = { role: "assistant", content: resp.slice(0, 4000), tag: "llm", ...(pensou() ? { pensamento: pensou() } : {}) };
         setChats((c) => {
@@ -371,9 +426,11 @@ export default function Shell() {
               else if (e === "conselho") setToast({ msg: "Consultando o conselho de IAs…" });
             },
             resposta: (t) => ((resp += t), mostra()),
+            troca: (t) => ((trocasTxt += `- ${t.de} falhou (${t.motivo || "sem resposta"}); assumiu ${t.para}\n`), setToast({ msg: `Um modelo caiu (${t.motivo || "sem resposta"}); ${t.para} assumiu.` }), mostra()),
             carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },
         );
+        if (data.modelos?.length) usados = data.modelos.map((m) => `- ${m}`).join("\n") + (data.tarefa ? `\n- tarefa: ${data.tarefa}` : "");
         reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source, ...(data.source === "llm" && pensou() ? { pensamento: pensou() } : {}) };
         setLink(data.source);
         if (data.aviso) setToast({ msg: data.aviso });
@@ -408,6 +465,98 @@ export default function Shell() {
   }, [tab]);
 
   const speech = useSpeech((t) => submitRef.current(t));
+
+  /* ---------------------------------------------------------------- navegação por módulos */
+  const irPara = useCallback((item: ItemNav) => {
+    const a = item.alvo;
+    if (a.tipo === "modo") {
+      setMode(a.id);
+      setTab("chat");
+      setFoco(undefined);
+    } else {
+      setTab(a.id);
+      if (a.secao) setSecaoFabrica(a.secao);
+      setFoco(a.foco);
+    }
+    setRecentes((r) => registrarRecente(r, item.id));
+  }, []);
+  // retoma de onde parou (último destino e recentes), a menos que a URL peça outro
+  useEffect(() => {
+    const n = lerNav();
+    setRecentes(n.recentes);
+    const it = n.ultimo && location.hash !== "#conexoes" ? acharItem(n.ultimo)?.item : undefined;
+    if (!it) return;
+    const a = it.alvo;
+    if (a.tipo === "modo") {
+      setMode(a.id);
+      setTab("chat");
+    } else {
+      setTab(a.id);
+      if (a.secao) setSecaoFabrica(a.secao);
+      setFoco(a.foco);
+    }
+  }, []);
+  useEffect(() => {
+    const c = lerConselho();
+    const n = c ? membrosComChave(c).length : 0;
+    setModeloAtivo(n > 1 ? `Conselho · ${n} modelos` : n === 1 ? `1 modelo · ${membrosComChave(c!)[0].m}` : link === "local" ? "IA local no navegador" : "IA não ligada");
+  }, [tab, link]);
+  const irModulo = useCallback((id: ModuloId) => irPara(MODULOS.find((m) => m.id === id)!.itens[0]), [irPara]);
+  const ativoId = itemAtivo(mode, tab, secaoFabrica, foco);
+  const moduloNow = moduloAtual(mode, tab, secaoFabrica);
+  useEffect(() => {
+    if (tab !== "conexoes") setFoco(undefined);
+    setVisitadas((v) => (v.has(tab) ? v : new Set(v).add(tab)));
+  }, [tab]);
+  useEffect(() => {
+    if (!ready) return;
+    gravarNav({ ultimo: ativoId, recentes });
+  }, [ativoId, recentes, ready]);
+  // foco dentro de uma ferramenta (ex.: Conselho de IAs dentro de Conexões)
+  useEffect(() => {
+    if (!foco) return;
+    const id = setTimeout(() => document.getElementById(foco)?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+    return () => clearTimeout(id);
+  }, [foco, tab]);
+  useAtalhos({
+    paleta: () => setPaleta((p) => !p),
+    ajuda: () => setAjuda(true),
+    modulo: irModulo,
+    compositor: () => {
+      setTab("chat");
+      setTimeout(() => cmdRef.current?.focus(), 30);
+    },
+  });
+  // largura do painel de conversa: arrastável e persistida
+  useEffect(() => {
+    const salva = lerPainel();
+    if (salva) setLargura(limitarPainel(salva, window.innerWidth));
+  }, []);
+  useEffect(() => {
+    if (largura) document.documentElement.style.setProperty("--console", `${largura}px`);
+  }, [largura]);
+  const arrastarPainel = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    const mover = (ev: PointerEvent) => setLargura(limitarPainel(window.innerWidth - ev.clientX, window.innerWidth));
+    const soltar = (ev: PointerEvent) => {
+      alvo.removeEventListener("pointermove", mover);
+      alvo.removeEventListener("pointerup", soltar);
+      gravarPainel(limitarPainel(window.innerWidth - ev.clientX, window.innerWidth));
+    };
+    alvo.addEventListener("pointermove", mover);
+    alvo.addEventListener("pointerup", soltar);
+  };
+  const teclaPainel = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const atual = Math.round(e.currentTarget.parentElement?.getBoundingClientRect().width ?? 470);
+    const passo = e.key === "ArrowLeft" ? 24 : e.key === "ArrowRight" ? -24 : 0;
+    if (!passo && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const novo = limitarPainel(e.key === "Home" ? 9999 : e.key === "End" ? 0 : atual + passo, window.innerWidth);
+    setLargura(novo);
+    gravarPainel(novo);
+  };
 
   /** Leva o usuário ao chat do modo certo e já envia a pergunta (usado por Laboratório, Biblioteca, Pesquisa e Aula). */
   const ask = (target: ModeId, text: string, trechos?: TrechoChat[]) => {
@@ -503,9 +652,13 @@ export default function Shell() {
         return ok("", false);
       case "aula": {
         const c = buscarCurso(a.q);
-        if (!c) return null;
-        setCursoCmd(c.id);
         setTab("aula");
+        if (!c) {
+          // tema livre: o professor monta a aula na hora
+          setTemaCmd(a.q);
+          return ok(`Montando uma aula sobre ${a.q}.`, false);
+        }
+        setCursoCmd(c.id);
         return ok(`Aula: ${c.titulo}.`, false);
       }
       case "estAdd": {
@@ -639,9 +792,44 @@ export default function Shell() {
     setToast({ msg: adiou ? aviso : "Chamada perdida do MAXIMUS." });
   };
 
+  const anexar = async (lista: FileList | null) => {
+    for (const f of Array.from(lista ?? [])) {
+      if (!/\.(txt|md|markdown|csv|tsv|json|xml|html?|[mc]?[jt]sx?|py|css|sql|ya?ml|log)$/i.test(f.name)) {
+        setToast({ msg: `“${f.name}” não é um arquivo de texto ou código que eu consiga ler aqui.` });
+        continue;
+      }
+      if (f.size > 500_000) {
+        setToast({ msg: `“${f.name}” passa de 500 KB.` });
+        continue;
+      }
+      const texto = (await f.text()).replace(/\u0000/g, "");
+      setAnexos((a) => (a.length >= 3 ? a : [...a, { nome: f.name.slice(0, 80), texto }]));
+    }
+    if (arquivoRef.current) arquivoRef.current.value = "";
+  };
   const submit = (raw: string) => {
-    const text = raw.trim();
-    if (!text) return;
+    let text = raw.trim();
+    if (!text && !anexos.length) return;
+    if (anexos.length) {
+      const livre = LIMITS.messageChars - text.length - anexos.length * 60;
+      if (livre < 120 * anexos.length) {
+        setToast({ msg: "A mensagem já ocupa quase todo o limite; encurte-a para anexar." });
+        return;
+      }
+      const cota = Math.floor(livre / anexos.length);
+      let cortou = false;
+      const partes = anexos.map((a) => {
+        const trecho = a.texto.slice(0, cota);
+        if (a.texto.length > cota) cortou = true;
+        return `\n\n[Anexo ${a.nome}${a.texto.length > cota ? `: trecho de ${trecho.length} de ${a.texto.length} caracteres` : ""}]\n${trecho}`;
+      });
+      text = (text || "Analise o anexo.") + partes.join("");
+      if (cortou) setToast({ msg: `O limite da mensagem é ${LIMITS.messageChars} caracteres: enviei só o início dos anexos.` });
+      setAnexos([]);
+      setInput("");
+      void send(text.slice(0, LIMITS.messageChars));
+      return;
+    }
     const it = interpret(text);
     if (it) {
       const msg = run(it.action);
@@ -715,6 +903,41 @@ export default function Shell() {
     if (el) el.scrollTop = el.scrollHeight; // rola só o log (scrollIntoView rolaria a página inteira no celular)
   }, [chats, mode, tab, busy]);
 
+  const entradasPaleta = useMemo<Entrada[]>(() => {
+    const abrir: Entrada[] = MODULOS.flatMap((m) =>
+      m.itens.map((i) => ({ id: i.id, grupo: m.nome, nome: i.nome, dica: i.dica, palavras: i.palavras, atalho: i === m.itens[0] ? `G ${m.tecla.toUpperCase()}` : undefined, executar: () => irPara(i) })),
+    );
+    const acoes: Entrada[] = [
+      { id: "acao-voz", grupo: "Ações", nome: "Conversar por voz com o Max", dica: "Abre o modo voz", palavras: "microfone falar", executar: () => setVoz(true) },
+      { id: "acao-ler", grupo: "Ações", nome: state.voice ? "Desligar leitura em voz alta" : "Ligar leitura em voz alta", dica: "Respostas faladas", palavras: "audio som", executar: () => setState((x) => ({ ...x, voice: !x.voice })) },
+      { id: "acao-compor", grupo: "Ações", nome: "Ir para o campo de mensagem", atalho: "/", executar: () => { setTab("chat"); setTimeout(() => cmdRef.current?.focus(), 30); } },
+      { id: "acao-ajuda", grupo: "Ações", nome: "Ver atalhos de teclado", atalho: "?", palavras: "ajuda teclas", executar: () => setAjuda(true) },
+    ];
+    return [...abrir, ...acoes];
+  }, [irPara, state.voice]);
+  const entradasRecentes = useMemo<Entrada[]>(() => recentes.map((id) => entradasPaleta.find((e) => e.id === id)).filter((e): e is Entrada => !!e).slice(0, 5), [recentes, entradasPaleta]);
+  const dinamicasPaleta = useCallback(
+    (q: string): Entrada[] => {
+      const t = q.trim();
+      if (t.length < 2) return [];
+      const nq = norm(t);
+      const achadas: Entrada[] = [];
+      for (const md of MODES) {
+        for (const [i, msg] of chats[md.id].entries()) {
+          if (msg.intro || !norm(msg.content).includes(nq)) continue;
+          const pos = norm(msg.content).indexOf(nq);
+          const trecho = msg.content.slice(Math.max(0, pos - 24), pos + 56).replace(/\s+/g, " ");
+          achadas.push({ id: `chat-${md.id}-${i}`, grupo: "Conversas", nome: `${md.nome}: …${trecho}…`, dica: msg.role === "user" ? "Você" : "Max", executar: () => { setMode(md.id); setTab("chat"); setFoco(undefined); } });
+          if (achadas.length >= 5) break;
+        }
+        if (achadas.length >= 5) break;
+      }
+      return [...achadas, { id: "perguntar", grupo: "Perguntar", nome: `Perguntar ao Max: “${t.slice(0, 80)}”`, dica: "Envia como mensagem", executar: () => { setTab("chat"); void send(t, mode, false); } }];
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chats, mode],
+  );
+
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const mmss = `${String(Math.floor(resta / 60)).padStart(2, "0")}:${String(resta % 60).padStart(2, "0")}`;
 
@@ -725,13 +948,19 @@ export default function Shell() {
       </div>
 
       <div className="stage" aria-hidden={false}>
+        {palco3d ? (
         <StageBoundary>
           <Stage mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} atlas={tab === "lab" && atlas ? (ATLAS_MAP[atlas] ?? null) : null} onHover={setPeca} estudio={state.estudio} />
         </StageBoundary>
+        ) : (
+          <div className="stage-loading" role="status"><span className="emblema"><Emblema size={64} /></span></div>
+        )}
         <i className="bracket tl" />
         <i className="bracket tr" />
         <i className="bracket bl" />
         <i className="bracket br" />
+        <HudJarvis modo={info.nome} />
+        <Holofote />
       </div>
 
       <header className="topbar">
@@ -754,15 +983,8 @@ export default function Shell() {
         </div>
       </header>
 
-      <Trilho
-        mode={mode}
-        aba={tab}
-        onMode={(id) => {
-          setMode(id);
-          setTab("chat");
-        }}
-        onAba={(id) => setTab(id)}
-      />
+      <Trilho ativoId={ativoId} modulo={moduloNow} onIr={irPara} onBuscar={() => setPaleta(true)} />
+      <Doca ativoId={ativoId} modulo={moduloNow} onIr={irPara} onModulo={irModulo} onBuscar={() => setPaleta(true)} />
 
       <section className="hero" aria-label={isTool(scene) ? info.nome : `Modo ${m.nome}`}>
         <h2 key={scene}>{info.nome}</h2>
@@ -795,7 +1017,8 @@ export default function Shell() {
         </dl>
       </section>
 
-      <aside className="console">
+      <aside className="console" ref={consoleRef}>
+        <div className="mx-redim" role="separator" aria-orientation="vertical" aria-label="Largura do painel de conversa. Use as setas esquerda e direita." aria-valuemin={PAINEL_MIN} aria-valuemax={900} aria-valuenow={larguraReal} tabIndex={0} onPointerDown={arrastarPainel} onKeyDown={teclaPainel} />
         <div className="tabs" role="tablist" aria-label="Painel">
           {abasConsole.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`${tab === id ? "on" : ""} ${id === "perfil" ? "perfil" : ""}`} onClick={() => setTab(id)} title={label}>
@@ -807,7 +1030,8 @@ export default function Shell() {
 
         <div className="body">
           {tab === "chat" && (
-            <div className="chat" role="tabpanel">
+            <div className="chat" role="tabpanel" data-pronto={ready ? "1" : "0"}>
+              <AvisoIA onConexoes={() => setTab("conexoes")} onToast={(m) => setToast({ msg: m })} />
               <div className="log" ref={logRef} aria-live="polite" aria-relevant="additions">
                 {chats[mode].map((x, i) => (
                   <article key={i} className={`msg ${x.role} ${x.tag === "alerta" ? "alerta" : ""}`}>
@@ -898,11 +1122,13 @@ export default function Shell() {
 
           {tab === "camera" && <Camera />}
 
-          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} speak={state.voice ? speech.speak : undefined} />}
+          {tab === "aula" && <Aula state={state} onChange={(fn) => setState(fn)} onAsk={ask} hojeIso={day} cursoInicial={cursoCmd} temaInicial={temaCmd} speak={speech.speak} />}
 
           {tab === "estudio" && <Estudio objs={state.estudio} onChange={(o) => setState((s) => ({ ...s, estudio: o }))} onGerar={gerarEstudio} />}
 
           {tab === "lab" && <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} atlas={atlas} onAtlas={setAtlasStable} hover={peca} />}
+
+          {visitadas.has("agente") && <Mantido ativo={tab === "agente"}><Agente /></Mantido>}
 
           {tab === "pesquisa" && (
             <Research
@@ -925,13 +1151,17 @@ export default function Shell() {
 
           {tab === "midia" && <Midia pedidoVideo={pedidoVideo} legendasPedido={legendasPedido} />}
 
-          {tab === "fabrica" && (
+          {visitadas.has("fabrica") && (
+            <Mantido ativo={tab === "fabrica"}>
             <Fabrica
+              secao={secaoFabrica}
+              onSecao={setSecaoFabrica}
               onEditarVideo={(linhas) => {
                 setLegendasPedido((x) => ({ linhas, n: (x?.n ?? 0) + 1 }));
                 setTab("midia");
               }}
             />
+            </Mantido>
           )}
 
           {tab === "cerebro" && <Cerebro pedido={pedidoCerebro} onAsk={ask} modoAtual={mode} onMode={setMode} />}
@@ -1039,6 +1269,7 @@ export default function Shell() {
           </p>
           <div className="cmd-row">
             <textarea
+              ref={cmdRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -1081,29 +1312,31 @@ export default function Shell() {
                 </svg>
               </button>
             )}
-            <button type="submit" className={`send seta ${preview ? "cmdmode" : ""}`} disabled={busy || !input.trim()} aria-label={preview ? "Executar" : "Enviar"} title={preview ? "Executar comando" : "Enviar mensagem"}>
+            <button type="submit" className={`send seta ${preview ? "cmdmode" : ""}`} disabled={busy || (!input.trim() && !anexos.length)} aria-label={preview ? "Executar" : "Enviar"} title={preview ? "Executar comando" : "Enviar mensagem"}>
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
               </svg>
             </button>
           </div>
+          {anexos.length > 0 && (
+            <ul className="mx-anexos" aria-label="Anexos desta mensagem">
+              {anexos.map((a) => (
+                <li key={a.nome}>
+                  <span>{a.nome}</span>
+                  <button type="button" aria-label={`Remover anexo ${a.nome}`} onClick={() => setAnexos((x) => x.filter((y) => y !== a))}>×</button>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="cmd-opts">
-            <label>
-              <span>Especialista</span>
-              <select value={Object.hasOwn(AGENTS, state.agente) ? state.agente : "max"} onChange={(e) => setState((s) => ({ ...s, agente: e.target.value }))} aria-label="Especialista">
-                {AREAS_AGENTE.map((area) => (
-                  <optgroup key={area} label={area}>
-                    {Object.entries(AGENTS)
-                      .filter(([, a]) => a.area === area)
-                      .map(([id, a]) => (
-                        <option key={id} value={id}>
-                          {a.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            <input ref={arquivoRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.mjs,.cjs,.py,.css,.sql,.yml,.yaml,.log" onChange={(e) => void anexar(e.target.files)} aria-label="Escolher arquivos de texto para anexar" />
+            <button type="button" className="mx-modelo" onClick={() => arquivoRef.current?.click()} title="Anexar texto ou código (até 3 arquivos). O arquivo é lido neste aparelho; o trecho entra na mensagem.">
+              Anexar
+            </button>
+            <button type="button" className="mx-modelo mx-modelo-ia" onClick={() => irPara(acharItem("aba-conexoes-conselho-ia")!.item)} title="Escolher os modelos no Conselho de IAs">
+              <span className="mx-modelo-pt" aria-hidden="true" />
+              {modeloAtivo}
+            </button>
             <label className="voice">
               <input
                 type="checkbox"
@@ -1118,6 +1351,8 @@ export default function Shell() {
           </div>
         </form>
       </aside>
+      <Paleta aberta={paleta} onFechar={() => setPaleta(false)} estaticas={entradasPaleta} recentes={entradasRecentes} dinamicas={dinamicasPaleta} />
+      <AjudaAtalhos aberta={ajuda} onFechar={() => setAjuda(false)} />
       {img && <ImagemIA img={img} onClose={fecharImagem} onRetry={() => void gerarImagem(img.prompt)} />}
       {voz && (
         <JarvisVoz
@@ -1141,6 +1376,15 @@ export default function Shell() {
           onPerdida={() => adiarChamada(5, "Chamada perdida. Tento de novo em 5 minutos.")}
         />
       )}
+    </div>
+  );
+}
+
+/** Mantém o módulo montado (só oculto) para preservar o que o usuário estava fazendo ao trocar de módulo. */
+function Mantido({ ativo, children }: { ativo: boolean; children: React.ReactNode }) {
+  return (
+    <div className="mantido" hidden={!ativo}>
+      {children}
     </div>
   );
 }

@@ -155,10 +155,21 @@ describe("Conselho de IAs: conversa de ponta a ponta (provedores simulados)", ()
     expect(JSON.stringify(ev)).not.toContain(OR);
     expect(JSON.stringify(ev)).not.toContain(GQ);
   });
-  it("um modelo que falha é deixado de fora e o conselho segue, com aviso", async () => {
+  it("um modelo que falha é substituído por uma reserva (fallback explícito) e o conselho segue completo", async () => {
     simula("moonshotai/kimi-k2:free");
     const rota = await load("@/app/api/chat/stream/route");
     const ev = await eventos(await post(rota, cabecalho()));
+    expect(ev.filter((e) => e.t === "fb")).toHaveLength(1);
+    expect(ev.filter((e) => e.t === "v")).toHaveLength(3);
+    expect(ev[ev.length - 1]).toMatchObject({ t: "fim", text: "Resposta final do juiz.", source: "llm" });
+  });
+  it("sem reservas, o modelo que falha é deixado de fora e o conselho segue, com aviso", async () => {
+    simula("moonshotai/kimi-k2:free");
+    const rota = await load("@/app/api/chat/stream/route");
+    const h = cabecalho();
+    const j = JSON.parse(h[H_CONSELHO]);
+    delete j.r;
+    const ev = await eventos(await post(rota, { [H_CONSELHO]: JSON.stringify(j) }));
     expect(ev.filter((e) => e.t === "v")).toHaveLength(2);
     expect(ev[ev.length - 1]).toMatchObject({ t: "fim", text: "Resposta final do juiz.", source: "llm", aviso: "2 de 3 IAs do conselho responderam." });
   });

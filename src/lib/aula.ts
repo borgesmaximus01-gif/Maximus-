@@ -1,7 +1,21 @@
 import type { ModeId } from "./security";
+import { CURSOS_UNI } from "./aulasProntas";
 
-export type Pergunta = { texto: string; opcoes: string[]; certa: number; porque: string };
-export type Passo = { titulo: string; fala: string; quadro: string[]; pergunta: Pergunta };
+export type Pergunta = { texto: string; opcoes: string[]; certa: number; porque: string; /** gabarito conferido por uma segunda leitura (aulas geradas) */ verificado?: boolean };
+export type Exemplo = { enunciado: string; resolucao: string[] };
+export type Passo = {
+  titulo: string;
+  /** primeira fala do professor */
+  fala: string;
+  /** o restante da explicação, parágrafo a parágrafo (nível universitário) */
+  explicacao?: string[];
+  /** pontos do quadro; linhas que começam com "ƒ " são fórmulas */
+  quadro: string[];
+  /** exemplo resolvido, mostrado passo a passo */
+  exemplo?: Exemplo;
+  /** passos de fechamento ou de leitura podem não ter pergunta */
+  pergunta?: Pergunta;
+};
 export type Curso = {
   id: string;
   titulo: string;
@@ -9,6 +23,10 @@ export type Curso = {
   modo: ModeId;
   /** quem ensina (id do agente) */
   professor: string;
+  /** "graduacao" = aula de nível universitário; ausente = introdução curta */
+  nivel?: "graduacao";
+  /** true quando a aula foi escrita pela IA a pedido do usuário */
+  geradoPorIA?: boolean;
   minutos: number;
   tags: string[];
   /** ids de fontes da Biblioteca */
@@ -20,7 +38,7 @@ export type Curso = {
  * Cursos curtos e conservadores. Cada passo tem: o que o professor diz, o que vai ao quadro e uma pergunta
  * com explicação. São introduções, não substituem acompanhamento profissional.
  */
-export const CURSOS: Curso[] = [
+const CURSOS_BASE: Curso[] = [
   {
     id: "memoria",
     titulo: "Estudar para lembrar",
@@ -275,6 +293,8 @@ export const CURSOS: Curso[] = [
   },
 ];
 
+export const CURSOS: Curso[] = [...CURSOS_UNI, ...CURSOS_BASE];
+
 export const CURSO_MAP: Record<string, Curso> = Object.fromEntries(CURSOS.map((c) => [c.id, c]));
 
 const norm = (s: string) =>
@@ -309,4 +329,34 @@ export function embaralhar(p: Pergunta, seed: number): { opcoes: string[]; certa
     [idx[i], idx[j]] = [idx[j], idx[i]];
   }
   return { opcoes: idx.map((i) => p.opcoes[i]), certa: idx.indexOf(p.certa) };
+}
+
+/** Parágrafos que o professor fala em um passo. */
+export const falasDoPasso = (p: Passo): string[] => [p.fala, ...(p.explicacao ?? [])];
+
+/** Linha do quadro: fórmula (começa com "ƒ ") ou texto. */
+export const linhaDoQuadro = (l: string): { formula: boolean; texto: string } => (l.startsWith("ƒ ") ? { formula: true, texto: l.slice(2) } : { formula: false, texto: l });
+
+/** Troca símbolos por palavras, para a voz não soletrar "²" ou "∫". */
+export function paraVoz(t: string): string {
+  return t
+    .replace(/²/g, " ao quadrado")
+    .replace(/³/g, " ao cubo")
+    .replace(/√/g, "raiz de ")
+    .replace(/∫/g, "integral de ")
+    .replace(/→/g, " tende a ")
+    .replace(/≈/g, " aproximadamente ")
+    .replace(/≠/g, " diferente de ")
+    .replace(/≤/g, " menor ou igual a ")
+    .replace(/≥/g, " maior ou igual a ")
+    .replace(/·|×/g, " vezes ")
+    .replace(/−/g, " menos ")
+    .replace(/π/g, " pi ")
+    .replace(/λ/g, " lambda ")
+    .replace(/θ/g, " teta ")
+    .replace(/ε/g, " épsilon ")
+    .replace(/δ/g, " delta ")
+    .replace(/∞/g, " infinito ")
+    .replace(/\s+/g, " ")
+    .trim();
 }
