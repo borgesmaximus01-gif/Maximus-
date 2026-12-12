@@ -1,7 +1,12 @@
 import { z } from "./zod";
 import { PROVEDORES, PROV_IDS, SEM_CHAVE, baseEChave, cabecalhosCerebro, cerebroDosCabecalhos, extraRaciocinio, lerCerebro, type ProvedorId } from "./cerebroia";
 import { lerCatalogoSalvo, vivosOrdenados } from "./catalogoVivo";
-import { classificarTarefa, familia, ordenarPorTarefa, type Tarefa } from "./modelos";
+import { lerRegistro, ordenarPorCompetencia } from "./cognicao/competencia";
+import medidas from "./competencias-medidas.json";
+import { classificarTarefa, familia, type Tarefa } from "./modelos";
+
+/** Competências medidas por avaliação real (npm run avaliar). Vazio até alguém medir: então a ordem é a de sempre, pelo nome e tamanho. */
+const REGISTRO_MEDIDO = lerRegistro(medidas);
 import { conversarEmFluxo, llmConfig, type Cfg } from "./llmstream";
 import { comAmostragem, perfilDe } from "./parametros";
 import { montarTrio1T } from "./trio1t";
@@ -305,7 +310,7 @@ function comPerfil(c: ConselhoServidor, tarefa: Tarefa): ConselhoServidor {
 
 function escolherVozes(c: ConselhoServidor, tarefa: Tarefa): ConselhoServidor {
   if (!c.rotear) return c;
-  const ordem = ordenarPorTarefa(c.vozes.map((v) => ({ m: v.m, v })), tarefa).map((x) => x.v);
+  const ordem = ordenarPorCompetencia(c.vozes.map((v) => ({ m: v.m, v })), tarefa, REGISTRO_MEDIDO).map((x) => x.v);
   // uma voz por família primeiro: três Nemotron não dão três opiniões
   const vistas = new Set<string>();
   const diversas = ordem.filter((v) => (vistas.has(familia(v.m)) ? false : (vistas.add(familia(v.m)), true)));
