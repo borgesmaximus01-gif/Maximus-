@@ -18,11 +18,11 @@ export type Tom = (typeof TONS)[number];
 export const PALAVRAS_POR_S = 2.5;
 const PAUSA_FRASE = 0.3;
 
-export function estimarSegundos(linha: string): number {
+export function estimarSegundos(linha: string, ritmo = PALAVRAS_POR_S): number {
   const palavras = contarPalavras(linha);
   if (!palavras) return 0;
   const frases = (linha.match(/[.!?…]+(\s|$)/g) ?? []).length;
-  return Math.round((palavras / PALAVRAS_POR_S + Math.max(0, frases - 1) * PAUSA_FRASE) * 10) / 10;
+  return Math.round((palavras / ritmo + Math.max(0, frases - 1) * PAUSA_FRASE) * 10) / 10;
 }
 
 export type EntradaRoteiro = { tema: string; publico: string; duracao: number; pontos: string[]; cta: string; tom: Tom };
@@ -98,11 +98,11 @@ export function avaliarRoteiro(linhas: readonly string[], alvo: number, plat: Pl
 }
 
 /** Legendas do roteiro com os tempos estimados, a partir de `inicio`. Frases longas são divididas em legendas curtas. */
-export function legendasDoRoteiro(linhas: readonly string[], inicio = 0): Cue[] {
+export function legendasDoRoteiro(linhas: readonly string[], inicio = 0, ritmo = PALAVRAS_POR_S): Cue[] {
   const out: Cue[] = [];
   let t = inicio;
   for (const l of linhas.map((x) => x.replace(/^\d+\.\s*/, "").trim()).filter(Boolean)) {
-    const dur = Math.max(1.2, estimarSegundos(l));
+    const dur = Math.max(1.2, estimarSegundos(l, ritmo));
     const pedacos = dividirEmLegendas(l, 42);
     const total = pedacos.reduce((s, x) => s + Math.max(8, x.length), 0);
     let a = t;

@@ -3,7 +3,7 @@ import { metodoDe } from "../agentesMetodo";
 
 /** Pedidos de escrita da Fábrica para o modelo de IA. Os prompts ficam no servidor; o navegador só manda a tarefa e os dados. */
 
-export const TAREFAS = ["ideias", "roteiro", "titulos", "capitulo", "aula", "pagina", "copy", "honesto", "resposta"] as const;
+export const TAREFAS = ["ideias", "roteiro", "titulos", "capitulo", "aula", "pagina", "copy", "honesto", "resposta", "adaptar"] as const;
 export type Tarefa = (typeof TAREFAS)[number];
 
 /** Qual agente do Império assina cada tarefa. */
@@ -17,6 +17,7 @@ export const AGENTE_DA_TAREFA: Record<Tarefa, string> = {
   copy: "royal",
   honesto: "royal",
   resposta: "courage",
+  adaptar: "solis",
 };
 
 export const CAMPO_CURTO = 400;
@@ -44,6 +45,10 @@ const REGRAS = [
   "Entregue o texto pronto, sem comentário antes ou depois e sem pedir desculpas.",
 ].join(" ");
 
+/** Idiomas da produção de vídeo: o texto inteiro sai no idioma pedido, sem misturar. */
+const NOME_IDIOMA: Record<string, string> = { en: "inglês dos Estados Unidos", es: "espanhol" };
+const REGRA_IDIOMA = (d: Record<string, string>) => (NOME_IDIOMA[d.idioma] ? `Escreva TODO o texto entregue em ${NOME_IDIOMA[d.idioma]}, sem nenhuma palavra de outro idioma. Estas instruções estão em português, mas a resposta não.` : "");
+
 const v = (d: Record<string, string>, k: string, padrao = "não informado") => d[k] || padrao;
 
 const NICHO = (d: Record<string, string>) =>
@@ -62,6 +67,7 @@ const PEDIDOS: Record<Tarefa, (d: Record<string, string>) => string> = {
   pagina: (d) => `Melhore a página de vendas abaixo mantendo a verdade: corte exageros, deixe os benefícios concretos e a linguagem simples, e mantenha as seções. Não acrescente promessas, números ou depoimentos que não estejam no texto. Mantenha o Markdown.\n\n${v(d, "texto")}`,
   copy: (d) => `Escreva ${v(d, "tipo", "um post")} para ${v(d, "canal", "Instagram")} sobre "${v(d, "produto")}" para ${v(d, "publico", "o público")}. Dor principal: ${v(d, "dor")}. Benefício: ${v(d, "beneficio")}. Oferta: ${v(d, "oferta", "sem oferta; só conteúdo")}. Pedido final: ${v(d, "cta", "saiba mais no link")}. Entregue 3 variações curtas, separadas por "---".`,
   honesto: (d) => `Reescreva o texto abaixo para que seja persuasivo e verdadeiro: tire promessas de resultado ou ganho, escassez inventada, números sem fonte e superlativos sem prova; troque por benefícios concretos, o que a pessoa recebe e como a compra é protegida. Mantenha o tamanho e o tom. Entregue só o texto novo.\n\n${v(d, "texto")}`,
+  adaptar: (d) => `Adapte o roteiro de vídeo abaixo para ${NOME_IDIOMA[d.idioma] ?? "o idioma pedido"}, para um público desse idioma. Não traduza palavra por palavra: refaça exemplos e expressões para soarem naturais e originais, mantenha o sentido, os fatos e o tempo de fala (cerca de ${Math.round(Number(d.duracao || 60) * 2.5)} palavras). Uma ou duas frases por linha, sem rubricas e sem emojis. Mantenha entre [colchetes] o que o autor ainda precisa confirmar. Não acrescente fatos, números ou promessas que não estejam no texto.\n\nRoteiro original:\n${v(d, "texto")}`,
   resposta: (d) => `Um possível cliente de "${v(d, "produto")}" escreveu: "${v(d, "mensagem")}". Escreva a resposta, curta (até 90 palavras), honesta e cordial: entenda o que ele sente, responda o que sabe sem inventar, não pressione e deixe fácil dizer não. Termine com uma pergunta aberta.`,
 };
 
@@ -74,10 +80,10 @@ export type Msg = { role: "system" | "user"; content: string };
 export function mensagensDaFabrica(tarefa: Tarefa, dados: Record<string, string>): Msg[] {
   const ag = AGENTS[AGENTE_DA_TAREFA[tarefa]];
   return [
-    { role: "system", content: `Você é ${ag?.name ?? "um agente"}, do Império do MAXIMUS. Sua missão: ${ag?.mission ?? ""}\n${REGRAS}\nComo você trabalha: ${(metodoDe(AGENTE_DA_TAREFA[tarefa])?.pensa ?? []).join("; ")}. Antes de entregar, confira: ${(metodoDe(AGENTE_DA_TAREFA[tarefa])?.verifica ?? []).join(" ")}` },
+    { role: "system", content: `${REGRA_IDIOMA(dados) ? REGRA_IDIOMA(dados) + "\n" : ""}Você é ${ag?.name ?? "um agente"}, do Império do MAXIMUS. Sua missão: ${ag?.mission ?? ""}\n${NOME_IDIOMA[dados.idioma] ? REGRAS.replace("Escreva em português do Brasil, em tom natural e profissional.", "Use tom natural e profissional.") : REGRAS}\nComo você trabalha: ${(metodoDe(AGENTE_DA_TAREFA[tarefa])?.pensa ?? []).join("; ")}. Antes de entregar, confira: ${(metodoDe(AGENTE_DA_TAREFA[tarefa])?.verifica ?? []).join(" ")}` },
     { role: "user", content: PEDIDOS[tarefa](dados) + (COM_REFERENCIAS.has(tarefa) && dados.referencias ? REFERENCIAS(dados.referencias) : "") },
   ];
 }
 
 /** Tokens pedidos por tarefa: capítulos e páginas precisam de mais espaço que listas curtas. */
-export const TOKENS: Record<Tarefa, number> = { ideias: 1400, roteiro: 2600, titulos: 600, capitulo: 3200, aula: 2200, pagina: 3000, copy: 1400, honesto: 2200, resposta: 500 };
+export const TOKENS: Record<Tarefa, number> = { ideias: 1400, roteiro: 2600, titulos: 600, capitulo: 3200, aula: 2200, pagina: 3000, copy: 1400, honesto: 2200, resposta: 500, adaptar: 2600 };

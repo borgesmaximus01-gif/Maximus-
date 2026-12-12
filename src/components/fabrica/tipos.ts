@@ -1,8 +1,8 @@
 import type { Projeto } from "@/lib/fabrica/projeto";
 
-export const SECOES = ["ideias", "estudos", "canais", "video", "ebook", "curso", "marketing", "vendas"] as const;
+export const SECOES = ["ideias", "estudos", "canais", "video", "producao", "ebook", "curso", "marketing", "vendas"] as const;
 export type Secao = (typeof SECOES)[number];
-export const NOME_SECAO: Record<Secao, string> = { ideias: "Ideias", estudos: "Estudo", canais: "Canais", video: "Vídeo", ebook: "E-book", curso: "Curso", marketing: "Marketing", vendas: "Vendas" };
+export const NOME_SECAO: Record<Secao, string> = { ideias: "Ideias", estudos: "Estudo", canais: "Canais", video: "Vídeo", producao: "Produção 3 idiomas", ebook: "E-book", curso: "Curso", marketing: "Marketing", vendas: "Vendas" };
 
 /** Chaves do projeto salvo que cada seção edita. */
 export type ChaveProjeto = keyof Projeto;
