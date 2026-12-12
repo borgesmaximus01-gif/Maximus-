@@ -1,4 +1,5 @@
 import { AGENTS } from "./agents";
+import { AUXILIARES } from "./auxiliares";
 import { ANDARES, agentesDoAndar, type Atividade } from "./operacao";
 import type { Ordem } from "./ordemTipos";
 
@@ -22,10 +23,12 @@ export type Estacao = {
   diario: { entradas: number; ultima?: { pedido: string; quando: string } };
   /** verificação de rotina do motor local (não é execução de modelo) */
   rotina?: string;
+  /** só nos auxiliares: id do superior que revisa o trabalho */
+  superior?: string;
 };
-export type Sala = { area: string; nome: string; estacoes: Estacao[] };
+export type Sala = { area: string; nome: string; estacoes: Estacao[]; auxiliares: Estacao[] };
 export type Fonte = { id: string; nome: string; estado: "ativa" | "vazia" | "nao-conectada"; detalhe: string };
-export type Escritorio = { salas: Sala[]; estacoes: Estacao[]; fontes: Fonte[]; totais: Record<EstadoEstacao, number> };
+export type Escritorio = { salas: Sala[]; estacoes: Estacao[]; auxiliares: Estacao[]; fontes: Fonte[]; totais: Record<EstadoEstacao, number> };
 
 export type ResumoDiario = { entradas: number; ultima?: { pedido: string; quando: string } };
 type Leitura = Pick<Storage, "getItem">;
@@ -35,7 +38,7 @@ const CHAVE_DIARIO = "maximus.agente.diario.v1";
 export const chaveDiario = (id: string) => (id !== "max" && /^[a-z0-9]{2,20}$/.test(id) ? `${CHAVE_DIARIO}.${id}` : CHAVE_DIARIO);
 
 /** Lê só contagem e última entrada; ignora qualquer coisa fora do formato. */
-export function lerDiarios(a: Leitura | undefined, ids = Object.keys(AGENTS)): Record<string, ResumoDiario> {
+export function lerDiarios(a: Leitura | undefined, ids = [...Object.keys(AGENTS), ...AUXILIARES.map((x) => x.id)]): Record<string, ResumoDiario> {
   const out: Record<string, ResumoDiario> = {};
   for (const id of ids) {
     let r: ResumoDiario = { entradas: 0 };
@@ -54,8 +57,8 @@ export function lerDiarios(a: Leitura | undefined, ids = Object.keys(AGENTS)): R
 }
 
 export function montar(ordens: Ordem[], atividades: Record<string, Atividade>, diarios: Record<string, ResumoDiario>): Escritorio {
-  const estacoesDe = (area: string, sala: string): Estacao[] =>
-    agentesDoAndar(area).map((id) => {
+  const estacoesDe = (area: string, sala: string, ids: string[]): Estacao[] =>
+    ids.map((id) => {
       const minhas = ordens.filter((o) => o.agente === id).sort((a, b) => b.criada - a.criada);
       const c = { trabalhando: 0, entregues: 0, falhas: 0 };
       for (const o of minhas) o.status === "trabalhando" ? c.trabalhando++ : o.status === "entregue" ? c.entregues++ : c.falhas++;
@@ -63,7 +66,8 @@ export function montar(ordens: Ordem[], atividades: Record<string, Atividade>, d
       const estado: EstadoEstacao = c.trabalhando ? "trabalhando" : u?.status === "entregue" ? "entregou" : u?.status === "falhou" ? "falhou" : "livre";
       return {
         id,
-        nome: AGENTS[id].name,
+        nome: AGENTS[id]?.name ?? AUXILIARES.find((x) => x.id === id)!.nome,
+        superior: AGENTS[id] ? undefined : AUXILIARES.find((x) => x.id === id)!.superior,
         area,
         sala,
         estado,
@@ -73,17 +77,23 @@ export function montar(ordens: Ordem[], atividades: Record<string, Atividade>, d
         rotina: atividades[id]?.tarefa,
       };
     });
-  const salas: Sala[] = ANDARES.map((a) => ({ area: a.area, nome: a.nome, estacoes: estacoesDe(a.area, a.nome) })).filter((s) => s.estacoes.length);
+  const salas: Sala[] = ANDARES.map((a) => ({
+    area: a.area,
+    nome: a.nome,
+    estacoes: estacoesDe(a.area, a.nome, agentesDoAndar(a.area)),
+    auxiliares: estacoesDe(a.area, a.nome, AUXILIARES.filter((x) => x.area === a.area).map((x) => x.id)),
+  })).filter((s) => s.estacoes.length);
   const estacoes = salas.flatMap((s) => s.estacoes);
+  const auxiliares = salas.flatMap((s) => s.auxiliares);
   const totais: Record<EstadoEstacao, number> = { trabalhando: 0, entregou: 0, falhou: 0, livre: 0 };
   for (const e of estacoes) totais[e.estado]++;
-  const nDiario = estacoes.reduce((n, e) => n + e.diario.entradas, 0);
+  const nDiario = [...estacoes, ...auxiliares].reduce((n, e) => n + e.diario.entradas, 0);
   const fontes: Fonte[] = [
     { id: "ordens", nome: "Ordens do Império", estado: ordens.length ? "ativa" : "vazia", detalhe: ordens.length ? `${ordens.length} ordem(ns) guardada(s) neste aparelho` : "Nenhuma ordem dada ainda. Dê uma ordem a um agente para ele aparecer trabalhando." },
     { id: "diario", nome: "Diário dos agentes", estado: nDiario ? "ativa" : "vazia", detalhe: nDiario ? `${nDiario} registro(s) de execuções do agente com ferramentas` : "Sem registros: o diário só se enche quando o agente com ferramentas é usado." },
     { id: "ciclo", nome: "Ciclo autônomo (GitHub Actions)", estado: "nao-conectada", detalhe: "O ciclo grava na branch ciclo-dados, cifrado. O app ainda não lê esse log; consulte pelo GitHub ou pela linha de comando." },
   ];
-  return { salas, estacoes, fontes, totais };
+  return { salas, estacoes, auxiliares, fontes, totais };
 }
 
 /* ------------------------------------------------------------------ layout 3D */

@@ -59,12 +59,12 @@ export function lerAcao(saida: string): Acao {
   return { tipo: "resposta", texto: t };
 }
 
-export type Identidade = { id: string; nome: string; area: string; missao: string };
+export type Identidade = { id: string; nome: string; area: string; missao: string; superior?: string };
 
 export function promptDoAgente(ferramentas: Ferramenta[], skills: Skill[], agora = new Date(), quem?: Identidade): string {
   return [
     quem && quem.id !== "max"
-      ? `Você é ${quem.nome}, especialista do Max em ${quem.area}, a serviço do Borges. Missão: ${quem.missao} Responda em português do Brasil, direto, sem enrolação e sem inventar. Fique na sua especialidade; se o pedido for de outra área, diga isso e responda só o que couber.`
+      ? `Você é ${quem.nome}, ${quem.superior ? `auxiliar de ${quem.superior}, na área ${quem.area}` : `especialista do Max em ${quem.area}`}, a serviço do Borges. Missão: ${quem.missao} Responda em português do Brasil, direto, sem enrolação e sem inventar. Fique na sua especialidade; se o pedido for de outra área, diga isso e responda só o que couber.`
       : "Você é o Max, assistente pessoal do Borges. Responda em português do Brasil, direto, sem enrolação e sem inventar.",
     `Hoje é ${agora.toISOString().slice(0, 10)}.`,
     "",

@@ -7,6 +7,7 @@ import { executarAgente, type Evento } from "@/lib/agente/motor";
 import { SKILLS, escolherSkills } from "@/lib/agente/skills";
 import { identidade, perfilDe } from "@/lib/agente/especialistas";
 import { AGENT_IDS } from "@/lib/agents";
+import { AUXILIAR_IDS } from "@/lib/auxiliares";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,7 +28,7 @@ const Arq = z.object({ caminho: z.string().trim().min(1).max(200), fonte: z.stri
 const Corpo = z
   .object({
     pedido: z.string().trim().min(2).max(4000),
-    agente: z.enum(AGENT_IDS as [string, ...string[]]).optional(),
+    agente: z.enum([...AGENT_IDS, ...AUXILIAR_IDS] as [string, ...string[]]).optional(),
     skill: z.enum(SKILLS.map((s) => s.id) as [string, ...string[]]).optional(),
     arquivos: z.array(Arq).max(30).optional(),
     historico: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) }).strict()).max(10).optional(),

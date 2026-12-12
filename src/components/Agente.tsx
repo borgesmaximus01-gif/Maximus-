@@ -4,7 +4,8 @@ import { useRef, useState } from "react";
 import { cabecalhosIA } from "@/lib/conselho";
 import { SKILLS } from "@/lib/agente/skills";
 import { FERRAMENTAS_META } from "@/lib/agente/meta";
-import { ESPECIALISTAS, perfilDe } from "@/lib/agente/especialistas";
+import { ChamadaFerramenta, GrupoChamadas } from "./ChamadaFerramenta";
+import { AUXILIARES_LISTA, ESPECIALISTAS, perfilDe } from "@/lib/agente/especialistas";
 import { exportarJson, exportarMarkdown, lerDiario, limparDiario, registrar, type Entrada } from "@/lib/agente/diario";
 import Markdown from "./Markdown";
 import css from "./Agente.module.css";
@@ -155,6 +156,11 @@ export default function Agente() {
             {ESPECIALISTAS.map((x) => (
               <option key={x.id} value={x.id}>{x.nome} ({x.area})</option>
             ))}
+            <optgroup label="Auxiliares (rascunho para o superior)">
+              {AUXILIARES_LISTA.map((x) => (
+                <option key={x.id} value={x.id}>{x.nome} → {x.superior}</option>
+              ))}
+            </optgroup>
           </select>
         </label>
         <label className="field">
@@ -187,21 +193,22 @@ export default function Agente() {
       {erro && <p className={css.aviso} role="alert">{erro}</p>}
 
       {passos.length > 0 && (
-        <ol className={css.passos} aria-label="Passos do agente">
-          {passos.map((p) => (
-            <li key={p.n} className={`${css.passo} ${p.ok === false ? css.falhou : ""}`}>
-              <details>
-                <summary>
-                  {p.n}. {p.ferramenta}
-                  {p.ok === undefined ? " …" : p.ok ? "" : " (falhou)"}
-                </summary>
-                {p.pensamento && <p>{p.pensamento}</p>}
-                <pre>{JSON.stringify(p.args, null, 2)}</pre>
-                {p.resultado && <pre>{p.resultado}</pre>}
-              </details>
-            </li>
-          ))}
-        </ol>
+        <div className={css.passos} aria-label="Passos do agente">
+          <GrupoChamadas label={`Usou ${passos.length} ferramenta${passos.length > 1 ? "s" : ""}`} runningLabel="Usando ferramentas…">
+            {passos.map((p) => (
+              <ChamadaFerramenta
+                key={p.n}
+                name={p.ferramenta}
+                summary={p.pensamento ? p.pensamento.slice(0, 160) : `Passo ${p.n}`}
+                status={p.ok === undefined ? "running" : p.ok ? "success" : "error"}
+                args={p.args}
+                result={p.ok ? p.resultado : undefined}
+                error={p.ok === false ? p.resultado || "A ferramenta falhou." : undefined}
+                openOnError
+              />
+            ))}
+          </GrupoChamadas>
+        </div>
       )}
       {diario.length > 0 && (
         <details className={css.passo}>

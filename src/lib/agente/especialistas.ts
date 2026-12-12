@@ -1,4 +1,5 @@
 import { AGENTS, isAgent } from "../agents";
+import { AUXILIAR, AUXILIARES, ehAuxiliar } from "../auxiliares";
 
 /**
  * Cada especialista do Max tem o seu próprio laço de agente: missão (de agents.ts), ferramentas permitidas, método padrão e
@@ -33,14 +34,21 @@ const AJUSTE: Record<string, Partial<Perfil>> = {
 };
 
 export function perfilDe(id: string): Perfil {
+  if (ehAuxiliar(id)) return { ferramentas: AUXILIAR[id].ferramentas, skill: AUXILIAR[id].skill };
   const a = AGENTS[isAgent(id) ? id : "max"];
   const base = AREA[a.area] ?? AREA["Núcleo"];
   return { ...base, ...(AJUSTE[id] ?? {}) };
 }
 
 export const ESPECIALISTAS = Object.entries(AGENTS).map(([id, a]) => ({ id, nome: a.name, area: a.area }));
+/** Os 26 auxiliares, agrupados no seletor sob o superior de cada um. */
+export const AUXILIARES_LISTA = AUXILIARES.map((a) => ({ id: a.id, nome: a.nome, area: a.area, superior: AGENTS[a.superior].name }));
 
-export function identidade(id: string): { id: string; nome: string; area: string; missao: string } {
+export function identidade(id: string): { id: string; nome: string; area: string; missao: string; superior?: string } {
+  if (ehAuxiliar(id)) {
+    const x = AUXILIAR[id];
+    return { id: x.id, nome: x.nome, area: x.area, missao: x.missao, superior: AGENTS[x.superior].name };
+  }
   const k = isAgent(id) ? id : "max";
   const a = AGENTS[k];
   return { id: k, nome: a.name, area: a.area, missao: a.mission };

@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import StageBoundary from "../StageBoundary";
 import { AGENTS } from "@/lib/agents";
+import { AUXILIAR } from "@/lib/auxiliares";
 import { FLUXOS, executarFluxo, lerDiarios, montar, pedidoDoPasso, type EstadoEstacao, type Fluxo } from "@/lib/escritorio";
 import { concluirOrdem, cumprirOrdem, inserirOrdem, novaOrdem, ordensDe } from "@/lib/ordens";
 import type { Atividade } from "@/lib/operacao";
@@ -35,7 +36,7 @@ export default function Escritorio({ state, atividades, hojeIso, onChange, onFal
   const [sel, setSel] = useState<string | null>(null);
   const [sobre, setSobre] = useState<string | null>(null);
   const [tres, setTres] = useState<{ aberto: boolean; aviso?: string }>({ aberto: false });
-  const est = esc.estacoes.find((e) => e.id === sel);
+  const est = esc.estacoes.find((e) => e.id === sel) ?? esc.auxiliares.find((e) => e.id === sel);
 
   const abrir3D = () => {
     const s = suporte3D();
@@ -112,7 +113,8 @@ export default function Escritorio({ state, atividades, hojeIso, onChange, onFal
       {est && (
         <div className={css.detalhe} aria-live="polite">
           <p><strong>{est.nome}</strong> <small>{est.sala} · {ROTULO[est.estado]}</small></p>
-          <p className="note">{AGENTS[est.id].mission}</p>
+          <p className="note">{AGENTS[est.id]?.mission ?? AUXILIAR[est.id]?.missao}</p>
+          {est.superior && <p className="note">Responde a {AGENTS[est.superior].name}: entrega rascunho, o superior revisa.</p>}
           <p>Ordens: {est.ordens.trabalhando} em andamento, {est.ordens.entregues} entregue(s), {est.ordens.falhas} falha(s).</p>
           {est.ultima && <p>Última: “{est.ultima.pedido}” · {quando(est.ultima.quando)}{est.ultima.fonte ? ` · ${est.ultima.fonte === "ia" ? "modelo de IA" : "motor local"}` : ""}</p>}
           <p>Diário: {est.diario.entradas ? `${est.diario.entradas} registro(s); último: “${est.diario.ultima?.pedido}”` : "sem registros"}</p>
@@ -134,9 +136,24 @@ export default function Escritorio({ state, atividades, hojeIso, onChange, onFal
               </li>
             ))}
           </ul>
+          {s.auxiliares.length > 0 && (
+            <details className={css.aux}>
+              <summary>Auxiliares ({s.auxiliares.length}): rascunho para o superior revisar</summary>
+              <ul className={css.mesas}>
+                {s.auxiliares.map((e) => (
+                  <li key={e.id}>
+                    <button type="button" className={`${css.mesa} ${css[e.estado]} ${sel === e.id ? css.on : ""}`} aria-pressed={sel === e.id} onClick={() => setSel(sel === e.id ? null : e.id)}>
+                      <b>{e.nome}</b>
+                      <small>{AGENTS[e.superior ?? ""]?.name} · diário: {e.diario.entradas}</small>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       ))}
-      <p className="note">Os 26 agentes auxiliares do plano ainda não existem no código e por isso não aparecem como mesas.</p>
+      <p className="note">Os 26 auxiliares existem como agentes com ferramentas e diário próprio (aba Agente); aqui eles aparecem sob o superior. Ordens do Império ainda são dadas só aos 27 principais.</p>
 
       <h3 className="sec">Fluxos de trabalho</h3>
       <p className="note">Cada passo vira uma ordem real para o agente, em sequência; a saída de um entra no próximo como dado. Sem modelo de IA configurado, cada agente entrega com o motor local. Honor revisa com o mesmo modelo dos demais.</p>
