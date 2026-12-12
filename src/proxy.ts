@@ -9,10 +9,10 @@ export function proxy(request: NextRequest) {
   const isDev = process.env.NODE_ENV === "development";
 
   // Voz neural aberta (Piper no navegador): a biblioteca busca o ONNX Runtime no cdnjs e o WASM do fonemizador no jsDelivr.
-  // Só entram na política quando o dono liga NEXT_PUBLIC_VOZ_NEURAL=1; sem isso a voz do aparelho fala e nada muda na segurança.
-  const neural = process.env.NEXT_PUBLIC_VOZ_NEURAL === "1" ? " https://cdnjs.cloudflare.com https://cdn.jsdelivr.net" : "";
-  // Texturas abertas (Poly Haven, CC0): só entram no `img-src` e no `connect-src` com NEXT_PUBLIC_TEXTURAS_ABERTAS=1.
-  const texturas = process.env.NEXT_PUBLIC_TEXTURAS_ABERTAS === "1" ? " https://dl.polyhaven.org" : "";
+  // Entram na política por padrão (a voz neural liga sozinha); NEXT_PUBLIC_VOZ_NEURAL=0 os remove e a voz do aparelho fala.
+  const neural = process.env.NEXT_PUBLIC_VOZ_NEURAL !== "0" ? " https://cdnjs.cloudflare.com https://cdn.jsdelivr.net" : "";
+  // Texturas abertas (Poly Haven, CC0): entram no `img-src` e no `connect-src` por padrão; NEXT_PUBLIC_TEXTURAS_ABERTAS=0 os remove.
+  const texturas = process.env.NEXT_PUBLIC_TEXTURAS_ABERTAS !== "0" ? " https://dl.polyhaven.org" : "";
   const csp = [
     "default-src 'self'",
     // 'wasm-unsafe-eval' permite só compilar WebAssembly (leitor de mãos do modo câmera); eval de JS continua proibido.

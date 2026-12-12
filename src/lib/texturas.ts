@@ -1,7 +1,6 @@
 /**
  * Texturas abertas (CC0) para o Estúdio 3D, com queda segura para o material atual.
- * Fonte: Poly Haven (https://polyhaven.com, CC0). Só mapa de cor 1K em JPG, carregado sob demanda e só se NEXT_PUBLIC_TEXTURAS_ABERTAS=1
- * (o mesmo interruptor libera dl.polyhaven.org no `img-src` da CSP, em src/proxy.ts). Falhou uma vez? Fica desligada na sessão.
+ * Fonte: Poly Haven (https://polyhaven.com, CC0). Só mapa de cor 1K em JPG, carregado sob demanda; liga sozinho (NEXT_PUBLIC_TEXTURAS_ABERTAS=0 desliga e tira dl.polyhaven.org do `img-src`/`connect-src` da CSP, em src/proxy.ts). Falhou uma vez? Fica desligada na sessão.
  * NÃO verificado num aparelho real: os nomes de ativos e o CORS do servidor não puderam ser testados daqui (rede bloqueada).
  */
 export type AcabamentoId = "liso" | "madeira" | "pedra" | "metal";
@@ -40,7 +39,7 @@ export const _reiniciarTexturas = () => {
 };
 
 const padrao: DepsTextura = {
-  ligada: () => process.env.NEXT_PUBLIC_TEXTURAS_ABERTAS === "1" && typeof window !== "undefined",
+  ligada: () => process.env.NEXT_PUBLIC_TEXTURAS_ABERTAS !== "0" && typeof window !== "undefined",
   baixar: async (url, sinal) => {
     const r = await fetch(url, { signal: sinal, mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" });
     if (!r.ok) throw new Error(String(r.status));

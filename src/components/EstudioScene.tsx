@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
+import { assinarModeloGerado, modeloGerado } from "@/lib/modeloGerado";
 import { carregarAcabamento, type AcabamentoId } from "@/lib/texturas";
 import type { Obj } from "@/lib/studio";
 
@@ -18,6 +19,42 @@ function Geo({ forma }: { forma: Obj["forma"] }) {
 }
 
 /** Cena do Estúdio 3D: cada objeto é uma forma simples com material padrão (iluminada pelas luzes do palco). */
+function ModeloGerado() {
+  const [obj, setObj] = useState<THREE.Object3D | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    const ler = async () => {
+      const b = modeloGerado();
+      if (!b) return setObj(null);
+      try {
+        const { GLTFLoader } = await import("three/examples/jsm/loaders/GLTFLoader.js");
+        // parse() lê os bytes direto: nenhuma requisição (a CSP não precisa abrir blob: em connect-src)
+        const g = await new GLTFLoader().parseAsync(b.slice(0), "");
+        if (!vivo) return;
+        const caixa = new THREE.Box3().setFromObject(g.scene);
+        const tam = caixa.getSize(new THREE.Vector3());
+        const centro = caixa.getCenter(new THREE.Vector3());
+        const k = 2.2 / Math.max(tam.x, tam.y, tam.z, 1e-6);
+        g.scene.position.sub(centro);
+        const grupo = new THREE.Group();
+        grupo.add(g.scene);
+        grupo.scale.setScalar(k);
+        grupo.position.set(0, 1.2, 0);
+        setObj(grupo);
+      } catch {
+        if (vivo) setObj(null);
+      }
+    };
+    void ler();
+    const sai = assinarModeloGerado(ler);
+    return () => {
+      vivo = false;
+      sai();
+    };
+  }, []);
+  return obj ? <primitive object={obj} /> : null;
+}
+
 export default function EstudioScene({ objs }: { objs: Obj[] }) {
   const [mapa, setMapa] = useState<THREE.Texture | null>(null);
   useEffect(() => {
@@ -57,6 +94,7 @@ export default function EstudioScene({ objs }: { objs: Obj[] }) {
           <meshPhysicalMaterial color={o.cor} map={mapa} roughness={0.32} metalness={0.2} clearcoat={0.6} clearcoatRoughness={0.25} envMapIntensity={1.2} />
         </mesh>
       ))}
+      <ModeloGerado />
     </group>
   );
 }

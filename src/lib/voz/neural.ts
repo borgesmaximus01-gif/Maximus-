@@ -4,8 +4,8 @@ import { dividirFrases, falarFrases, type Lingua, type Prefs } from "../vozes";
  * Voz neural ABERTA (Piper, licença MIT, via @diffusionstudio/vits-web) rodando no navegador, com queda automática para a voz do aparelho.
  *
  * Regras:
- *  - Só tenta se NEXT_PUBLIC_VOZ_NEURAL=1 (o mesmo interruptor libera, em src/proxy.ts, os dois hosts de CDN que a biblioteca usa
- *    para o ONNX Runtime e o WASM do fonemizador) e se a conexão não for lenta nem estiver em economia de dados (o modelo tem dezenas de MB).
+ *  - Liga sozinha. NEXT_PUBLIC_VOZ_NEURAL=0 desliga (e tira da CSP, em src/proxy.ts, os dois hosts de CDN que a biblioteca usa
+ *    para o ONNX Runtime e o WASM do fonemizador). Também não tenta se a conexão não for lenta nem estiver em economia de dados (o modelo tem dezenas de MB).
  *  - Qualquer falha (rede, CSP, tempo, áudio) cai na voz do navegador SEM travar a conversa e deixa a neural desligada pelo resto da sessão.
  *  - Nenhum áudio é inventado: se a neural não sintetizou, quem fala é a voz do aparelho.
  * NÃO verificado num aparelho real: o ambiente de desenvolvimento não alcança os hosts dos modelos. Os testes simulam o motor.
@@ -59,7 +59,7 @@ const padrao: Deps = {
     return { fim, comecou, parar: () => (a.pause(), solta(), ok()) };
   },
   reserva: falarFrases,
-  ligada: () => process.env.NEXT_PUBLIC_VOZ_NEURAL === "1" && typeof window !== "undefined" && conexaoServe(),
+  ligada: () => process.env.NEXT_PUBLIC_VOZ_NEURAL !== "0" && typeof window !== "undefined" && conexaoServe(),
 };
 
 const comTempo = <T,>(p: Promise<T>, ms: number): Promise<T> =>

@@ -13,6 +13,7 @@ import Markdown from "./Markdown";
 import Pratica from "./Pratica";
 import AulaAvaliacao from "./AulaAvaliacao";
 import GraficoLousa from "./GraficoLousa";
+import { duracaoDe, estadoEm, linhaDoPasso } from "@/lib/aula/linhaDoTempo";
 import { depoisDaExposicao } from "@/lib/aula/fases";
 import { lerEstados, registrarAula, salvarEstados } from "@/lib/pratica";
 import { somaDias } from "@/lib/calc";
@@ -385,7 +386,10 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
   const atual = beats[Math.min(beat, beats.length - 1)];
   const L = passo.quadro.length;
   const frac = terminouFala || beat >= nFala ? 1 : (beat + chars / Math.max(1, beats[beat]?.t.length ?? 1)) / nFala;
-  const ponto = Math.min(L, Math.ceil(frac * L - 1e-9));
+  // A lousa é conduzida pela linha do tempo de comandos validados: o instante vem do ritmo da fala e o estado é reconstruído a partir dela.
+  const linha = useMemo(() => linhaDoPasso(passo), [passo]);
+  const lousa = estadoEm(linha, Math.round(frac * duracaoDe(linha)));
+  const ponto = Math.min(L, lousa.linhas.length);
   const passosEx = beats.slice(nFala);
   const exVisivel = Math.max(0, Math.min(passosEx.length, beat - nFala + (terminouFala ? 0 : 1)));
 
@@ -493,7 +497,7 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit }: { curso: Cur
             );
           })}
         </ul>
-        {passo.grafico && ponto >= L && <GraficoLousa g={passo.grafico} />}
+        {lousa.grafico && <GraficoLousa g={lousa.grafico} />}
         {passo.exemplo && exVisivel > 0 && (
           <div className="exemplo" aria-live="polite">
             <b>Exemplo resolvido</b>

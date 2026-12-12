@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { lerConselho } from "@/lib/conselho";
+import { definirModeloGerado, modeloGerado } from "@/lib/modeloGerado";
 import { gerarDeImagem } from "@/lib/geracao3d";
 import { ACABAMENTOS } from "@/lib/texturas";
 import { CORES, FORMAS, MAX_OBJS, LIM, NOME_COR, casa, criar, resumo, type Forma, type Obj } from "@/lib/studio";
@@ -13,6 +14,7 @@ export default function Estudio({ objs, onChange, onGerar }: { objs: Obj[]; onCh
   const [aviso, setAviso] = useState("");
   const [desc, setDesc] = useState("");
   const [manter, setManter] = useState(false);
+  const [temGerado, setTemGerado] = useState(false);
   const [gerando, setGerando] = useState(false);
 
   async function gerar(e: React.FormEvent) {
@@ -32,13 +34,9 @@ export default function Estudio({ objs, onChange, onGerar }: { objs: Obj[]; onCh
     const r = await gerarDeImagem(f, lerConselho()?.chaves.kaggle ?? "");
     setGerando(false);
     if (!r.ok) return setAviso(r.motivo);
-    const url = URL.createObjectURL(r.glb);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "maximus-imagem-3d.glb";
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setAviso("Modelo GLB gerado pelo nó e baixado. (Ainda não aparece no palco: abra o arquivo em outro visualizador.)");
+    definirModeloGerado(await r.glb.arrayBuffer());
+    setAviso("Modelo GLB gerado pelo nó e mostrado no palco. Use “Baixar GLB do modelo gerado” para guardar o arquivo.");
+    setTemGerado(true);
   }
   const [acab, setAcab] = useState(() => (typeof localStorage === "undefined" ? "liso" : (localStorage.getItem("maximus.acabamento.v1") ?? "liso")));
   function mudarAcabamento(id: string) {
@@ -102,6 +100,23 @@ export default function Estudio({ objs, onChange, onGerar }: { objs: Obj[]; onCh
         <label className="ghost" htmlFor="est-img3d" style={{ cursor: "pointer" }}>
           Imagem → 3D (nó Kaggle)
         </label>
+        {temGerado && (
+          <button
+            className="ghost"
+            onClick={() => {
+              const b = modeloGerado();
+              if (!b) return;
+              const url = URL.createObjectURL(new Blob([b], { type: "model/gltf-binary" }));
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "maximus-imagem-3d.glb";
+              a.click();
+              setTimeout(() => URL.revokeObjectURL(url), 1000);
+            }}
+          >
+            Baixar GLB do modelo gerado
+          </button>
+        )}
         <input id="est-img3d" type="file" accept="image/png,image/jpeg" className="sr-only" onChange={(e) => void deImagem(e)} disabled={gerando} />
       </div>
       <div className="row">
