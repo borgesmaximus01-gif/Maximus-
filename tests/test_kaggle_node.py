@@ -146,6 +146,74 @@ class TestEntrada(unittest.TestCase):
             self.estado.backend_vivo = True
 
 
+class TestTripoSR(unittest.TestCase):
+    """O gerador é trocado por um falso: testa a validação, o contrato e as falhas, NÃO a qualidade do TripoSR (sem GPU aqui)."""
+    PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+
+    def _pasta(self, tmp):
+        (Path(tmp) / "run.py").write_text("# falso")
+        return Path(tmp)
+
+    def _runner(self, conteudo=b"glTF" + b"\0" * 20, codigo=0):
+        def run(argv, timeout):
+            self.assertNotIn("shell", argv)
+            self.assertEqual(argv[argv.index("--model-save-format") + 1], "glb")
+            saida = Path(argv[argv.index("--output-dir") + 1]) / "0"
+            saida.mkdir(parents=True)
+            if conteudo is not None:
+                (saida / "mesh.glb").write_bytes(conteudo)
+            return codigo
+        return run
+
+    def test_gera_glb(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            glb = no.gerar_glb(self.PNG, self._pasta(t), self._runner())
+        self.assertEqual(glb[:4], b"glTF")
+
+    def test_recusa_sem_instalacao_e_imagem_ruim(self):
+        import tempfile
+        with self.assertRaises(RuntimeError):
+            no.gerar_glb(self.PNG, None)
+        with tempfile.TemporaryDirectory() as t:
+            with self.assertRaises(ValueError):
+                no.gerar_glb(b"nao-e-imagem", self._pasta(t), self._runner())
+            with self.assertRaises(ValueError):
+                no.gerar_glb(self.PNG + b"0" * no.MAX_IMAGEM_3D, self._pasta(t), self._runner())
+
+    def test_falhas_do_gerador_nao_viram_modelo(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            for runner in (self._runner(conteudo=None), self._runner(codigo=1), self._runner(conteudo=b"lixo")):
+                with self.assertRaises(RuntimeError):
+                    no.gerar_glb(self.PNG, self._pasta(t), runner)
+
+    def test_rota_http(self):
+        import base64
+        import tempfile
+        with tempfile.TemporaryDirectory() as t:
+            estado = no.Estado(TOKEN, {"gpus": [], "ram_mib": 1000, "disco_trabalho_gib": None, "cpus": 1}, "m", "llama.cpp", 11)
+            srv = no.criar_entrada(estado, 0, 1, self._pasta(t), self._runner())
+            porta = srv.server_address[1]
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            try:
+                corpo = {"imagem_base64": base64.b64encode(self.PNG).decode()}
+                self.assertEqual(chamar(porta, "/maximus/3d", None, corpo, "POST")[0], 401)
+                st, j = chamar(porta, "/maximus/3d", TOKEN, corpo, "POST")
+                self.assertEqual(st, 200)
+                self.assertEqual(base64.b64decode(j["glb_base64"])[:4], b"glTF")
+                self.assertEqual(chamar(porta, "/maximus/3d", TOKEN, {"imagem_base64": "@@"}, "POST")[0], 400)
+            finally:
+                srv.shutdown()
+            sem = no.criar_entrada(estado, 0, 1)
+            p2 = sem.server_address[1]
+            threading.Thread(target=sem.serve_forever, daemon=True).start()
+            try:
+                self.assertEqual(chamar(p2, "/maximus/3d", TOKEN, {"imagem_base64": "AA=="}, "POST")[0], 501)
+            finally:
+                sem.shutdown()
+
+
 class TestNotebook(unittest.TestCase):
     def test_notebook_em_dia_com_o_script(self):
         r = subprocess.run([sys.executable, str(RAIZ / "kaggle" / "gerar_notebook.py"), "--checar"])

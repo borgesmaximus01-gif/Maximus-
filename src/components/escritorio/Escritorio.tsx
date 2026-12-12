@@ -9,6 +9,7 @@ import { FLUXOS, executarFluxo, lerDiarios, montar, pedidoDoPasso, type EstadoEs
 import { concluirOrdem, cumprirOrdem, inserirOrdem, novaOrdem, ordensDe } from "@/lib/ordens";
 import type { Atividade } from "@/lib/operacao";
 import type { State } from "@/lib/store";
+import PaginaAgente from "./PaginaAgente";
 import css from "./Escritorio.module.css";
 
 // A cena 3D (three.js) só é baixada quando a pessoa pede.
@@ -110,18 +111,7 @@ export default function Escritorio({ state, atividades, hojeIso, onChange, onFal
         </div>
       )}
 
-      {est && (
-        <div className={css.detalhe} aria-live="polite">
-          <p><strong>{est.nome}</strong> <small>{est.sala} · {ROTULO[est.estado]}</small></p>
-          <p className="note">{AGENTS[est.id]?.mission ?? AUXILIAR[est.id]?.missao}</p>
-          {est.superior && <p className="note">Responde a {AGENTS[est.superior].name}: entrega rascunho, o superior revisa.</p>}
-          <p>Ordens: {est.ordens.trabalhando} em andamento, {est.ordens.entregues} entregue(s), {est.ordens.falhas} falha(s).</p>
-          {est.ultima && <p>Última: “{est.ultima.pedido}” · {quando(est.ultima.quando)}{est.ultima.fonte ? ` · ${est.ultima.fonte === "ia" ? "modelo de IA" : "motor local"}` : ""}</p>}
-          <p>Diário: {est.diario.entradas ? `${est.diario.entradas} registro(s); último: “${est.diario.ultima?.pedido}”` : "sem registros"}</p>
-          {est.rotina && <p className="note">Verificação de rotina (motor local): {est.rotina}</p>}
-          <button type="button" className="ask" onClick={() => onFalar(est.id)}>Falar com {est.nome}</button>
-        </div>
-      )}
+      {est && <PaginaAgente id={est.id} state={state} hojeIso={hojeIso} onChange={onChange} onFalar={onFalar} />}
 
       {esc.salas.map((s) => (
         <div key={s.area} className={css.sala}>

@@ -85,6 +85,7 @@ export const CURSOS_UNI: Curso[] = [
           "ƒ (xⁿ)′ = n·xⁿ⁻¹    (sen x)′ = cos x    (eˣ)′ = eˣ    (ln x)′ = 1/x",
           "Reta tangente em a: y = f(a) + f′(a)(x − a).",
         ],
+        grafico: { titulo: "f(x) = x² e a tangente em x = 3", curvas: [{ expr: "x^2", rotulo: "f(x) = x²" }, { expr: "6x-9", rotulo: "tangente: y = 6x − 9" }], x: [0, 5], y: [-2, 16] },
         exemplo: {
           enunciado: "Para f(x) = x², ache f′(x) pela definição e a reta tangente em x = 3.",
           resolucao: [

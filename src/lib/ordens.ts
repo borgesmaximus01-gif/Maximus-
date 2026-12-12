@@ -185,7 +185,7 @@ export const ordensDe = (s: State): Ordem[] => opDe(s).ordens ?? [];
 
 const novoId = () => (globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2)).slice(0, 36);
 
-export const novaOrdem = (agente: string, pedido: string, quando = Date.now()): Ordem => ({ id: novoId(), agente, pedido: pedido.trim().slice(0, 300), criada: quando, status: "trabalhando" });
+export const novaOrdem = (agente: string, pedido: string, quando = Date.now()): Ordem => ({ id: novoId(), agente, pedido: pedido.trim().slice(0, 300), criada: quando, status: "trabalhando", fase: "planejando" });
 
 export function inserirOrdem(s: State, ordem: Ordem): State {
   const o = opDe(s);
@@ -200,4 +200,12 @@ export function concluirOrdem(s: State, id: string, patch: Partial<Pick<Ordem, "
 export function removerOrdem(s: State, id: string): State {
   const o = opDe(s);
   return { ...s, operacao: { ...o, ordens: (o.ordens ?? []).filter((x) => x.id !== id) } };
+}
+
+/** Troca uma ordem inteira (usada pelo ciclo de vida das ordens, que valida as transições antes). */
+export function substituirOrdem(s: State, ordem: Ordem): State {
+  const o = opDe(s);
+  const valida = OrdemSchema.parse({ ...ordem, entrega: ordem.entrega?.slice(0, 4000) });
+  const atuais = o.ordens ?? [];
+  return { ...s, operacao: { ...o, ordens: atuais.some((x) => x.id === valida.id) ? atuais.map((x) => (x.id === valida.id ? valida : x)) : [valida, ...atuais].slice(0, 20) } };
 }

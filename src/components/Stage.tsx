@@ -1,5 +1,6 @@
 "use client";
 
+import { PERFIS, type PerfilId } from "@/lib/perfilGrafico";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, Lightformer, OrbitControls, PerformanceMonitor, Sparkles } from "@react-three/drei";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
@@ -13,7 +14,7 @@ import EstudioScene from "./EstudioScene";
 import type { Obj } from "@/lib/studio";
 import type { ModeloAtlas } from "@/lib/atlas";
 
-type Props = { mode: SceneId; color: string; streak: number; progress: number; reduced?: boolean; atlas?: ModeloAtlas | null; estudio?: Obj[]; onHover?: (label: string | null) => void };
+type Props = { perfil?: PerfilId; mode: SceneId; color: string; streak: number; progress: number; reduced?: boolean; atlas?: ModeloAtlas | null; estudio?: Obj[]; onHover?: (label: string | null) => void };
 
 /** Troca de modelo com animação: encolhe o atual, troca, e cresce o novo. */
 function Swapper({ mode, color, streak, progress, atlas, estudio, onHover }: Props) {
@@ -205,13 +206,21 @@ export default function Stage(props: Props) {
   // O Estúdio 3D e o Atlas do laboratório ficam em alta resolução, porque ali você precisa ver o detalhe.
   const sala = props.mode === "aula";
   const pix = props.mode !== "estudio" && !sala && !(props.mode === "lab" && props.atlas);
-  const [pixDpr] = useState(() => (typeof window !== "undefined" && window.innerWidth < 700 ? 0.42 : 0.3));
+  const pf = PERFIS[props.perfil ?? "equilibrado"];
+  const pixDpr = typeof window !== "undefined" && window.innerWidth < 700 ? Math.min(0.42, pf.pixDpr + 0.1) : pf.pixDpr;
+  const [visivel, setVisivel] = useState(true);
+  useEffect(() => {
+    const f = () => setVisivel(!document.hidden);
+    document.addEventListener("visibilitychange", f);
+    return () => document.removeEventListener("visibilitychange", f);
+  }, []);
   return (
     <Canvas
       key={pix ? "pixel" : "nitido"}
-      dpr={pix ? pixDpr : [Math.min(1.5, dpr), dpr]}
+      dpr={pix ? pixDpr : [Math.min(1.5, dpr, pf.dprMax), Math.min(dpr, pf.dprMax)]}
+      frameloop={visivel ? "always" : "never"}
       camera={{ fov: 42, near: 0.1, far: 60, position: [0, 0.6, 7.4] }}
-      gl={{ antialias: !pix, powerPreference: "high-performance" }}
+      gl={{ antialias: !pix && pf.msaa > 0, powerPreference: "high-performance" }}
       aria-label="Modelo 3D interativo do modo atual. Arraste para girar; passe o mouse nas peças para identificá-las."
       role="img"
     >
@@ -234,7 +243,7 @@ export default function Stage(props: Props) {
       {!cidade && !sala && (
         <>
           <Dust color={props.color} />
-          <Sparkles count={36} scale={[6, 4.5, 6]} size={2.2} speed={0.2} opacity={0.5} color={props.color} noise={0.6} />
+          {pf.particulas > 0 && <Sparkles count={pf.particulas} scale={[6, 4.5, 6]} size={2.2} speed={0.2} opacity={0.5} color={props.color} noise={0.6} />}
           <Floor color={props.color} />
           <Scanner color={props.color} />
           <Horizonte />
@@ -252,15 +261,17 @@ export default function Stage(props: Props) {
         maxDistance={sala ? 14 : 18}
         minPolarAngle={cidade ? Math.PI / 4 : Math.PI / 3.2}
         maxPolarAngle={cidade ? Math.PI / 2.08 : Math.PI / 1.8}
-        autoRotate={!props.reduced && !sala}
+        autoRotate={!props.reduced && !sala && pf.autoRotacao}
         minAzimuthAngle={sala ? -0.55 : undefined}
         maxAzimuthAngle={sala ? 0.55 : undefined}
         autoRotateSpeed={cidade ? 0.25 : 0.5}
       />
-      <EffectComposer multisampling={pix ? 0 : 8}>
-        <Bloom intensity={sala ? 0.3 : 0.7} luminanceThreshold={sala ? 0.95 : 0.3} luminanceSmoothing={0.35} mipmapBlur />
-        <Vignette eskil={false} offset={0.25} darkness={0.85} />
-      </EffectComposer>
+      {(pf.bloom || pf.msaa > 0) && (
+        <EffectComposer multisampling={pix ? 0 : pf.msaa}>
+          <Bloom intensity={pf.bloom ? (sala ? 0.3 : 0.7) : 0} luminanceThreshold={sala ? 0.95 : 0.3} luminanceSmoothing={0.35} mipmapBlur />
+          <Vignette eskil={false} offset={0.25} darkness={0.85} />
+        </EffectComposer>
+      )}
     </Canvas>
   );
 }

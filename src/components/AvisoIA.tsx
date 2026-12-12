@@ -4,36 +4,31 @@ import { useEffect, useState } from "react";
 import { comIaAberta, lerConselho, salvarConselho, temIA } from "@/lib/conselho";
 import { lerLocal } from "@/lib/llmlocal";
 
+const CHAVE_AUTO = "maximus.ia.auto.v1";
+
 /**
- * Sem nenhuma IA ligada, o MAXIMUS só tem o cérebro de regras (contas, planos, modelos prontos) e não responde "qualquer coisa".
- * Este aviso aparece só nesse caso e oferece o caminho mais curto: ligar a IA aberta (sem chave) ou colar uma chave.
+ * Nada de pedir chave ao dono. O servidor já monta o conselho com as chaves do ambiente (Vercel) quando existem; no navegador, se
+ * nenhuma IA estiver ligada, liga sozinho a IA aberta (sem chave), uma única vez: quem remover depois em Conexões não é religado à força.
+ * Só aparece um aviso discreto se o navegador não permitir guardar a configuração.
  */
-export default function AvisoIA({ onConexoes, onToast }: { onConexoes: () => void; onToast: (m: string) => void }) {
-  const [falta, setFalta] = useState(false);
-  useEffect(() => setFalta(!temIA() && !lerLocal()), []);
-  if (!falta) return null;
+export default function AvisoIA({ onToast }: { onConexoes?: () => void; onToast: (m: string) => void }) {
+  const [indisponivel, setIndisponivel] = useState(false);
+  useEffect(() => {
+    if (temIA() || lerLocal()) return;
+    try {
+      if (localStorage.getItem(CHAVE_AUTO)) return;
+      localStorage.setItem(CHAVE_AUTO, "1");
+    } catch {
+      setIndisponivel(true);
+      return;
+    }
+    if (salvarConselho(comIaAberta(lerConselho()))) onToast("IA aberta ligada automaticamente.");
+    else setIndisponivel(true);
+  }, [onToast]);
+  if (!indisponivel) return null;
   return (
-    <aside className="aviso-ia" role="note" aria-label="Ligar uma IA">
-      <p>
-        <b>Falta ligar uma IA.</b> Sem ela eu só resolvo contas e monto planos prontos; para pensar em qualquer assunto eu preciso de um modelo de linguagem.
-      </p>
-      <div className="row">
-        <button
-          type="button"
-          className="ask"
-          onClick={() => {
-            if (salvarConselho(comIaAberta(lerConselho()))) {
-              setFalta(false);
-              onToast("IA aberta ligada. Pode perguntar qualquer coisa.");
-            }
-          }}
-        >
-          Ligar a IA aberta (sem chave)
-        </button>
-        <button type="button" className="ask fraco" onClick={onConexoes}>
-          Colar chave NVIDIA, OpenRouter, Groq ou Gemini
-        </button>
-      </div>
+    <aside className="aviso-ia" role="note" aria-label="IA indisponível">
+      <p>IA indisponível neste navegador (não foi possível guardar a configuração). Contas e planos prontos seguem funcionando.</p>
     </aside>
   );
 }
