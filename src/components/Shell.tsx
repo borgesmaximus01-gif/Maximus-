@@ -43,6 +43,13 @@ import { LIMITS, type ModeId, type Profile } from "@/lib/security";
 import { useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
 import { nomeDaAba } from "@/lib/menu";
+import { MODULOS, acharItem, alvoId, itemAtivo, moduloAtual, type Item as ItemNav, type ModuloId } from "@/lib/modulos";
+import { gravarNav, gravarPainel, lerNav, lerPainel, limitarPainel, registrarRecente, PAINEL_MIN } from "@/lib/navstore";
+import type { Entrada } from "@/lib/paleta";
+import type { Secao } from "./fabrica/tipos";
+import Paleta from "./Paleta";
+import Doca from "./Doca";
+import { AjudaAtalhos, useAtalhos } from "./Atalhos";
 import { CODIGO, METODOS } from "@/lib/codigo";
 import { concluirOrdem, cumprirOrdem, inserirOrdem, novaOrdem } from "@/lib/ordens";
 import { Conflito, cofreAuto, enviarCofre, puxarCofre } from "@/lib/cofreCliente";
@@ -73,7 +80,7 @@ import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
 import { Emblema } from "./Emblema";
 import { conversarEmFluxo } from "@/lib/chatclient";
-import { cabecalhosIA } from "@/lib/conselho";
+import { cabecalhosIA, lerConselho, membrosComChave } from "@/lib/conselho";
 import { estilo } from "@/lib/estilo";
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
@@ -140,6 +147,24 @@ export default function Shell() {
   const [chamando, setChamando] = useState<Ligacao | null>(null);
   const chamandoRef = useRef<Ligacao | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
+  const cmdRef = useRef<HTMLTextAreaElement>(null);
+  const [modeloAtivo, setModeloAtivo] = useState("IA não ligada");
+  const [paleta, setPaleta] = useState(false);
+  const [ajuda, setAjuda] = useState(false);
+  const [secaoFabrica, setSecaoFabrica] = useState<Secao>("ideias");
+  const [foco, setFoco] = useState<string | undefined>();
+  const [recentes, setRecentes] = useState<string[]>([]);
+  const [largura, setLargura] = useState<number | null>(null);
+  const consoleRef = useRef<HTMLElement>(null);
+  const [larguraReal, setLarguraReal] = useState(480);
+  useEffect(() => {
+    const el = consoleRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setLarguraReal(Math.round(el.getBoundingClientRect().width)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const [visitadas, setVisitadas] = useState<Set<string>>(() => new Set());
   const m = MODE_MAP[mode];
   const scene: SceneId = isTool(tab) ? tab : mode;
   const [ultimaFerramenta, setUltimaFerramenta] = useState<Tab | null>(null);
@@ -417,6 +442,98 @@ export default function Shell() {
   }, [tab]);
 
   const speech = useSpeech((t) => submitRef.current(t));
+
+  /* ---------------------------------------------------------------- navegação por módulos */
+  const irPara = useCallback((item: ItemNav) => {
+    const a = item.alvo;
+    if (a.tipo === "modo") {
+      setMode(a.id);
+      setTab("chat");
+      setFoco(undefined);
+    } else {
+      setTab(a.id);
+      if (a.secao) setSecaoFabrica(a.secao);
+      setFoco(a.foco);
+    }
+    setRecentes((r) => registrarRecente(r, item.id));
+  }, []);
+  // retoma de onde parou (último destino e recentes), a menos que a URL peça outro
+  useEffect(() => {
+    const n = lerNav();
+    setRecentes(n.recentes);
+    const it = n.ultimo && location.hash !== "#conexoes" ? acharItem(n.ultimo)?.item : undefined;
+    if (!it) return;
+    const a = it.alvo;
+    if (a.tipo === "modo") {
+      setMode(a.id);
+      setTab("chat");
+    } else {
+      setTab(a.id);
+      if (a.secao) setSecaoFabrica(a.secao);
+      setFoco(a.foco);
+    }
+  }, []);
+  useEffect(() => {
+    const c = lerConselho();
+    const n = c ? membrosComChave(c).length : 0;
+    setModeloAtivo(n > 1 ? `Conselho · ${n} modelos` : n === 1 ? `1 modelo · ${membrosComChave(c!)[0].m}` : link === "local" ? "IA local no navegador" : "IA não ligada");
+  }, [tab, link]);
+  const irModulo = useCallback((id: ModuloId) => irPara(MODULOS.find((m) => m.id === id)!.itens[0]), [irPara]);
+  const ativoId = itemAtivo(mode, tab, secaoFabrica, foco);
+  const moduloNow = moduloAtual(mode, tab, secaoFabrica);
+  useEffect(() => {
+    if (tab !== "conexoes") setFoco(undefined);
+    setVisitadas((v) => (v.has(tab) ? v : new Set(v).add(tab)));
+  }, [tab]);
+  useEffect(() => {
+    if (!ready) return;
+    gravarNav({ ultimo: ativoId, recentes });
+  }, [ativoId, recentes, ready]);
+  // foco dentro de uma ferramenta (ex.: Conselho de IAs dentro de Conexões)
+  useEffect(() => {
+    if (!foco) return;
+    const id = setTimeout(() => document.getElementById(foco)?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+    return () => clearTimeout(id);
+  }, [foco, tab]);
+  useAtalhos({
+    paleta: () => setPaleta((p) => !p),
+    ajuda: () => setAjuda(true),
+    modulo: irModulo,
+    compositor: () => {
+      setTab("chat");
+      setTimeout(() => cmdRef.current?.focus(), 30);
+    },
+  });
+  // largura do painel de conversa: arrastável e persistida
+  useEffect(() => {
+    const salva = lerPainel();
+    if (salva) setLargura(limitarPainel(salva, window.innerWidth));
+  }, []);
+  useEffect(() => {
+    if (largura) document.documentElement.style.setProperty("--console", `${largura}px`);
+  }, [largura]);
+  const arrastarPainel = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    const alvo = e.currentTarget;
+    alvo.setPointerCapture(e.pointerId);
+    const mover = (ev: PointerEvent) => setLargura(limitarPainel(window.innerWidth - ev.clientX, window.innerWidth));
+    const soltar = (ev: PointerEvent) => {
+      alvo.removeEventListener("pointermove", mover);
+      alvo.removeEventListener("pointerup", soltar);
+      gravarPainel(limitarPainel(window.innerWidth - ev.clientX, window.innerWidth));
+    };
+    alvo.addEventListener("pointermove", mover);
+    alvo.addEventListener("pointerup", soltar);
+  };
+  const teclaPainel = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const atual = Math.round(e.currentTarget.parentElement?.getBoundingClientRect().width ?? 470);
+    const passo = e.key === "ArrowLeft" ? 24 : e.key === "ArrowRight" ? -24 : 0;
+    if (!passo && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const novo = limitarPainel(e.key === "Home" ? 9999 : e.key === "End" ? 0 : atual + passo, window.innerWidth);
+    setLargura(novo);
+    gravarPainel(novo);
+  };
 
   /** Leva o usuário ao chat do modo certo e já envia a pergunta (usado por Laboratório, Biblioteca, Pesquisa e Aula). */
   const ask = (target: ModeId, text: string, trechos?: TrechoChat[]) => {
@@ -728,6 +845,41 @@ export default function Shell() {
     if (el) el.scrollTop = el.scrollHeight; // rola só o log (scrollIntoView rolaria a página inteira no celular)
   }, [chats, mode, tab, busy]);
 
+  const entradasPaleta = useMemo<Entrada[]>(() => {
+    const abrir: Entrada[] = MODULOS.flatMap((m) =>
+      m.itens.map((i) => ({ id: i.id, grupo: m.nome, nome: i.nome, dica: i.dica, palavras: i.palavras, atalho: i === m.itens[0] ? `G ${m.tecla.toUpperCase()}` : undefined, executar: () => irPara(i) })),
+    );
+    const acoes: Entrada[] = [
+      { id: "acao-voz", grupo: "Ações", nome: "Conversar por voz com o Max", dica: "Abre o modo voz", palavras: "microfone falar", executar: () => setVoz(true) },
+      { id: "acao-ler", grupo: "Ações", nome: state.voice ? "Desligar leitura em voz alta" : "Ligar leitura em voz alta", dica: "Respostas faladas", palavras: "audio som", executar: () => setState((x) => ({ ...x, voice: !x.voice })) },
+      { id: "acao-compor", grupo: "Ações", nome: "Ir para o campo de mensagem", atalho: "/", executar: () => { setTab("chat"); setTimeout(() => cmdRef.current?.focus(), 30); } },
+      { id: "acao-ajuda", grupo: "Ações", nome: "Ver atalhos de teclado", atalho: "?", palavras: "ajuda teclas", executar: () => setAjuda(true) },
+    ];
+    return [...abrir, ...acoes];
+  }, [irPara, state.voice]);
+  const entradasRecentes = useMemo<Entrada[]>(() => recentes.map((id) => entradasPaleta.find((e) => e.id === id)).filter((e): e is Entrada => !!e).slice(0, 5), [recentes, entradasPaleta]);
+  const dinamicasPaleta = useCallback(
+    (q: string): Entrada[] => {
+      const t = q.trim();
+      if (t.length < 2) return [];
+      const nq = norm(t);
+      const achadas: Entrada[] = [];
+      for (const md of MODES) {
+        for (const [i, msg] of chats[md.id].entries()) {
+          if (msg.intro || !norm(msg.content).includes(nq)) continue;
+          const pos = norm(msg.content).indexOf(nq);
+          const trecho = msg.content.slice(Math.max(0, pos - 24), pos + 56).replace(/\s+/g, " ");
+          achadas.push({ id: `chat-${md.id}-${i}`, grupo: "Conversas", nome: `${md.nome}: …${trecho}…`, dica: msg.role === "user" ? "Você" : "Max", executar: () => { setMode(md.id); setTab("chat"); setFoco(undefined); } });
+          if (achadas.length >= 5) break;
+        }
+        if (achadas.length >= 5) break;
+      }
+      return [...achadas, { id: "perguntar", grupo: "Perguntar", nome: `Perguntar ao Max: “${t.slice(0, 80)}”`, dica: "Envia como mensagem", executar: () => { setTab("chat"); void send(t, mode, false); } }];
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [chats, mode],
+  );
+
   const reduced = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
   const mmss = `${String(Math.floor(resta / 60)).padStart(2, "0")}:${String(resta % 60).padStart(2, "0")}`;
 
@@ -769,15 +921,8 @@ export default function Shell() {
         </div>
       </header>
 
-      <Trilho
-        mode={mode}
-        aba={tab}
-        onMode={(id) => {
-          setMode(id);
-          setTab("chat");
-        }}
-        onAba={(id) => setTab(id)}
-      />
+      <Trilho ativoId={ativoId} modulo={moduloNow} onIr={irPara} onBuscar={() => setPaleta(true)} />
+      <Doca ativoId={ativoId} modulo={moduloNow} onIr={irPara} onModulo={irModulo} onBuscar={() => setPaleta(true)} />
 
       <section className="hero" aria-label={isTool(scene) ? info.nome : `Modo ${m.nome}`}>
         <h2 key={scene}>{info.nome}</h2>
@@ -810,7 +955,8 @@ export default function Shell() {
         </dl>
       </section>
 
-      <aside className="console">
+      <aside className="console" ref={consoleRef}>
+        <div className="mx-redim" role="separator" aria-orientation="vertical" aria-label="Largura do painel de conversa. Use as setas esquerda e direita." aria-valuemin={PAINEL_MIN} aria-valuemax={900} aria-valuenow={larguraReal} tabIndex={0} onPointerDown={arrastarPainel} onKeyDown={teclaPainel} />
         <div className="tabs" role="tablist" aria-label="Painel">
           {abasConsole.map(([id, label]) => (
             <button key={id} role="tab" aria-selected={tab === id} className={`${tab === id ? "on" : ""} ${id === "perfil" ? "perfil" : ""}`} onClick={() => setTab(id)} title={label}>
@@ -920,7 +1066,7 @@ export default function Shell() {
 
           {tab === "lab" && <Lab profile={state.profile} roda={state.roda} onRoda={(a, v) => setState((s) => setRoda(s, a, v))} onAsk={ask} atlas={atlas} onAtlas={setAtlasStable} hover={peca} />}
 
-          {tab === "agente" && <Agente />}
+          {visitadas.has("agente") && <Mantido ativo={tab === "agente"}><Agente /></Mantido>}
 
           {tab === "pesquisa" && (
             <Research
@@ -943,13 +1089,17 @@ export default function Shell() {
 
           {tab === "midia" && <Midia pedidoVideo={pedidoVideo} legendasPedido={legendasPedido} />}
 
-          {tab === "fabrica" && (
+          {visitadas.has("fabrica") && (
+            <Mantido ativo={tab === "fabrica"}>
             <Fabrica
+              secao={secaoFabrica}
+              onSecao={setSecaoFabrica}
               onEditarVideo={(linhas) => {
                 setLegendasPedido((x) => ({ linhas, n: (x?.n ?? 0) + 1 }));
                 setTab("midia");
               }}
             />
+            </Mantido>
           )}
 
           {tab === "cerebro" && <Cerebro pedido={pedidoCerebro} onAsk={ask} modoAtual={mode} onMode={setMode} />}
@@ -1057,6 +1207,7 @@ export default function Shell() {
           </p>
           <div className="cmd-row">
             <textarea
+              ref={cmdRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -1106,6 +1257,10 @@ export default function Shell() {
             </button>
           </div>
           <div className="cmd-opts">
+            <button type="button" className="mx-modelo" onClick={() => irPara(acharItem("aba-conexoes-conselho-ia")!.item)} title="Escolher os modelos no Conselho de IAs">
+              <span className="mx-modelo-pt" aria-hidden="true" />
+              {modeloAtivo}
+            </button>
             <label className="voice">
               <input
                 type="checkbox"
@@ -1120,6 +1275,8 @@ export default function Shell() {
           </div>
         </form>
       </aside>
+      <Paleta aberta={paleta} onFechar={() => setPaleta(false)} estaticas={entradasPaleta} recentes={entradasRecentes} dinamicas={dinamicasPaleta} />
+      <AjudaAtalhos aberta={ajuda} onFechar={() => setAjuda(false)} />
       {img && <ImagemIA img={img} onClose={fecharImagem} onRetry={() => void gerarImagem(img.prompt)} />}
       {voz && (
         <JarvisVoz
@@ -1143,6 +1300,15 @@ export default function Shell() {
           onPerdida={() => adiarChamada(5, "Chamada perdida. Tento de novo em 5 minutos.")}
         />
       )}
+    </div>
+  );
+}
+
+/** Mantém o módulo montado (só oculto) para preservar o que o usuário estava fazendo ao trocar de módulo. */
+function Mantido({ ativo, children }: { ativo: boolean; children: React.ReactNode }) {
+  return (
+    <div className="mantido" hidden={!ativo}>
+      {children}
     </div>
   );
 }

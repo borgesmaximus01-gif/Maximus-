@@ -8,6 +8,7 @@ import "@fontsource/jost/400.css";
 import "@fontsource/jost/500.css";
 import "@fontsource/jost/600.css";
 import "./globals.css";
+import "./redesign.css";
 
 export const metadata: Metadata = {
   title: "MAXIMUS — seu treinador pessoal de vida",
