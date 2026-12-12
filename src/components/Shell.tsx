@@ -1038,7 +1038,7 @@ export default function Shell() {
         <div className="body">
           {tab === "chat" && (
             <div className="chat" role="tabpanel" data-pronto={ready ? "1" : "0"}>
-              <AvisoIA onConexoes={() => setTab("conexoes")} onToast={(m) => setToast({ msg: m })} />
+              <AvisoIA onToast={(m) => setToast({ msg: m })} />
               <div className="log" ref={logRef} aria-live="polite" aria-relevant="additions">
                 {chats[mode].map((x, i) => (
                   <article key={i} className={`msg ${x.role} ${x.tag === "alerta" ? "alerta" : ""}`}>
