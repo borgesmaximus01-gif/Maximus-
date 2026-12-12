@@ -13,7 +13,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-const PROVEDOR_DA_BASE = (base: string) => (/openrouter/.test(base) ? "openrouter" : /nvidia/.test(base) ? "nvidia" : /groq/.test(base) ? "groq" : /googleapis/.test(base) ? "gemini" : /cloudflare/.test(base) ? "cloudflare" : /mistral/.test(base) ? "mistral" : "provedor");
+const PROVEDOR_DA_BASE = (base: string) => (/openrouter/.test(base) ? "openrouter" : /nvidia/.test(base) ? "nvidia" : /groq/.test(base) ? "groq" : /googleapis/.test(base) ? "gemini" : /trycloudflare/.test(base) ? "kaggle" : /cloudflare/.test(base) ? "cloudflare" : /mistral/.test(base) ? "mistral" : "provedor");
 
 type Cfg = { base: string; model: string; key: string; proprio: boolean; extra?: Record<string, unknown> };
 
@@ -60,6 +60,7 @@ async function chatOnce(c: Cfg, messages: Msg[], signal: AbortSignal, maxTokens:
     fetch(`${c.base}/chat/completions`, {
       method: "POST",
       signal,
+      redirect: "error",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${c.key}` },
       body: JSON.stringify({ ...extra, model: c.model, max_tokens: c.proprio ? maxTokens * 3 : maxTokens, temperature: 0.6, messages }),
     });

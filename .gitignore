@@ -17,3 +17,8 @@ __pycache__/
 # runtime do MediaPipe (copiado de node_modules no predev/prebuild)
 public/mediapipe/wasm/
 public/ponte/
+
+# Credenciais do Kaggle nunca entram no repositório
+kaggle.json
+.kaggle/
+kaggle/modelos/

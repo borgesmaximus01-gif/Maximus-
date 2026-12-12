@@ -6,6 +6,7 @@ import { conversarEmFluxo } from "@/lib/chatclient";
 import { atualizarCatalogo, catalogoVelho, escolherAuto, lerCatalogoSalvo, vivosOrdenados, type CatalogoSalvo } from "@/lib/catalogoVivo";
 import { forca, porte } from "@/lib/modelos";
 import { MAX_MEMBROS, cabecalhoDoConselho, comIaAberta, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
+import { enderecoAtual, resumoHardware, sondarNo } from "@/lib/kaggle";
 import { QUESTOES, acertou, custoEstimado, pergunta, type Placar } from "@/lib/bateria";
 
 const IDS = Object.keys(PROVEDORES) as ProvedorId[];
@@ -117,6 +118,28 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
     if (c?.auto && catalogoVelho(lerCatalogoSalvo())) void pesquisar(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const [no, setNo] = useState("");
+  /** Mostra o que o nó Kaggle mede de si (nunca soma com outros nós). Se o endereço mudou e o registro está ligado, busca o novo. */
+  const testarNo = async () => {
+    let chave = novas.kaggle?.trim() || chaves.kaggle || "";
+    if (!chave) return setNo("Cole ENDEREÇO|TOKEN do nó primeiro.");
+    setNo("Chamando o nó…");
+    let e = await sondarNo(chave);
+    if (!e.vivo) {
+      const nova = await enderecoAtual(chave);
+      if (nova) {
+        chave = nova;
+        e = await sondarNo(nova);
+        if (e.vivo) {
+          setNovas((n) => ({ ...n, kaggle: nova }));
+          setNo("O endereço tinha mudado; usei o novo do registro. Salve o conselho para guardar. ");
+        }
+      }
+    }
+    if (!e.vivo) return setNo("O nó não respondeu: a sessão do Kaggle pode ter caído ou o endereço/token estar errado. O conselho segue com os outros modelos. Rode o notebook de novo e cole o endereço novo.");
+    setNo((m) => `${m.startsWith("O endereço") ? m : ""}Nó vivo: ${e.modelo ?? "modelo"} via ${e.backend ?? "?"}. ${e.hardware ? resumoHardware(e.hardware) : ""}${e.sessao_s !== undefined ? ` Sessão ligada há ${Math.round(e.sessao_s / 60)} min (teto do nó: ${e.sessao_max_h ?? "?"} h).` : ""}`);
+  };
 
   const testar = async () => {
     setTestando(true);
@@ -277,6 +300,11 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
                 </>
                 )}
               </div>
+              {id === "kaggle" && tem && (
+                <p className="nota">
+                  <button type="button" className="ask" onClick={() => void testarNo()}>Testar o nó Kaggle</button> {no}
+                </p>
+              )}
               {tem && (
                 <div className="chips-modelo" role="group" aria-label={`Modelos de ${P.nome}`}>
                   {[...P.sugestoes, ...extrasVivos(id)].map((m) => {
