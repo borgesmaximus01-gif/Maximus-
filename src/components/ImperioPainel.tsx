@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Markdown from "./Markdown";
+import Escritorio from "./escritorio/Escritorio";
 import { AGENTS } from "@/lib/agents";
 import { addTask } from "@/lib/agenda";
 import { somaDias } from "@/lib/calc";
@@ -94,6 +95,8 @@ export default function ImperioPainel({ state, op, hojeIso, onChange, onFalar, o
           </button>
         </section>
       )}
+
+      <Escritorio state={state} atividades={op.atividades} hojeIso={hojeIso} onChange={onChange} onFalar={onFalar} />
 
       <section className="imp-ordem">
         <h3 className="sec">Dar uma ordem</h3>
