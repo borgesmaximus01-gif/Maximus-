@@ -305,10 +305,17 @@ describe("/api/agente", () => {
   });
   it("falha do provedor vira evento de erro sem vazar a chave", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
-    const r = await post(await load({ AI_GATEWAY_API_KEY: "chave-secreta" }), { pedido: "oi tudo bem" });
+    const r = await post(await load({ AI_GATEWAY_API_KEY: "chave-secreta", MAXIMUS_ORCAMENTO_GATEWAY: "50/50" }), { pedido: "oi tudo bem" });
     const ev = await linhas(r);
     expect(ev).toEqual([{ t: "erro", erro: expect.stringContaining("recusou a chave") }]);
     expect(JSON.stringify(ev)).not.toContain("chave-secreta");
+  });
+  it("o gateway pago fica bloqueado por padrão (custo zero): nem chega a chamar o provedor", async () => {
+    const f = vi.fn(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", f);
+    const ev = await linhas(await post(await load({ AI_GATEWAY_API_KEY: "chave-secreta" }), { pedido: "oi tudo bem" }));
+    expect(ev).toEqual([{ t: "erro", erro: expect.stringContaining("limite grátis") }]);
+    expect(f).not.toHaveBeenCalled();
   });
   it("valida a entrada: campos extras, tamanho, caminho com .., origem e método", async () => {
     const route = await load({ AI_GATEWAY_API_KEY: "k" });
