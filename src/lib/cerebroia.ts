@@ -13,7 +13,7 @@ export const H_CHAVE = "x-maximus-chave";
 type Sugestao = { id: string; rotulo: string; params: string; principal?: boolean };
 
 /** Provedores com plano grátis aceitos pelo MAXIMUS. Cerebras fica de fora: deixou de ter plano grátis contínuo (só crédito de teste). */
-export const PROV_IDS = ["openrouter", "nvidia", "groq", "gemini", "cloudflare", "mistral"] as const;
+export const PROV_IDS = ["openrouter", "nvidia", "groq", "gemini", "cloudflare", "mistral", "kaggle"] as const;
 export const PROVEDORES = {
   openrouter: {
     nome: "OpenRouter (grátis, com Nemotron)",
@@ -100,6 +100,19 @@ export const PROVEDORES = {
     onde: "https://console.mistral.ai/api-keys",
     dica: "No plano grátis a Mistral pode usar as suas conversas para treinar modelos: não envie dados sensíveis.",
   },
+  kaggle: {
+    nome: "Nó Kaggle (GPU grátis, modelos abertos)",
+    /** O endereço do túnel muda a cada sessão: `baseEChave` monta a partir da chave `ENDEREÇO|TOKEN`. */
+    base: "https://{no}.trycloudflare.com/v1",
+    modelo: "gpt-oss-20b",
+    sugestoes: [
+      { id: "gpt-oss-20b", rotulo: "GPT-OSS", params: "20B, no seu nó Kaggle", principal: true },
+      { id: "qwen3-30b-a3b", rotulo: "Qwen3", params: "30B (3B ativos), no seu nó Kaggle" },
+      { id: "no-kaggle", rotulo: "O modelo que o nó estiver servindo", params: "o nome real aparece em Testar" },
+    ] as Sugestao[],
+    onde: "https://www.kaggle.com/settings",
+    dica: "Cole ENDEREÇO|TOKEN (o notebook imprime os dois). Só funciona enquanto a sessão do Kaggle estiver ligada; se cair, outro modelo do conselho assume.",
+  },
 } as const;
 
 const CONTA_CF = /^[0-9a-f]{32}$/i;
@@ -108,12 +121,38 @@ const CONTA_CF = /^[0-9a-f]{32}$/i;
  * (o ID tem de ser 32 hexadecimais, então nada além disso entra no endereço). `null`: chave fora do formato.
  */
 export function baseEChave(prov: keyof typeof PROVEDORES, chave: string): { base: string; key: string } | null {
+  if (prov === "kaggle") {
+    const no = lerChaveKaggle(chave);
+    return no ? { base: `${no.url}/v1`, key: no.token } : null;
+  }
   if (prov !== "cloudflare") return { base: PROVEDORES[prov].base, key: chave };
   const i = chave.indexOf(":");
   const conta = chave.slice(0, i);
   const token = chave.slice(i + 1);
   if (i < 0 || !CONTA_CF.test(conta) || token.length < 8) return null;
   return { base: PROVEDORES.cloudflare.base.replace("{conta}", conta.toLowerCase()), key: token };
+}
+
+/**
+ * Chave do nó Kaggle: `https://<nome>.trycloudflare.com|TOKEN`. O servidor vai ao endereço da chave, então o endereço é validado
+ * com rigor (SSRF): só https, só um subdomínio de trycloudflare.com (ou um nome da lista MAXIMUS_KAGGLE_HOSTS), sem porta, usuário, caminho ou IP.
+ */
+const HOST_TUNEL = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+trycloudflare\.com$/;
+export function lerChaveKaggle(chave: string): { url: string; token: string } | null {
+  const i = chave.indexOf("|");
+  if (i < 0) return null;
+  const token = chave.slice(i + 1);
+  if (!/^[A-Za-z0-9_-]{24,128}$/.test(token)) return null;
+  let u: URL;
+  try {
+    u = new URL(chave.slice(0, i));
+  } catch {
+    return null;
+  }
+  const extra = (typeof process !== "undefined" ? process.env.MAXIMUS_KAGGLE_HOSTS : "")?.split(",").map((h) => h.trim().toLowerCase()).filter(Boolean) ?? [];
+  const hostOk = HOST_TUNEL.test(u.hostname) || extra.includes(u.hostname);
+  if (u.protocol !== "https:" || !hostOk || u.port || u.username || u.password || u.search || u.hash || (u.pathname !== "/" && u.pathname !== "")) return null;
+  return { url: `https://${u.hostname}`, token };
 }
 
 /** Pedido de "pensar fundo" no formato de cada provedor. Se o provedor recusar, a chamada é refeita sem isso. */

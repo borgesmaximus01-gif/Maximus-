@@ -20,7 +20,7 @@ const chaveRe = /^[\x21-\x7e]{8,200}$/;
 const Membro = z.object({ p: z.enum(PROVS), m: z.string().regex(modeloRe) }).strict();
 export type Membro = z.infer<typeof Membro>;
 const chave = () => z.string().regex(chaveRe).optional();
-const Chaves = z.object({ openrouter: chave(), nvidia: chave(), groq: chave(), gemini: chave(), cloudflare: chave(), mistral: chave() }).strict();
+const Chaves = z.object({ openrouter: chave(), nvidia: chave(), groq: chave(), gemini: chave(), cloudflare: chave(), mistral: chave(), kaggle: chave() }).strict();
 export type Chaves = z.infer<typeof Chaves>;
 
 /** O que o navegador guarda. */
@@ -44,6 +44,7 @@ export const PREFERIDOS: Membro[] = [
   { p: "openrouter", m: "nvidia/nemotron-3-super-120b-a12b:free" },
   { p: "nvidia", m: "nvidia/nemotron-3-super-120b-a12b" },
   { p: "cloudflare", m: "@cf/openai/gpt-oss-120b" },
+  { p: "kaggle", m: "gpt-oss-20b" },
   { p: "mistral", m: "mistral-large-latest" },
   { p: "cloudflare", m: "@cf/moonshotai/kimi-k2.5" },
   { p: "openrouter", m: "openai/gpt-oss-120b:free" },
@@ -157,7 +158,7 @@ export const nomeReal = (v: { p: ProvedorId; m: string }) => `${v.p} · ${v.m}`;
 
 const voz = (p: ProvedorId, m: string, chave: string): Voz | null => {
   const bc = baseEChave(p, chave);
-  return bc ? { rotulo: rotuloDe(p, m), key: bc.key, p, m, cfg: { base: bc.base, model: m, extra: extraRaciocinio(p, m) } } : null;
+  return bc ? { rotulo: rotuloDe(p, m), key: bc.key, p, m, cfg: { base: bc.base, model: m, extra: extraRaciocinio(p, m), ...(p === "kaggle" ? { semFluxo: true } : {}) } } : null;
 };
 
 /** `null`: sem cabeçalho. `"invalido"`: fora do formato. Cada voz só recebe a chave do próprio provedor. */
