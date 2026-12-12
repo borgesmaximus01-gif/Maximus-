@@ -35,17 +35,19 @@ Branch empilhada sobre o PR #15. Todos os números abaixo vieram de execuções 
 - Vitest: 831 testes passam (65 arquivos), incluindo 9 novos de módulos/busca/navegação.
 - Playwright (`npx playwright test`, build de produção): 24 testes passam — oito módulos visíveis; **todos os 35 destinos** abrem sem erro de console e ficam marcados como atuais; paleta; atalhos; persistência; painel; contexto preservado; 8 larguras (320, 360, 390, 430, 768, 1024, 1440, 1920) sem rolagem horizontal; gaveta; campo acima da doca.
 - axe-core (WCAG 2.1 A/AA + best-practice): 0 violações graves em início desktop/mobile, paleta, gaveta e em cada um dos 35 destinos.
-- Lighthouse 12 (headless, WebGL por software — ver ressalva):
-  - Mobile: desempenho 38, acessibilidade 100, boas práticas 100, SEO 60; LCP 5,5 s, CLS 0,015.
-  - Desktop: desempenho 54, acessibilidade 100, boas práticas 100, SEO 60; LCP 1,1 s, CLS 0,117.
-  - Relatórios completos em `docs/auditorias/`.
+- Lighthouse 12 (headless, WebGL por software), **depois** do adiamento do 3D e do carregamento sob demanda dos módulos pesados (antes entre parênteses):
+  - Mobile: desempenho 69 (38), acessibilidade 100, boas práticas 100, SEO 60; LCP 4,9 s (5,5), CLS 0,002 (0,015), TBT 440 ms.
+  - Desktop: desempenho 99 (54), acessibilidade 100, boas práticas 100, SEO 60; LCP 1,0 s (1,1), CLS 0,018 (0,117), TBT 20 ms.
+  - O que mudou: o `Stage` 3D só monta após o primeiro toque/tecla ou 4 s; 10 módulos viraram `dynamic()`; o chat só aparece depois de ler o estado salvo (era a causa do CLS).
+  - Relatórios (versão antes) em `docs/auditorias/`; os de depois estão em `docs/auditorias/depois/`.
+- Anexos no compositor: até 3 arquivos de texto/código (500 KB cada), lidos no aparelho; o trecho entra na mensagem respeitando o limite de 1.800 caracteres, com aviso quando corta.
+- Playwright: 25 testes passam (inclui anexos).
 
 ## Metas NÃO atingidas (honesto)
-- **Desempenho 90**: não atingido (38 mobile / 54 desktop). TBT enorme vem do holograma Three.js, aqui renderizado por CPU; em GPU real tende a ser menor, mas não medi. Próximo passo: adiar o `Stage` até interação/ocioso e reduzir o JS inicial.
-- **CLS ≤ 0,1** no desktop: 0,117. Mobile ok.
-- **LCP ≤ 2,5 s** no mobile: 5,5 s.
+- **Desempenho ≥ 90 no mobile**: 69. O LCP (4,9 s) é o texto da tela de abertura; a hidratação do React em CPU simulada lenta atrasa a pintura. Próximos passos: encolher o JS inicial do `Shell` (extrair painéis) e encurtar a animação de abertura.
+- **LCP ≤ 2,5 s** no mobile: 4,9 s.
 - **SEO 60**: causado por `robots: noindex` deliberado (app privado).
-- Pendências do pedido original, não feitas nesta entrega: anexos no compositor do chat, Storybook, regressão visual, Lighthouse CI, reconstrução dos laboratórios com Rapier/React Flow (o Three/R3F já existente continua), TanStack/Zustand (não necessários). Avaliação manual de acessibilidade (leitor de tela) não foi feita.
+- Não feitos: Storybook, regressão visual, Lighthouse CI, reconstrução dos laboratórios com Rapier/React Flow (ver `docs/AVALIACAO-BIBLIOTECAS.md`: nenhuma ganhou da implementação atual sob a CSP e o peso), avaliação manual de acessibilidade.
 
 ## Capturas
 `docs/capturas/redesign/` (antes/ e depois-home-*.png nas 8 larguras, gaveta mobile).

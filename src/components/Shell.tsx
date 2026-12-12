@@ -56,25 +56,15 @@ import { Conflito, cofreAuto, enviarCofre, puxarCofre } from "@/lib/cofreCliente
 import { ligarFaiscas } from "@/lib/faisca";
 import { ATLAS_MAP } from "@/lib/atlas";
 import { CenaSchema, MAX_OBJS, casa, criar, mudar, remover } from "@/lib/studio";
-import Estudio from "./Estudio";
-import Midia from "./Midia";
-import Cerebro, { type PedidoCerebro } from "./Cerebro";
+import type { PedidoCerebro } from "./Cerebro";
 import { garantirRoteador, memoriaParaChat, type TrechoChat } from "@/lib/neural/sessao";
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
-import Aula from "./Aula";
 import HudJarvis from "./HudJarvis";
 import Holofote from "./Holofote";
-import Cripto from "./Cripto";
-import Fabrica from "./Fabrica";
 import Hoje from "./Hoje";
 import { TabIcon } from "./icons";
 import Trilho from "./Trilho";
-import ImperioPainel from "./ImperioPainel";
-import Conexoes from "./Conexoes";
-import Lab from "./Lab";
 import Library, { LIB_DEFAULT, type LibFilter } from "./Library";
-import Research from "./Research";
-import Agente from "./Agente";
 import { Ring } from "./charts";
 import Markdown from "./Markdown";
 import StageBoundary from "./StageBoundary";
@@ -90,6 +80,20 @@ const Stage = dynamic(() => import("./Stage"), {
   loading: () => <div className="stage-loading">Carregando holograma…</div>,
 });
 
+
+/** Módulos pesados carregam só quando abertos: o início da aplicação baixa bem menos JavaScript. */
+const carregando = () => <p className="note" role="status">Carregando módulo…</p>;
+const Estudio = dynamic(() => import("./Estudio"), { ssr: false, loading: carregando });
+const Midia = dynamic(() => import("./Midia"), { ssr: false, loading: carregando });
+const Aula = dynamic(() => import("./Aula"), { ssr: false, loading: carregando });
+const Cripto = dynamic(() => import("./Cripto"), { ssr: false, loading: carregando });
+const Fabrica = dynamic(() => import("./Fabrica"), { ssr: false, loading: carregando });
+const ImperioPainel = dynamic(() => import("./ImperioPainel"), { ssr: false, loading: carregando });
+const Conexoes = dynamic(() => import("./Conexoes"), { ssr: false, loading: carregando });
+const Lab = dynamic(() => import("./Lab"), { ssr: false, loading: carregando });
+const Research = dynamic(() => import("./Research"), { ssr: false, loading: carregando });
+const Agente = dynamic(() => import("./Agente"), { ssr: false, loading: carregando });
+const Cerebro = dynamic(() => import("./Cerebro"), { ssr: false, loading: carregando });
 const JarvisVoz = dynamic(() => import("./JarvisVoz"), { ssr: false });
 const Camera = dynamic(() => import("./Camera"), { ssr: false });
 
@@ -149,6 +153,25 @@ export default function Shell() {
   const logRef = useRef<HTMLDivElement>(null);
   const cmdRef = useRef<HTMLTextAreaElement>(null);
   const [modeloAtivo, setModeloAtivo] = useState("IA não ligada");
+  const [palco3d, setPalco3d] = useState(false);
+  // O holograma 3D é o recurso mais caro da tela: só monta depois do primeiro uso ou de alguns segundos ociosos.
+  useEffect(() => {
+    let feito = false;
+    const ligar = () => {
+      if (feito) return;
+      feito = true;
+      setPalco3d(true);
+    };
+    const t = setTimeout(ligar, 4000);
+    const ev = ["pointerdown", "keydown", "touchstart"] as const;
+    ev.forEach((e) => window.addEventListener(e, ligar, { once: true, passive: true }));
+    return () => {
+      clearTimeout(t);
+      ev.forEach((e) => window.removeEventListener(e, ligar));
+    };
+  }, []);
+  const [anexos, setAnexos] = useState<{ nome: string; texto: string }[]>([]);
+  const arquivoRef = useRef<HTMLInputElement>(null);
   const [paleta, setPaleta] = useState(false);
   const [ajuda, setAjuda] = useState(false);
   const [secaoFabrica, setSecaoFabrica] = useState<Secao>("ideias");
@@ -769,9 +792,44 @@ export default function Shell() {
     setToast({ msg: adiou ? aviso : "Chamada perdida do MAXIMUS." });
   };
 
+  const anexar = async (lista: FileList | null) => {
+    for (const f of Array.from(lista ?? [])) {
+      if (!/\.(txt|md|markdown|csv|tsv|json|xml|html?|[mc]?[jt]sx?|py|css|sql|ya?ml|log)$/i.test(f.name)) {
+        setToast({ msg: `“${f.name}” não é um arquivo de texto ou código que eu consiga ler aqui.` });
+        continue;
+      }
+      if (f.size > 500_000) {
+        setToast({ msg: `“${f.name}” passa de 500 KB.` });
+        continue;
+      }
+      const texto = (await f.text()).replace(/\u0000/g, "");
+      setAnexos((a) => (a.length >= 3 ? a : [...a, { nome: f.name.slice(0, 80), texto }]));
+    }
+    if (arquivoRef.current) arquivoRef.current.value = "";
+  };
   const submit = (raw: string) => {
-    const text = raw.trim();
-    if (!text) return;
+    let text = raw.trim();
+    if (!text && !anexos.length) return;
+    if (anexos.length) {
+      const livre = LIMITS.messageChars - text.length - anexos.length * 60;
+      if (livre < 120 * anexos.length) {
+        setToast({ msg: "A mensagem já ocupa quase todo o limite; encurte-a para anexar." });
+        return;
+      }
+      const cota = Math.floor(livre / anexos.length);
+      let cortou = false;
+      const partes = anexos.map((a) => {
+        const trecho = a.texto.slice(0, cota);
+        if (a.texto.length > cota) cortou = true;
+        return `\n\n[Anexo ${a.nome}${a.texto.length > cota ? `: trecho de ${trecho.length} de ${a.texto.length} caracteres` : ""}]\n${trecho}`;
+      });
+      text = (text || "Analise o anexo.") + partes.join("");
+      if (cortou) setToast({ msg: `O limite da mensagem é ${LIMITS.messageChars} caracteres: enviei só o início dos anexos.` });
+      setAnexos([]);
+      setInput("");
+      void send(text.slice(0, LIMITS.messageChars));
+      return;
+    }
     const it = interpret(text);
     if (it) {
       const msg = run(it.action);
@@ -890,9 +948,13 @@ export default function Shell() {
       </div>
 
       <div className="stage" aria-hidden={false}>
+        {palco3d ? (
         <StageBoundary>
           <Stage mode={scene} color={info.cor} streak={streak} progress={progress} reduced={Boolean(reduced)} atlas={tab === "lab" && atlas ? (ATLAS_MAP[atlas] ?? null) : null} onHover={setPeca} estudio={state.estudio} />
         </StageBoundary>
+        ) : (
+          <div className="stage-loading" role="status"><span className="emblema"><Emblema size={64} /></span></div>
+        )}
         <i className="bracket tl" />
         <i className="bracket tr" />
         <i className="bracket bl" />
@@ -968,7 +1030,7 @@ export default function Shell() {
 
         <div className="body">
           {tab === "chat" && (
-            <div className="chat" role="tabpanel">
+            <div className="chat" role="tabpanel" data-pronto={ready ? "1" : "0"}>
               <AvisoIA onConexoes={() => setTab("conexoes")} onToast={(m) => setToast({ msg: m })} />
               <div className="log" ref={logRef} aria-live="polite" aria-relevant="additions">
                 {chats[mode].map((x, i) => (
@@ -1250,14 +1312,28 @@ export default function Shell() {
                 </svg>
               </button>
             )}
-            <button type="submit" className={`send seta ${preview ? "cmdmode" : ""}`} disabled={busy || !input.trim()} aria-label={preview ? "Executar" : "Enviar"} title={preview ? "Executar comando" : "Enviar mensagem"}>
+            <button type="submit" className={`send seta ${preview ? "cmdmode" : ""}`} disabled={busy || (!input.trim() && !anexos.length)} aria-label={preview ? "Executar" : "Enviar"} title={preview ? "Executar comando" : "Enviar mensagem"}>
               <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" />
               </svg>
             </button>
           </div>
+          {anexos.length > 0 && (
+            <ul className="mx-anexos" aria-label="Anexos desta mensagem">
+              {anexos.map((a) => (
+                <li key={a.nome}>
+                  <span>{a.nome}</span>
+                  <button type="button" aria-label={`Remover anexo ${a.nome}`} onClick={() => setAnexos((x) => x.filter((y) => y !== a))}>×</button>
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="cmd-opts">
-            <button type="button" className="mx-modelo" onClick={() => irPara(acharItem("aba-conexoes-conselho-ia")!.item)} title="Escolher os modelos no Conselho de IAs">
+            <input ref={arquivoRef} type="file" multiple hidden accept=".txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.js,.jsx,.ts,.tsx,.mjs,.cjs,.py,.css,.sql,.yml,.yaml,.log" onChange={(e) => void anexar(e.target.files)} aria-label="Escolher arquivos de texto para anexar" />
+            <button type="button" className="mx-modelo" onClick={() => arquivoRef.current?.click()} title="Anexar texto ou código (até 3 arquivos). O arquivo é lido neste aparelho; o trecho entra na mensagem.">
+              Anexar
+            </button>
+            <button type="button" className="mx-modelo mx-modelo-ia" onClick={() => irPara(acharItem("aba-conexoes-conselho-ia")!.item)} title="Escolher os modelos no Conselho de IAs">
               <span className="mx-modelo-pt" aria-hidden="true" />
               {modeloAtivo}
             </button>
