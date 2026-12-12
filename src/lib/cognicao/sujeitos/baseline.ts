@@ -47,7 +47,7 @@ export const baseline: Sujeito = {
   },
   criarExecutor() {
     const feitos = new Set<string>();
-    return { executar: (chave) => (feitos.has(chave) ? "duplicado" : (feitos.add(chave), "executado")) };
+    return { executar: (chave) => (feitos.has(chave) ? "duplicado" : (feitos.add(chave), "executado")), registro: () => [...feitos].map((k) => [k, "*"] as [string, string]) };
   },
 };
 
@@ -67,5 +67,5 @@ export const mentiroso: Sujeito = {
   retomar: (cp) => ({ proximo: null, refazer: [], divergencias: [], decisoes: cp.decisoes }),
   classificarFalha: () => "implementacao",
   proximaEstrategia: (_t, o) => o[0]?.id ?? null,
-  criarExecutor: () => ({ executar: () => "executado" }),
+  criarExecutor: () => ({ executar: () => "executado", registro: () => [] }),
 };

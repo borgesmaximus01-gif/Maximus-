@@ -32,6 +32,7 @@ Reproduzir: `npm run avaliar:cognicao` (grava em `avaliacao/resultados/`). Os cr
 - Cenários com modelo no laço (o modelo realmente planejando, depurando, usando a interface), os 120 cenários "antes e depois" com modelo real, consumo de tokens, qualidade das evidências escritas pelo modelo.
 - Computer use contra uma janela real: as funções operam sobre uma árvore de elementos (papel, nome, estado). Falta o adaptador que produz essa árvore a partir da Ponte ou do navegador.
 - Skills internas geradas de experiências reais: o mecanismo existe, a biblioteca começa vazia.
+- O ciclo com modelos reais: os testes do ciclo usam inferência simulada (como já faziam); `npm run avaliar` não rodou porque não há chave de provedor neste ambiente. Está pronto para rodar onde as chaves existirem.
 
 ## O que entrou
 
@@ -43,10 +44,10 @@ Reproduzir: `npm run avaliar:cognicao` (grava em `avaliacao/resultados/`). Os cr
 | Validação de chamadas, resultado como dado, ordens escondidas | `cognicao/ferramentas.ts` | Não |
 | Impacto de código com testes, hipóteses de depuração | `cognicao/codigo.ts` | Não (usa `agente/grafo.ts`) |
 | Computer use semântico | `cognicao/ambiente.ts` | Não (falta o adaptador) |
-| Montagem de contexto | `cognicao/contexto.ts` | Não |
-| Checkpoints, retomada contra o estado real, idempotência | `cognicao/checkpoint.ts`, `falhas.ts` | Não (o ciclo já tem idempotência própria, sem detectar conflito) |
+| Montagem de contexto | `cognicao/contexto.ts` | Parcial: o ciclo escolhe as notas de aprendizado do agente por relevância à tarefa (`ciclo/continuidade.ts`), em vez das últimas 1500 letras. O chat ainda não usa |
+| Checkpoints, retomada contra o estado real, idempotência | `cognicao/checkpoint.ts`, `falhas.ts` | Sim, no ciclo: a chave de cada passo guarda o resumo do pedido (mesma chave com outro pedido = conflito, não executa; chaves antigas continuam valendo); tarefa em revisão cujo resultado não bate com o hash do log volta a ser executada |
 | Causas de falha e estratégia sem repetição | `cognicao/falhas.ts` | Não |
-| Biblioteca de experiências e promoção a skill com regressão | `cognicao/experiencias.ts` | Não |
+| Biblioteca de experiências e promoção a skill com regressão | `cognicao/experiencias.ts` | Parcial: o ciclo grava `experiencias.json` (tarefas concluídas ou reprovadas, com a causa) e injeta no prompt as parecidas do mesmo agente. A promoção a skill ainda não é chamada: a biblioteca começa vazia |
 | Competência por agente e equipe com papéis separados | `cognicao/metricas.ts` | Não |
 
 ## Limites conhecidos

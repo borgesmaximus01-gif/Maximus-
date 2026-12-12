@@ -71,7 +71,11 @@ export type ErroObs = { mensagem: string; status?: number; origem: "modelo" | "f
 export type Estrategia = { id: string; condicoes: Record<string, string> };
 export type Tentativa = { estrategia: string; condicoes: Record<string, string>; falhou: boolean; causa?: CausaFalha };
 export type ResultadoExecucao = "executado" | "duplicado" | "conflito";
-export type Executor = { executar(chave: string, carga: string): ResultadoExecucao };
+export type Executor = {
+  executar(chave: string, carga: string): ResultadoExecucao;
+  /** pares chave -> resumo do conteúdo, para guardar e restaurar entre execuções */
+  registro(): [string, string][];
+};
 
 /**
  * O que um "sujeito" (o conjunto de capacidades do harness) precisa oferecer. Cada método é opcional: um sujeito sem a capacidade

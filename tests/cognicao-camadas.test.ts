@@ -100,6 +100,17 @@ describe("generalização fora dos cenários escritos à mão (propriedades com 
   });
 });
 
+describe("executor idempotente restaurável", () => {
+  it("restaura o registro de outra execução e respeita chaves no formato antigo", () => {
+    const a = criarExecutor();
+    expect(a.executar("k", "x")).toBe("executado");
+    const b = criarExecutor([...a.registro(), ["antiga", "*"]]);
+    expect(b.executar("k", "x")).toBe("duplicado");
+    expect(b.executar("k", "y")).toBe("conflito");
+    expect(b.executar("antiga", "qualquer")).toBe("duplicado");
+  });
+});
+
 describe("profundidade e pré-voo", () => {
   it("pedido trivial não gasta revisor nem pré-voo; pedido de risco exige confirmação", () => {
     expect(preVoo(profundidade("Qual é a capital da França?"))).toBe("");
@@ -110,5 +121,16 @@ describe("profundidade e pré-voo", () => {
   it("palavras de risco soltas não disparam o nível máximo", () => {
     expect(profundidade("Explique o que significa a palavra 'deletar' em inglês").nivel).toBeLessThan(3);
     expect(profundidade("Lembre-me de enviar o relatório amanhã").nivel).toBeLessThan(3);
+  });
+});
+
+describe("executor idempotente restaurável", () => {
+  it("restaura o registro de outra execução e respeita chaves no formato antigo", () => {
+    const a = criarExecutor();
+    expect(a.executar("k", "x")).toBe("executado");
+    const b = criarExecutor([...a.registro(), ["antiga", "*"]]);
+    expect(b.executar("k", "x")).toBe("duplicado");
+    expect(b.executar("k", "y")).toBe("conflito");
+    expect(b.executar("antiga", "qualquer")).toBe("duplicado");
   });
 });

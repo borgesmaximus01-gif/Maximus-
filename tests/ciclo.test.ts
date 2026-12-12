@@ -436,3 +436,42 @@ describe("simulação de 24 h, um tick a cada 20 min", () => {
     expect(logs.filter((x) => x.tipo === "acao").every((x) => x.modelo?.real && x.entrada?.hash && x.saida?.hash)).toBe(true);
   });
 });
+
+describe("camadas cognitivas no ciclo", () => {
+  it("mesma chave com outro pedido é conflito: não executa e registra o bloqueio", async () => {
+    const { inferir, chamadas } = falsa(() => JSON.stringify({ resultado: "ok", justificativa: "j" }));
+    const armazem = new Armazem(dir, undefined, true);
+    const pedido = "Faça X";
+    const { hashTexto } = await import("@/lib/ciclo/log");
+    const { resumo } = await import("@/lib/cognicao/falhas");
+    armazem.estado.feitos = [`t1:exec:0:0|${resumo(hashTexto("Pedido ANTIGO"))}`];
+    armazem.salvarTarefas([tarefa({ id: "t1", agente: "max", pedido })]);
+    const r = await tick({ agora: () => TRABALHO, armazem, inferir, controle: async () => LIVRE, env: ENV, tick: "x" });
+    expect(chamadas).toHaveLength(0);
+    expect(armazem.todosLogs().some((e) => /conflito de idempotência/.test(e.decisao.porque))).toBe(true);
+    expect(r.passos).toBe(0);
+  });
+
+  it("tarefa concluída vira experiência e a chave passa a guardar o resumo do conteúdo", async () => {
+    const { inferir } = falsa(() => JSON.stringify({ resultado: "feito", justificativa: "j" }));
+    const armazem = new Armazem(dir, undefined, true);
+    armazem.salvarTarefas([tarefa({ id: "t2", agente: "max", pedido: "Resuma o relatório de vendas" })]);
+    await tick({ agora: () => TRABALHO, armazem, inferir, controle: async () => LIVRE, env: ENV, tick: "x" });
+    expect(armazem.experiencias().map((e) => [e.id, e.resultado])).toEqual([["exp:t2", "sucesso"]]);
+    expect(armazem.estado.feitos[0]).toMatch(/^t2:exec:0:0\|[0-9a-f]+:\d+$/);
+  });
+
+  it("tarefa em revisão com resultado adulterado volta a ser executada", async () => {
+    const { inferir } = falsa(() => JSON.stringify({ resultado: "original", justificativa: "j", critico: true, veredito: "aprovado" }));
+    const armazem = new Armazem(dir, undefined, true);
+    armazem.salvarTarefas([tarefa({ id: "t3", agente: "max", pedido: "Analise o contrato" })]);
+    await tick({ agora: () => TRABALHO, armazem, inferir, controle: async () => LIVRE, env: ENV, tick: "a", });
+    const ts = armazem.tarefas();
+    const t = ts.find((x) => x.id === "t3")!;
+    expect(t.status).toBe("em_revisao");
+    t.resultado = "TEXTO ADULTERADO";
+    armazem.salvarTarefas(ts);
+    await tick({ agora: () => TRABALHO, armazem, inferir: async () => ({ ok: false, motivo: "sem rede", tentativas: [], fallback: [] }) as never, controle: async () => LIVRE, env: ENV, tick: "b" });
+    expect(armazem.todosLogs().some((e) => /não bate com o hash/.test(e.decisao.porque))).toBe(true);
+  });
+});

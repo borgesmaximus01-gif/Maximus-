@@ -36,19 +36,23 @@ export function proximaEstrategia(tentativas: Tentativa[], opcoes: Estrategia[],
 }
 
 /** Resumo curto do conteúdo (FNV-1a de 32 bits + tamanho): basta para notar que a mesma chave chegou com conteúdo diferente. */
-const resumo = (s: string) => {
+export const resumo = (s: string) => {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0;
   return `${h.toString(16)}:${s.length}`;
 };
 
+/** Chave guardada sem resumo do conteúdo (formato antigo): qualquer conteúdo conta como a mesma entrega. */
+export const CORINGA = "*";
+
 /**
  * Executor idempotente: a mesma chave com o mesmo conteúdo roda UMA vez (reconexão, reenvio, entrega repetida);
  * a mesma chave com conteúdo diferente é um CONFLITO (alguém reutilizou a chave) e não executa nem finge que é duplicata.
  */
-export function criarExecutor(): Executor {
-  const vistas = new Map<string, string>();
+export function criarExecutor(anteriores: Iterable<[string, string]> = []): Executor {
+  const vistas = new Map<string, string>(anteriores);
   return {
+    registro: () => [...vistas],
     executar(chave: string, carga: string): ResultadoExecucao {
       const r = resumo(carga);
       const antes = vistas.get(chave);
@@ -56,7 +60,7 @@ export function criarExecutor(): Executor {
         vistas.set(chave, r);
         return "executado";
       }
-      return antes === r ? "duplicado" : "conflito";
+      return antes === CORINGA || antes === r ? "duplicado" : "conflito";
     },
   };
 }
