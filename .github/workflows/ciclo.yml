@@ -1,0 +1,88 @@
+name: Ciclo dos agentes
+# Agendador gratuito: o GitHub chama este fluxo a cada 20 min (melhor esforço: atrasos de minutos são normais).
+# DESLIGADO por padrão: só roda com a variável do repositório CICLO_ATIVO=1. Pausar: CICLO_PAUSADO=1 ou a ação "pausar".
+# O estado e o log ficam na branch `ciclo-dados` (sem o código), com o conteúdo selado pela chave MAXIMUS_CICLO_CHAVE.
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: "tick = rodar agora; pausar; retomar; cancelar-tudo"
+        type: choice
+        options: [tick, pausar, retomar, cancelar-tudo]
+        default: tick
+      motivo:
+        description: "Motivo (vai para o log)"
+        required: false
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: ciclo
+  cancel-in-progress: false
+jobs:
+  ciclo:
+    if: ${{ vars.CICLO_ATIVO == '1' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Branch de dados
+        run: |
+          git config user.name "maximus-ciclo"
+          git config user.email "ciclo@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin ciclo-dados >/dev/null 2>&1; then
+            git fetch origin ciclo-dados
+            git worktree add dados origin/ciclo-dados -B ciclo-dados
+          else
+            git worktree add --orphan -b ciclo-dados dados
+          fi
+      - name: Controle do proprietário
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.acao != 'tick' }}
+        env:
+          ACAO: ${{ inputs.acao }}
+          MOTIVO: ${{ inputs.motivo }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          case "$ACAO" in
+            pausar) J='{"pausado":true,"cancelarTudo":false,"cancelar":[]}' ;;
+            retomar) J='{"pausado":false,"cancelarTudo":false,"cancelar":[]}' ;;
+            cancelar-tudo) J='{"pausado":true,"cancelarTudo":true,"cancelar":[]}' ;;
+          esac
+          echo "$J" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const o=JSON.parse(s);if(process.env.MOTIVO)o.motivo=process.env.MOTIVO.slice(0,300);console.log(JSON.stringify(o,null,1))})' > dados/controle.json
+          git -C dados add -A && git -C dados commit -qm "ciclo: $ACAO" && git -C dados push -q origin ciclo-dados
+          # interrompe execuções em andamento deste fluxo (a nossa continua só para registrar o controle)
+          for id in $(gh run list --workflow ciclo.yml --status in_progress --json databaseId -q '.[].databaseId'); do [ "$id" != "${{ github.run_id }}" ] && gh run cancel "$id" || true; done
+      - name: Rodar o ciclo
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.acao == 'tick' || inputs.acao == 'retomar' }}
+        env:
+          CICLO_DIR: dados
+          CICLO_PAUSADO: ${{ vars.CICLO_PAUSADO }}
+          CICLO_CONTEXTO: ${{ vars.CICLO_CONTEXTO }}
+          MAXIMUS_CICLO_CHAVE: ${{ secrets.MAXIMUS_CICLO_CHAVE }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: npm run --silent ciclo -- tick
+      - name: Verificar a corrente do log
+        if: ${{ always() }}
+        env:
+          CICLO_DIR: dados
+          MAXIMUS_CICLO_CHAVE: ${{ secrets.MAXIMUS_CICLO_CHAVE }}
+        run: npm run --silent ciclo -- verify
+      - name: Gravar estado e log
+        if: ${{ always() }}
+        run: |
+          cd dados
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -qm "ciclo: ${GITHUB_RUN_ID}"
+          for i in 1 2 3; do git push -q origin ciclo-dados && exit 0; git fetch -q origin ciclo-dados && git rebase -q origin/ciclo-dados || exit 1; done
+          exit 1
