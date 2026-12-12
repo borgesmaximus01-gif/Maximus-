@@ -3,6 +3,8 @@ import { PROVEDORES, PROV_IDS, SEM_CHAVE, baseEChave, cabecalhosCerebro, cerebro
 import { lerCatalogoSalvo, vivosOrdenados } from "./catalogoVivo";
 import { classificarTarefa, familia, ordenarPorTarefa, type Tarefa } from "./modelos";
 import { conversarEmFluxo, llmConfig, type Cfg } from "./llmstream";
+import { comAmostragem, perfilDe } from "./parametros";
+import { montarTrio1T } from "./trio1t";
 
 /**
  * Conselho de IAs: vários modelos (Nemotron, Kimi, Ling, GPT-OSS, Gemini…) respondem à mesma pergunta ao mesmo tempo
@@ -227,8 +229,10 @@ export function conselhoDoAmbiente(env: Record<string, string | undefined> = pro
     const v = env[ENV_CHAVE[p] ?? ""]?.trim();
     if (v && chaveRe.test(v)) chaves[p] = v;
   }
-  const membros = montarCompleto(chaves);
-  const juizM = JUIZ_PREF.find((m) => chaves[m.p]) ?? membros[0];
+  // MAXIMUS_TRIO_1T=1: três modelos de ~1T de famílias diferentes + o resto, com juiz de família distinta (src/lib/trio1t.ts)
+  const trio = env.MAXIMUS_TRIO_1T === "1" ? montarTrio1T(chaves) : null;
+  const membros = trio ? trio.membros : montarCompleto(chaves);
+  const juizM = (trio && trio.juiz) || JUIZ_PREF.find((m) => chaves[m.p]) || membros[0];
   if (!juizM) return null;
   const vozes = membros.map((m) => voz(m.p, m.m, chaves[m.p]!)).filter((v): v is Voz => v !== null);
   let juiz = vozes.find((v) => v.p === juizM.p && v.m === juizM.m);
@@ -284,7 +288,23 @@ export const VOZES_POR_TAREFA = 4;
  */
 export function rotearConselho(c: ConselhoServidor, ultima: string): { conselho: ConselhoServidor; tarefa: Tarefa } {
   const tarefa = classificarTarefa(ultima);
-  if (!c.rotear) return { conselho: c, tarefa };
+  return { conselho: comPerfil(escolherVozes(c, tarefa), tarefa), tarefa };
+}
+
+/** Aplica a amostragem da tarefa (juiz mais frio que as vozes), preservando quem é o juiz e quem é reserva. */
+function comPerfil(c: ConselhoServidor, tarefa: Tarefa): ConselhoServidor {
+  const perfil = perfilDe(tarefa);
+  const novas = new Map<Voz, Voz>();
+  const nova = (v: Voz) => {
+    let x = novas.get(v);
+    if (!x) novas.set(v, (x = { ...v, cfg: comAmostragem(v.cfg, v === c.juiz ? perfil.juiz : perfil.voz) }));
+    return x;
+  };
+  return { ...c, vozes: c.vozes.map(nova), juiz: nova(c.juiz), reservas: c.reservas.map(nova) };
+}
+
+function escolherVozes(c: ConselhoServidor, tarefa: Tarefa): ConselhoServidor {
+  if (!c.rotear) return c;
   const ordem = ordenarPorTarefa(c.vozes.map((v) => ({ m: v.m, v })), tarefa).map((x) => x.v);
   // uma voz por família primeiro: três Nemotron não dão três opiniões
   const vistas = new Set<string>();
@@ -293,7 +313,7 @@ export function rotearConselho(c: ConselhoServidor, ultima: string): { conselho:
   const escolhidas = [...diversas, ...repetidas].slice(0, VOZES_POR_TAREFA);
   if (!escolhidas.includes(c.juiz)) escolhidas[escolhidas.length - 1 < 0 ? 0 : escolhidas.length - 1] = c.juiz;
   const resto = c.vozes.filter((v) => !escolhidas.includes(v));
-  return { conselho: { ...c, vozes: c.vozes.filter((v) => escolhidas.includes(v)), reservas: [...resto, ...c.reservas].slice(0, 6) }, tarefa };
+  return { ...c, vozes: c.vozes.filter((v) => escolhidas.includes(v)), reservas: [...resto, ...c.reservas].slice(0, 6) };
 }
 
 /** Quem escreve a síntese, em ordem: o juiz, depois as vozes que responderam (a melhor para a tarefa primeiro). Se o juiz cair, o próximo assume. */

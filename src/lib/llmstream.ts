@@ -7,7 +7,7 @@ import { ErroProvedor, SEM_CHAVE } from "./cerebroia";
 import { semPensamento, separadorPensamento } from "./pensamento";
 
 export type Pedaco = { k: "d" | "r"; s: string };
-export type Cfg = { base: string; model: string; /** pedido de raciocínio profundo, no formato do provedor */ extra?: Record<string, unknown>; /** o túnel grátis (Cloudflare Quick Tunnel) não entrega SSE: pede a resposta inteira de uma vez */ semFluxo?: boolean };
+export type Cfg = { base: string; model: string; /** pedido de raciocínio profundo, no formato do provedor */ extra?: Record<string, unknown>; /** o túnel grátis (Cloudflare Quick Tunnel) não entrega SSE: pede a resposta inteira de uma vez */ semFluxo?: boolean; /** amostragem ajustada por tarefa (src/lib/parametros.ts); sem isso valem os padrões de sempre */ temperature?: number; top_p?: number };
 
 export function llmConfig(): Cfg {
   return {
@@ -80,14 +80,14 @@ export async function* conversarEmFluxo(key: string, messages: Msg[], signal: Ab
     if (t) yield { k: "d", s: t };
     return;
   }
-  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: 0.6, stream: true, messages }, signal);
+  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: cfg.temperature ?? 0.6, ...(cfg.top_p !== undefined ? { top_p: cfg.top_p } : {}), stream: true, messages }, signal);
   if (!res.ok || !res.body) throw new ErroProvedor(res.status);
   yield* lerSse(res.body);
 }
 
 /** Chamada comum (sem fluxo) ao modelo. Devolve o texto, cortado em `max` caracteres. */
 export async function conversarUmaVez(key: string, messages: Msg[], signal: AbortSignal, maxTokens: number, max = 6000, cfg: Cfg = llmConfig()): Promise<string> {
-  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: 0.4, messages }, signal);
+  const res = await postar(cfg, key, { model: cfg.model, max_tokens: maxTokens, temperature: cfg.temperature ?? 0.4, ...(cfg.top_p !== undefined ? { top_p: cfg.top_p } : {}), messages }, signal);
   if (!res.ok) throw new ErroProvedor(res.status);
   const data = (await res.json()) as { choices?: { message?: { content?: unknown } }[] };
   const t = data.choices?.[0]?.message?.content;

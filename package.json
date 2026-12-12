@@ -13,7 +13,8 @@
     "security:probe": "node scripts/security-probe.mjs",
     "predev": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
     "prebuild": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
-    "avaliar": "vitest run --config vitest.avaliar.config.mts",
+    "avaliar": "vitest run --config vitest.avaliar.config.mts avaliacao/avaliar.eval.ts",
+    "avaliar:parametros": "vitest run --config vitest.avaliar.config.mts avaliacao/parametros.eval.ts",
     "ciclo": "tsx scripts/ciclo.mts",
     "ciclo:status": "tsx scripts/ciclo.mts status",
     "ciclo:verificar": "tsx scripts/ciclo.mts verify"
