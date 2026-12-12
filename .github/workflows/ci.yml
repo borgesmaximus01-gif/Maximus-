@@ -30,6 +30,14 @@ jobs:
           PORT=3001 npm start &
           for i in $(seq 1 30); do curl -sf localhost:3001 >/dev/null && break; sleep 1; done
           npm run security:probe -- http://localhost:3001 --untrusted
+      - name: Portão de acesso do dono (anônimo recusado, sessão aceita)
+        run: |
+          MAXIMUS_ACESSO="senha-de-ci-com-mais-de-16-caracteres" PORT=3002 npm start &
+          for i in $(seq 1 30); do curl -s -o /dev/null localhost:3002/acesso && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:3002/)" = 303
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3002/api/chat -H 'content-type: application/json' -H 'origin: http://localhost:3002' -d '{}')" = 401
+          curl -s -c /tmp/cj -o /dev/null -X POST localhost:3002/api/acesso -H 'content-type: application/json' -H 'origin: http://localhost:3002' -d '{"senha":"senha-de-ci-com-mais-de-16-caracteres"}'
+          test "$(curl -s -b /tmp/cj -o /dev/null -w '%{http_code}' localhost:3002/)" = 200
   cli:
     runs-on: ubuntu-latest
     steps:

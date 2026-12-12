@@ -33,3 +33,21 @@ Voz neural e texturas ligam sozinhas, sem configurar nada, porque a CSP agora ab
 - Laboratórios 3D de nível AAA (Blender, PBR, KTX2, Rapier): pipeline não existe e depende de produção de ativos; nenhum modelo novo foi criado.
 - Qualificação de 31.800 questões e as seis suítes originais: não executadas (exigem modelos e chaves que não existem neste ambiente).
 - Catálogo OpenJarvis/Claude não conferido contra as fontes oficiais (sites fora da lista de rede).
+
+## Fase 5 — extensões e voz sem CDN (ligadas ao app; ver nota de ligação abaixo)
+
+| Item | Onde | Testado | Falta |
+|---|---|---|---|
+| Cliente MCP (protocolo) | `src/lib/extensoes/mcp.ts` | URL https pública, JSON-RPC, validação de argumentos, confirmação, resultado como dado, tudo com transporte simulado | rota de servidor com checagem de DNS, tela de cadastro, servidor MCP real |
+| Ganchos (hooks) | `src/lib/extensoes/ganchos.ts` | bloquear > confirmar > liberar, condição por argumento, formato inválido | ligar ao executor de ferramentas, tela |
+| Plugins (só a porta de entrada) | `src/lib/extensoes/plugins.ts` | licença, procedência GitHub, hash, permissões, entra desligado | nenhum código de plugin é carregado; execução exige isolamento verificado |
+| Projetos isolados | `src/lib/extensoes/projetos.ts` | contexto só do projeto ativo, notas como dado | tela, ligar ao prompt, arquivos por projeto |
+| Voz neural sem CDN | `scripts/copiar-voz.mjs`, `urlLocal` em `src/lib/voz/neural.ts` | reescrita de URL; build serve `/voz/*.wasm` com `application/wasm` (conferido por curl) | execução real do Piper no navegador; a CSP usa Trusted Types e `strict-dynamic`, o que pode barrar o ONNX Runtime (aí a voz do aparelho assume) |
+
+cdnjs e jsDelivr saíram da CSP: ONNX Runtime e fonemizador vêm de `/voz` (copiados no build; `public/voz` não é versionado). Os pesos da voz continuam vindo do Hugging Face.
+
+### Nota de ligação das extensões (Fase 5b)
+- Painel "Extensões" na aba Agente (projetos, ganchos, servidores MCP, plugins) e seletor de projeto no topo; dados em localStorage.
+- Ganchos avaliados no laço do agente (`src/lib/agente/motor.ts`); MCP via `/api/mcp` e ferramenta `mcp_chamar` (somente leitura); contexto do projeto enviado ao chat e ao agente como dado.
+- Evidência: tsc limpo, vitest 953 passando, `next build` ok, Playwright em Chromium headless com 0 erros de console (criar projeto, gancho, servidor MCP, plugin MIT aceito e GPL recusado).
+- Não verificado: servidor MCP real, modelo real com ganchos, voz neural em navegador real, texturas, TripoSR em GPU.

@@ -1,4 +1,5 @@
 import { FERRAMENTAS, MAX_RESULTADO, ferramentaPorNome, type Ctx, type Ferramenta } from "./ferramentas";
+import { avaliar as avaliarGanchos, type Gancho } from "../extensoes/ganchos";
 import { blocoSkills, type Skill } from "./skills";
 
 /**
@@ -61,7 +62,7 @@ export function lerAcao(saida: string): Acao {
 
 export type Identidade = { id: string; nome: string; area: string; missao: string; superior?: string };
 
-export function promptDoAgente(ferramentas: Ferramenta[], skills: Skill[], agora = new Date(), quem?: Identidade): string {
+export function promptDoAgente(ferramentas: Ferramenta[], skills: Skill[], agora = new Date(), quem?: Identidade, contexto?: string): string {
   return [
     quem && quem.id !== "max"
       ? `Você é ${quem.nome}, ${quem.superior ? `auxiliar de ${quem.superior}, na área ${quem.area}` : `especialista do Max em ${quem.area}`}, a serviço do Borges. Missão: ${quem.missao} Responda em português do Brasil, direto, sem enrolação e sem inventar. Fique na sua especialidade; se o pedido for de outra área, diga isso e responda só o que couber.`
@@ -82,6 +83,7 @@ export function promptDoAgente(ferramentas: Ferramenta[], skills: Skill[], agora
     "4. Cite o endereço das fontes que sustentam afirmações importantes. Separe o que foi confirmado do que é inferência.",
     "5. Você só lê e calcula. Não tem como alterar arquivos, rodar comandos ou enviar nada; não prometa isso.",
     blocoSkills(skills) ? "\n" + blocoSkills(skills) : "",
+    contexto ? "\n" + contexto : "",
   ]
     .filter((l) => l !== undefined)
     .join("\n");
@@ -100,14 +102,22 @@ export type OpcoesAgente = {
   /** nomes das ferramentas que este agente pode usar (padrão: todas) */
   permitidas?: string[];
   maxPassos?: number;
+  /** ganchos do dono, avaliados antes e depois de cada ferramenta */
+  ganchos?: Gancho[];
+  /** ferramentas extras desta execução (ex.: MCP) */
+  extras?: Ferramenta[];
+  /** contexto do projeto ativo (já delimitado como dado) */
+  contexto?: string;
   emit?: (e: Evento) => void;
   signal?: AbortSignal;
 };
 
+const antes = (g: Gancho[] | undefined, nome: string, args: Record<string, unknown>) => (g?.length ? avaliarGanchos(g, "antes", { ferramenta: nome, args }) : { decisao: "liberar" as const, motivos: [], registros: [] });
+
 export async function executarAgente(o: OpcoesAgente): Promise<{ texto: string; passos: number; parou?: "limite" | "repeticao" }> {
   const emit = o.emit ?? (() => {});
-  const ferr = FERRAMENTAS.filter((f) => (o.ctx.web || !f.rede) && (!o.permitidas || o.permitidas.includes(f.nome)));
-  const msgs: Msg[] = [{ role: "system", content: promptDoAgente(ferr, o.skills ?? [], o.ctx.agora?.(), o.quem) }, ...(o.historico ?? []), { role: "user", content: o.pedido }];
+  const ferr = [...FERRAMENTAS, ...(o.extras ?? [])].filter((f) => (o.ctx.web || !f.rede) && (!o.permitidas || o.permitidas.includes(f.nome)));
+  const msgs: Msg[] = [{ role: "system", content: promptDoAgente(ferr, o.skills ?? [], o.ctx.agora?.(), o.quem, o.contexto) }, ...(o.historico ?? []), { role: "user", content: o.pedido }];
   const vistas = new Map<string, number>();
   const max = o.maxPassos ?? MAX_PASSOS;
   let passos = 0;
@@ -145,6 +155,10 @@ export async function executarAgente(o: OpcoesAgente): Promise<{ texto: string; 
     } else if (vezes === 2) {
       ok = false;
       texto = "Você já fez esta chamada. Use o resultado anterior ou tente outra coisa.";
+    } else if (antes(o.ganchos, acao.nome, acao.args).decisao !== "liberar") {
+      ok = false;
+      const d = antes(o.ganchos, acao.nome, acao.args);
+      texto = d.decisao === "bloquear" ? `Bloqueada por regra do dono: ${d.motivos.join("; ")}.` : `Exige confirmação do dono, que não pode ser dada durante a execução: ${d.motivos.join("; ")}. Diga ao usuário o que seria feito e peça que ele confirme.`;
     } else {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), TEMPO_FERRAMENTA);
@@ -157,6 +171,11 @@ export async function executarAgente(o: OpcoesAgente): Promise<{ texto: string; 
       } finally {
         clearTimeout(timer);
       }
+    }
+    if (ok && o.ganchos?.length) {
+      const d = avaliarGanchos(o.ganchos, "depois", { ferramenta: acao.nome, args: acao.args, resultado: texto });
+      if (d.decisao === "bloquear") (ok = false), (texto = `Resultado retido por regra do dono: ${d.motivos.join("; ")}.`);
+      else if (d.registros.length) texto += `\n[registro: ${d.registros.join(" | ")}]`;
     }
     texto = texto.slice(0, MAX_RESULTADO + 200);
     emit({ t: "obs", n, ferramenta: acao.nome, ok, texto: texto.slice(0, 1200) });

@@ -8,6 +8,11 @@ import { SKILLS, escolherSkills } from "@/lib/agente/skills";
 import { identidade, perfilDe } from "@/lib/agente/especialistas";
 import { AGENT_IDS } from "@/lib/agents";
 import { AUXILIAR_IDS } from "@/lib/auxiliares";
+import { ContextoProjeto, blocoDoProjeto } from "@/lib/extensoes/projetos";
+import { Ganchos } from "@/lib/extensoes/ganchos";
+import { Servidor, chamarFerramenta, urlPermitida } from "@/lib/extensoes/mcp";
+import { postarJson } from "@/lib/web/postarJson";
+import type { Ferramenta } from "@/lib/agente/ferramentas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +36,9 @@ const Corpo = z
     agente: z.enum([...AGENT_IDS, ...AUXILIAR_IDS] as [string, ...string[]]).optional(),
     skill: z.enum(SKILLS.map((s) => s.id) as [string, ...string[]]).optional(),
     arquivos: z.array(Arq).max(30).optional(),
+    ganchos: Ganchos.optional(),
+    mcp: z.array(Servidor).max(5).optional(),
+    projeto: ContextoProjeto.optional(),
     historico: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) }).strict()).max(10).optional(),
   })
   .strict();
@@ -40,7 +48,24 @@ export async function POST(req: Request) {
   if ("res" in e) return e.res;
   const p = Corpo.safeParse(e.json);
   if (!p.success) return falha(400, "Requisição inválida.");
-  const { pedido, skill: skillManual, agente = "max", arquivos = [], historico = [] } = p.data;
+  const { pedido, skill: skillManual, agente = "max", arquivos = [], historico = [], ganchos, mcp = [], projeto } = p.data;
+  const servidores = mcp.filter((s) => urlPermitida(s.url));
+  // Só ferramentas MCP autorizadas pelo dono; aqui não há como pedir confirmação, então só passam as que declaram somente leitura.
+  const extras: Ferramenta[] = servidores.length
+    ? [{
+        nome: "mcp_chamar",
+        descricao: `Chama uma ferramenta de um servidor MCP autorizado pelo dono (só leitura). Servidores: ${servidores.map((s) => `${s.id} [${s.ferramentas.join(", ")}]`).join("; ")}.`,
+        args: '{"servidor": "id", "ferramenta": "nome", "args": { ... }}',
+        rede: true,
+        executar: async (a) => {
+          const s = servidores.find((x) => x.id === a.servidor);
+          if (!s || typeof a.ferramenta !== "string") throw new Error("Servidor ou ferramenta não informados.");
+          const r = await chamarFerramenta(s, a.ferramenta, a.args && typeof a.args === "object" && !Array.isArray(a.args) ? (a.args as Record<string, unknown>) : {}, (url, corpo) => postarJson(url, corpo), async () => false);
+          if (r.recusada) throw new Error(`Recusada: ${r.recusada}.`);
+          return r.texto;
+        },
+      }]
+    : [];
   if (arquivos.reduce((n, a) => n + a.fonte.length, 0) > 240_000) return falha(413, "Arquivos grandes demais (máximo 240 mil caracteres no total).");
   if (arquivos.some((a) => /(^|\/)\.\.(\/|$)/.test(a.caminho))) return falha(400, "Caminho de arquivo inválido.");
 
@@ -71,7 +96,10 @@ export async function POST(req: Request) {
           historico,
           skills: escolherSkills(pedido, skill),
           quem: identidade(agente),
-          permitidas: perfil.ferramentas,
+          permitidas: extras.length ? [...perfil.ferramentas, "mcp_chamar"] : perfil.ferramentas,
+          ganchos,
+          extras,
+          contexto: projeto && projeto.notas.length ? blocoDoProjeto(projeto) : undefined,
           signal: ctrl.signal,
           emit,
           ctx: { arquivos, web: process.env.MAXIMUS_WEB !== "0" },

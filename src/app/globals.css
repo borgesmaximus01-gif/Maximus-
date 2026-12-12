@@ -1419,3 +1419,18 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { box-shadow: 
 .grafico-lousa { margin: 0.8rem 0; max-width: 560px; }
 .grafico-lousa figcaption { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.82rem; color: var(--dim); margin-top: 0.3rem; }
 .grafico-lousa .leg { display: inline-flex; align-items: center; gap: 0.4rem; }
+
+/* Extensões do dono (projetos, ganchos, MCP, plugins) */
+.ext { border: 1px solid var(--line, #3a3426); border-radius: 8px; padding: 8px 12px; margin: 0 0 12px; }
+.ext summary { cursor: pointer; font-weight: 600; }
+.ext h4 { margin: 14px 0 6px; }
+.ext .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+.ext input, .ext select, .ext textarea { max-width: 100%; }
+.ext textarea { width: 100%; }
+
+/* ----------------------------------------------------------------- entrada do dono (portão de acesso) */
+.entrada { width: min(100%, 360px); display: grid; gap: 12px; text-align: left; }
+.entrada label { color: var(--dim); font-size: 0.85rem; }
+.entrada input { background: rgba(0, 0, 0, 0.5); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-height: 46px; color: var(--text); font: inherit; }
+.entrada input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.entrada .erro { color: var(--danger); font-size: 0.9rem; margin: 0; }

@@ -57,6 +57,8 @@ import { ligarFaiscas } from "@/lib/faisca";
 import { ATLAS_MAP } from "@/lib/atlas";
 import { CenaSchema, MAX_OBJS, casa, criar, mudar, remover } from "@/lib/studio";
 import type { PedidoCerebro } from "./Cerebro";
+import { EVENTO as EVENTO_EXT, lerProjetosArmazenados, salvarProjetosArmazenados } from "@/lib/extensoes/armazem";
+import { ativar as ativarProjeto, paraEnvio as projetoParaEnvio, type Projetos as ProjetosEstado } from "@/lib/extensoes/projetos";
 import { garantirRoteador, memoriaParaChat, type TrechoChat } from "@/lib/neural/sessao";
 import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import HudJarvis from "./HudJarvis";
@@ -122,6 +124,13 @@ const hhmm = (d = new Date()) => `${String(d.getHours()).padStart(2, "0")}:${Str
 export default function Shell() {
   const [mode, setMode] = useState<ModeId>("jarvis");
   const [perfilG, setPerfilG] = useState<PerfilId>("equilibrado");
+  const [projetosX, setProjetosX] = useState<ProjetosEstado>({ ativo: null, itens: [] });
+  useEffect(() => {
+    const ler = () => setProjetosX(lerProjetosArmazenados());
+    ler();
+    window.addEventListener(EVENTO_EXT, ler);
+    return () => window.removeEventListener(EVENTO_EXT, ler);
+  }, []);
   useEffect(() => setPerfilG(lerPerfil(aparelhoAtual())), []);
   const modeNow = mode;
   const [tab, setTab] = useState<Tab>("chat");
@@ -387,6 +396,7 @@ export default function Shell() {
         agente: escolherAgente(content, mode, state.agente),
         agenda,
         ...(trechos.length ? { memoria: trechos } : {}),
+        ...(projetoParaEnvio(lerProjetosArmazenados()) ? { projeto: projetoParaEnvio(lerProjetosArmazenados()) } : {}),
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
       };
       let reply: Msg;
@@ -982,6 +992,15 @@ export default function Shell() {
           )}
           <span className={`dot ${link}`} />
           <span>{link === "llm" ? "IA conectada" : link === "local" ? "Núcleo local" : "Pronto"}</span>
+          {projetosX.itens.length > 0 && (
+            <>
+              <label className="sr-only" htmlFor="projeto-ativo">Projeto ativo</label>
+              <select id="projeto-ativo" className="gfx" value={projetosX.ativo ?? ""} onChange={(e) => { const n = ativarProjeto(projetosX, e.target.value || null); if (salvarProjetosArmazenados(n)) setProjetosX(n); }} title="Projeto ativo: só as notas dele vão ao Max">
+                <option value="">Sem projeto</option>
+                {projetosX.itens.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}
+              </select>
+            </>
+          )}
           <label className="sr-only" htmlFor="perfil-grafico">Qualidade gráfica do 3D</label>
           <select id="perfil-grafico" className="gfx" value={perfilG} onChange={(e) => { if (ehPerfil(e.target.value)) { setPerfilG(e.target.value); salvarPerfil(e.target.value); } }} title="Qualidade gráfica do 3D (fica neste aparelho)">
             {PERFIS_IDS.map((id) => <option key={id} value={id}>{PERFIS[id].rotulo}</option>)}

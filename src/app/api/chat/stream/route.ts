@@ -5,6 +5,7 @@ import { conversarEmFluxo, llmConfig } from "@/lib/llmstream";
 import { ErroProvedor, avisoDoErro } from "@/lib/cerebroia";
 import { candidatosDeJuiz, cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, nomeReal, reunirVozes, rotearConselho, type Voz } from "@/lib/conselho";
 import { preVoo, profundidade } from "@/lib/cognicao/profundidade";
+import { ajustarHistorico, orcamentoMinimo, textoParaTarefa } from "@/lib/contexto";
 import { DICA_TAREFA, ROTULO_TAREFA, classificarTarefa, ordenarPorTarefa } from "@/lib/modelos";
 
 export const runtime = "nodejs";
@@ -70,10 +71,12 @@ export async function POST(req: Request) {
         const timer = setTimeout(() => ctrl.abort(), 110_000);
         try {
           const ultima = body.messages[body.messages.length - 1]?.content ?? "";
-          const tarefa = classificarTarefa(ultima);
-          const { conselho } = conselhoBase ? rotearConselho(conselhoBase, ultima) : { conselho: null };
-          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}` + (DICA_TAREFA[tarefa] ? `\n\n${DICA_TAREFA[tarefa]}` : "") + (preVoo(profundidade(ultima)) ? `\n\n${preVoo(profundidade(ultima))}` : "");
-          const base = [{ role: "system" as const, content: sistema }, ...body.messages];
+          const paraTarefa = textoParaTarefa(body.messages);
+          const tarefa = classificarTarefa(paraTarefa);
+          const { conselho } = conselhoBase ? rotearConselho(conselhoBase, paraTarefa) : { conselho: null };
+          const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, projeto: body.projeto, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}` + (DICA_TAREFA[tarefa] ? `\n\n${DICA_TAREFA[tarefa]}` : "") + (preVoo(profundidade(ultima)) ? `\n\n${preVoo(profundidade(ultima))}` : "");
+          const destinos = conselho ? [conselho.juiz, ...conselho.vozes, ...conselho.reservas].map((v) => v.cfg.base) : [cfg.base];
+          const base = ajustarHistorico([{ role: "system" as const, content: sistema }, ...body.messages], orcamentoMinimo(destinos));
 
           // Conselho: vários modelos respondem juntos e o juiz escreve a resposta final.
           if (conselho && deveReunir(conselho, ultima)) {
