@@ -40,4 +40,5 @@ Metas de publicação da §19 (por canal ou total) · onde estão as seis suíte
 
 ## Progresso desta thread
 - ☑ Auditoria e nove documentos (este PR).
-- Próximo: B-01, B-02.
+- ◐ B-01 portão de acesso: implementado e testado localmente (12 testes, servidor real com curl, passo no CI); **fica desligado até o dono definir `MAXIMUS_ACESSO` na Vercel** e depende de publicar (L5 não validado).
+- Próximo: B-02.

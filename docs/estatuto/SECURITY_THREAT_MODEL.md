@@ -6,7 +6,7 @@ Adversários: visitante anônimo da internet, página/documento com injeção de
 ## Achados da auditoria
 | ID | Severidade | Achado | Evidência | Correção |
 |---|---|---|---|---|
-| S-01 | **Crítica** | **Sem autenticação no servidor.** Qualquer cliente pode chamar `/api/chat`, `/api/agente`, `/api/estudio`, etc. e gastar as cotas/chaves do dono. A checagem de origem (`isSameOrigin`) é facilmente forjável fora do navegador (basta enviar `Origin` e `Host` iguais); o limite de taxa só reduz o abuso | `src/proxy.ts` (só CSP), `src/lib/security.ts#isSameOrigin`, `apiguard.ts` | Portão do dono no `proxy.ts` (cookie HMAC, Web Crypto, comparação em tempo constante, limite de tentativas); ativação por segredo da Vercel; alternativa sem código: *Vercel Authentication* na produção. Backlog B-01 |
+| S-01 | **Crítica** | **Sem autenticação no servidor.** Qualquer cliente pode chamar `/api/chat`, `/api/agente`, `/api/estudio`, etc. e gastar as cotas/chaves do dono. A checagem de origem (`isSameOrigin`) é facilmente forjável fora do navegador (basta enviar `Origin` e `Host` iguais); o limite de taxa só reduz o abuso | `src/proxy.ts` (só CSP), `src/lib/security.ts#isSameOrigin`, `apiguard.ts` | **Em PR:** portão do dono no `proxy.ts` (cookie HMAC, Web Crypto, comparação em tempo constante, limite de tentativas); ativação por segredo da Vercel; alternativa sem código: *Vercel Authentication* na produção. Backlog B-01 |
 | S-02 | Alta | Sem MFA, sem sessões revogáveis, sem trilha de auditoria de acesso | — | B-01 (segundo fator por TOTP no portão) |
 | S-03 | Alta | Sem teto de orçamento no caminho interativo (só o ciclo tem cotas) | `ciclo/tipos.ts` vs rotas | B-02 |
 | S-04 | Média | Sem botão de emergência (parar agentes, revogar sessões, suspender integrações) | — | B-09 |
@@ -20,3 +20,6 @@ CSP com nonce, Trusted Types, HSTS, cabeçalhos em `next.config.ts`; limites de 
 
 ## Regras de projeto
 Sem criptografia própria; sem segredo no código/logs/commits; dados pessoais (Reflexões) **não** vão a modelos externos sem opt-in explícito por sessão; robots.txt não é segurança; agentes não alteram as próprias permissões.
+
+## Ativar o portão (B-01)
+Na Vercel (Settings → Environment Variables), crie `MAXIMUS_ACESSO` com uma senha de **16 ou mais caracteres** (sem ela, o portão fica desligado e o app abre como antes; com senha curta, tudo fica fechado de propósito). Publique. Para revogar todas as sessões na hora (botão de emergência): troque a senha ou defina `MAXIMUS_ACESSO_EPOCA` com outro valor. Limites conhecidos: tentativas limitadas por instância serverless (a senha longa é a barreira principal); sem MFA ainda (S-02); requisições de pré-busca do Next ficam fora do proxy e só devolvem o invólucro estático do app, cujo código já é público.

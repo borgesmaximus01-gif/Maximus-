@@ -1,10 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE_SESSAO, caminhoAberto, estadoDoPortao, sessaoValida } from "./lib/acesso";
 
 /**
  * Proxy (antigo middleware): gera um nonce por requisição e aplica a CSP.
  * Os demais cabeçalhos de segurança estão em next.config.ts.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  // Portão de acesso do dono (Estatuto §61): com MAXIMUS_ACESSO definida, nada abre sem sessão válida. Rotas /api recebem 401; páginas vão para /acesso.
+  if (estadoDoPortao().ativo) {
+    const { pathname } = request.nextUrl;
+    if (!caminhoAberto(pathname) && !(await sessaoValida(request.cookies.get(COOKIE_SESSAO)?.value))) {
+      const sem = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+      if (pathname.startsWith("/api/")) return NextResponse.json({ error: "Acesso restrito ao proprietário." }, { status: 401, headers: sem });
+      return NextResponse.redirect(new URL("/acesso", request.url), { status: 303, headers: sem });
+    }
+  }
   const nonce = btoa(crypto.randomUUID());
   const isDev = process.env.NODE_ENV === "development";
 
