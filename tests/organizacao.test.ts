@@ -121,3 +121,35 @@ describe("persona", () => {
     expect(buildSystemPrompt("jarvis", undefined, undefined, { agente: "maestro" })).not.toContain("Conduta do Max");
   });
 });
+
+import { executarEquipe } from "@/lib/organizacao/execucao";
+describe("executarEquipe", () => {
+  const montar = (cumprir: Executor) => {
+    const todas: Ordem[] = [];
+    const pai: Ordem = { ...novaOrdem("magno", "Consolide a análise de nicho"), id: "pai" };
+    todas.push(pai);
+    const salvar = (o: Ordem) => { const i = todas.findIndex((x) => x.id === o.id); i >= 0 ? (todas[i] = o) : todas.push(o); };
+    return { todas, pai, deps: { cumprir, salvar, agora: () => 5000 }, criar: salvar };
+  };
+  it("filhos executam, mãe aguarda e depois consolida com os resultados como dado", async () => {
+    const vistos: string[] = [];
+    const { todas, pai, deps, criar } = montar(async (ag, p) => { vistos.push(`${ag}:${p.includes("Resultados das delegações") ? "ctx" : "-"}`); return { entrega: longo + ag, fonte: "local" }; });
+    const r = await executarEquipe(pai, [{ agente: "apogeu", pedido: "Posicione a oferta" }, { agente: "colosso", pedido: "Esboce o produto" }], () => todas, criar, deps);
+    expect(faseDe(r)).toBe("concluida");
+    expect(vistos).toEqual(["apogeu:-", "colosso:-", "magno:ctx"]);
+    expect(todas.filter((o) => o.pai === "pai")).toHaveLength(2);
+  });
+  it("delegação fora do escopo bloqueia a mãe sem executar nada", async () => {
+    let chamou = false;
+    const { todas, pai, deps, criar } = montar(async () => { chamou = true; return { entrega: longo, fonte: "local" }; });
+    const r = await executarEquipe(pai, [{ agente: "rocky", pedido: "Monte treino" }], () => todas, criar, deps);
+    expect(faseDe(r)).toBe("bloqueada");
+    expect(chamou).toBe(false);
+  });
+  it("filho bloqueado bloqueia a mãe", async () => {
+    const { todas, pai, deps, criar } = montar(async (ag) => { if (ag === "apogeu") throw new Error("rede"); return { entrega: longo, fonte: "local" }; });
+    const r = await executarEquipe(pai, [{ agente: "apogeu", pedido: "Posicione a oferta" }], () => todas, criar, deps);
+    expect(faseDe(r)).toBe("bloqueada");
+    expect(r.motivoBloqueio).toContain("Apogeu");
+  });
+});

@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { contratoDe } from "@/lib/organizacao/contrato";
 import { ehNomeado, estadoComRevisoes, faseDe, indicadores, type EstadoAgente } from "@/lib/organizacao/fila";
-import { executarOrdem } from "@/lib/organizacao/execucao";
+import { executarEquipe, executarOrdem, type Sub } from "@/lib/organizacao/execucao";
 import { cumprirOrdem, novaOrdem, inserirOrdem, ordensDe, substituirOrdem } from "@/lib/ordens";
 import { AGENTS } from "@/lib/agents";
 import type { State } from "@/lib/store";
+import type { Ordem } from "@/lib/ordemTipos";
 import css from "./Escritorio.module.css";
 
 const ESTADO: Record<EstadoAgente, string> = { disponivel: "disponível", planejando: "planejando", executando: "executando", aguardando: "aguardando dependência", revisando: "revisando", concluido: "concluído", bloqueado: "bloqueado" };
@@ -20,6 +21,9 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
   const c = contratoDe(id);
   const [texto, setTexto] = useState("");
   const [critica, setCritica] = useState(false);
+  const [equipe, setEquipe] = useState<Sub[]>([]);
+  const [alvo, setAlvo] = useState("");
+  const [tarefa, setTarefa] = useState("");
   if (!c) return null;
   const ordens = ordensDe(state);
   const ind = indicadores(id, ordens);
@@ -39,6 +43,23 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
         const r = await cumprirOrdem(agente, pedido, state, hojeIso, agora.getHours() * 60 + agora.getMinutes(), 300);
         return r;
       },
+    }).catch(() => undefined);
+  };
+
+  const executarTime = () => {
+    const t = texto.trim();
+    if (t.length < 3 || !equipe.length) return;
+    const pai: Ordem = { ...novaOrdem(id, t), de: "dono" };
+    onChange((s) => inserirOrdem(s, pai));
+    setTexto("");
+    setEquipe([]);
+    const agora = new Date();
+    // as subordens e a mãe vão sendo gravadas no estado; a lista atual para as regras de ciclo é mantida em memória
+    const vivas: Ordem[] = [pai, ...ordens];
+    const salvar = (x: Ordem) => { const i = vivas.findIndex((y) => y.id === x.id); if (i >= 0) vivas[i] = x; else vivas.unshift(x); onChange((s) => substituirOrdem(s, x)); };
+    void executarEquipe(pai, equipe, () => vivas, salvar, {
+      salvar,
+      cumprir: (agente, pedido) => cumprirOrdem(agente, pedido, state, hojeIso, agora.getHours() * 60 + agora.getMinutes(), 300),
     }).catch(() => undefined);
   };
 
@@ -74,6 +95,19 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
         </form>
       ) : (
         <p className="note">Auxiliar: recebe trabalho de {AGENTS[c.superior ?? ""]?.name}. Delegue ao superior.</p>
+      )}
+      {nomeado && c.delegaPara.length > 0 && (
+        <div className={css.form}>
+          <p className="note">Delegação em equipe: {c.nome} reparte a ordem acima, espera as entregas e consolida (só ao escopo do cargo: {c.delegaPara.length} destino(s)).</p>
+          <select value={alvo} onChange={(e) => setAlvo(e.target.value)} aria-label="Delegar a">
+            <option value="">Escolha o destino</option>
+            {c.delegaPara.map((x) => <option key={x} value={x}>{contratoDe(x)?.nome ?? x}</option>)}
+          </select>
+          <input value={tarefa} onChange={(e) => setTarefa(e.target.value)} maxLength={300} placeholder="Tarefa para o destino" aria-label="Tarefa delegada" />
+          <button type="button" className="ghost" disabled={!alvo || tarefa.trim().length < 3 || equipe.length >= 3} onClick={() => { setEquipe((q) => [...q, { agente: alvo, pedido: tarefa.trim() }]); setTarefa(""); }}>Adicionar à equipe</button>
+          {equipe.length > 0 && <ul className="note">{equipe.map((q, i) => <li key={i}>{contratoDe(q.agente)?.nome}: {q.pedido}</li>)}</ul>}
+          <button type="button" className="ask" disabled={!equipe.length || texto.trim().length < 3} onClick={executarTime}>Executar equipe (usa a ordem digitada acima)</button>
+        </div>
       )}
       <button type="button" className="ask" onClick={() => onFalar(id)}>Falar com {c.nome}</button>
     </div>
