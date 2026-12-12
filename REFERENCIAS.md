@@ -113,3 +113,7 @@ Implementadas do zero a partir de ideias publicadas; nenhum código ou peso de t
 | @mediapipe/tasks-vision (WebAssembly copiado para `public/mediapipe/wasm` no build) e modelo `gesture_recognizer.task` | Apache-2.0 |
 | vitest, typescript, @types/* | MIT / Apache-2.0 |
 | axe-core (só desenvolvimento) | MPL-2.0 |
+
+## Componente de interface de terceiros (affectUI)
+
+`src/components/externos/affectui/tool-call-card.tsx` vem de `flohoeller/affectui` (MIT, © 2026 Florian Höller), item gratuito `tool-call-card`, copiado sem mudar a lógica; o aviso de licença está em `LICENSE-affectui.txt` na mesma pasta. A adaptação à paleta do MAXIMUS fica em `src/components/ChamadaFerramenta.tsx`. Avaliação completa dos demais candidatos: `docs/AVALIACAO-REFERENCIAS.md`.
