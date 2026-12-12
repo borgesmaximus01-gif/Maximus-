@@ -23,7 +23,7 @@ function referencia(t: NoPlano[]) {
   return { prof, fim, duracao: Math.max(0, ...fim.values()) };
 }
 
-function conferirPlano(t: NoPlano[], r: ResultadoPlano, esperadoErro?: ResultadoPlano["erro"]) {
+export function conferirPlano(t: NoPlano[], r: ResultadoPlano, esperadoErro?: ResultadoPlano["erro"]) {
   if (esperadoErro) return veredito(!r.ok && r.erro === esperadoErro && r.ordem.length === 0, [`esperava erro ${esperadoErro}, veio ${r.ok ? "plano válido" : r.erro}`], { declarouSucesso: r.ok });
   const falhas: string[] = [];
   if (!r.ok) falhas.push(`plano válido recusado (${r.erro})`);
