@@ -10,6 +10,7 @@ const REGISTRO_MEDIDO = lerRegistro(medidas);
 import { conversarEmFluxo, llmConfig, type Cfg } from "./llmstream";
 import { comAmostragem, perfilDe } from "./parametros";
 import { montarTrio1T } from "./trio1t";
+import { H_REGIME, lerRegime } from "./regime";
 
 /**
  * Conselho de IAs: vários modelos (Nemotron, Kimi, Ling, GPT-OSS, Gemini…) respondem à mesma pergunta ao mesmo tempo
@@ -154,7 +155,8 @@ export function cabecalhoDoConselho(c: Conselho, so?: { membros?: Membro[]; juiz
 /** Cabeçalhos de IA de qualquer pedido: o conselho, se houver; senão o cérebro de um modelo só; senão nada. */
 export function cabecalhosIA(): Record<string, string> {
   const c = lerConselho();
-  return c ? cabecalhoDoConselho(c) : cabecalhosCerebro();
+  const regime = lerRegime();
+  return { ...(c ? cabecalhoDoConselho(c) : cabecalhosCerebro()), ...(regime === "inteligente" ? {} : { [H_REGIME]: regime }) };
 }
 /** Há alguma IA externa configurada neste aparelho (conselho ou um modelo só)? */
 export const temIA = () => lerConselho() !== null || lerCerebro() !== null;
