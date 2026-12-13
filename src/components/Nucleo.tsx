@@ -7,9 +7,10 @@ import { contestar, type ResultadoContestacao } from "@/lib/nucleo/contestador";
 import { avaliar, coletar, resumo, type Item } from "@/lib/nucleo/diagnostico";
 import { exportar, guardarRetomada, importar, lerRetomada, type Retomada } from "@/lib/nucleo/continuidade";
 import { isoDia } from "@/lib/nucleo/armazem";
+import { META, linhas, resumir, type NoAparelho, type NoServidor } from "@/lib/nucleo/capacidade";
 
-type Sub = "decisoes" | "reflexoes" | "contestador" | "diagnostico" | "continuidade";
-const SUBS: [Sub, string][] = [["decisoes", "Decisões"], ["reflexoes", "Reflexões"], ["contestador", "Contestador"], ["diagnostico", "Autodiagnóstico"], ["continuidade", "Continuidade"]];
+type Sub = "decisoes" | "reflexoes" | "contestador" | "diagnostico" | "capacidade" | "continuidade";
+const SUBS: [Sub, string][] = [["decisoes", "Decisões"], ["reflexoes", "Reflexões"], ["contestador", "Contestador"], ["diagnostico", "Autodiagnóstico"], ["capacidade", "Capacidade"], ["continuidade", "Continuidade"]];
 const hoje = () => isoDia(new Date());
 const mais = (dias: number) => { const d = new Date(); d.setDate(d.getDate() + dias); return isoDia(d); };
 
@@ -24,6 +25,7 @@ export default function Nucleo() {
       {sub === "reflexoes" && <Reflexoes />}
       {sub === "contestador" && <Contestador />}
       {sub === "diagnostico" && <Diagnostico />}
+      {sub === "capacidade" && <Capacidade />}
       {sub === "continuidade" && <Continuidade />}
     </div>
   );
@@ -141,6 +143,52 @@ function Diagnostico() {
       <button type="button" className="ask" onClick={() => void rodar()} disabled={busy}>{busy ? "Medindo…" : "Medir de novo"}</button>
       {r && <p role="status">{r.ok} ok · {r.atencao} atenção · {r.falha} falha · {r.desconhecido} sem dado</p>}
       <ul>{(itens ?? []).map((i) => (<li key={i.id}><b>{i.nome}</b> — {ROT[i.situacao]}: {i.detalhe}{i.sugestao ? <><br /><small>Sugestão: {i.sugestao}</small></> : null}</li>))}</ul>
+    </section>
+  );
+}
+
+function Capacidade() {
+  const [serv, setServ] = useState<NoServidor | null>(null);
+  const [ap, setAp] = useState<NoAparelho | null>(null);
+  const [feito, setFeito] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const medir = async () => {
+    setBusy(true);
+    const t0 = performance.now();
+    let s: NoServidor | null = null;
+    let lat: number | null = null;
+    try {
+      const r = await fetch("/api/capacidade", { cache: "no-store" });
+      if (r.ok) { s = ((await r.json()) as { servidor: NoServidor }).servidor; lat = Math.round(performance.now() - t0); }
+    } catch { /* sem resposta */ }
+    const nav = navigator as Navigator & { deviceMemory?: number };
+    let usado: number | null = null; let cota: number | null = null;
+    try { const e = await navigator.storage?.estimate?.(); if (e?.quota) { cota = Math.round(e.quota / 1e6); usado = Math.round((e.usage ?? 0) / 1e6); } } catch { /* sem estimate */ }
+    let gpu: string | null = null;
+    try {
+      const gl = document.createElement("canvas").getContext("webgl");
+      const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+      gpu = gl ? String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : null;
+    } catch { /* sem WebGL */ }
+    const b0 = performance.now(); let acc = 0; for (let i = 0; i < 5_000_000; i++) acc += i % 7; const bench = acc >= 0 ? Math.round(performance.now() - b0) : null;
+    setServ(s);
+    setAp({ origem: "aparelho", nucleos: nav.hardwareConcurrency ?? null, ramGiB: nav.deviceMemory ?? null, usadoMB: usado, cotaMB: cota, gpu, benchMs: bench, latenciaApiMs: lat });
+    setFeito(true); setBusy(false);
+  };
+  useEffect(() => { void medir(); }, []);
+  const rs = feito ? resumir({ servidor: serv, aparelho: ap }) : null;
+  return (
+    <section className="sub" aria-label="Capacidade real">
+      <h3 className="h3">Capacidade real</h3>
+      <p className="note">Metas do projeto: {META.ramGiB} GiB de RAM utilizável e {META.discoGB} GB de armazenamento útil, sem custo. Aqui aparece só o que foi medido agora; nada é contado se não estiver provisionado.</p>
+      <button type="button" className="ask" onClick={() => void medir()} disabled={busy}>{busy ? "Medindo…" : "Medir de novo"}</button>
+      {rs && (
+        <p role="status">
+          Meta de RAM: {rs.atingeRam ? "um nó medido alcança" : `não atingida (maior nó medido: ${rs.ramMedidaGiB} GiB; nós distintos não somam)`}. Meta de disco: não atingida (nenhum disco persistente medido; maior volume visto, efêmero: {rs.discoMedidoGB} GB).
+        </p>
+      )}
+      <ul>{feito && linhas(serv, ap).map((l) => (<li key={l.nome}><b>{l.nome}</b> — {l.valor}{l.origem === "nao-medido" ? " (não medido)" : ""}</li>))}</ul>
+      {rs && <ul>{rs.avisos.map((a) => (<li key={a}><small>{a}</small></li>))}</ul>}
     </section>
   );
 }

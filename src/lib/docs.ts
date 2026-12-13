@@ -3,23 +3,25 @@
  * Nada sai daqui até o usuário pedir uma pergunta sobre um trecho. Este módulo é puro (validação, divisão e busca).
  */
 export const DOC_LIMITS = { textBytes: 2 * 1024 * 1024, pdfBytes: 20 * 1024 * 1024, maxText: 3_000_000, maxPages: 500, maxDocs: 200, passage: 700 } as const;
-export const DOC_EXT = /\.(txt|md|markdown|pdf)$/i;
+export const DOC_EXT = /\.(txt|md|markdown|pdf|docx|epub|zip|png|jpe?g|webp)$/i;
 
-export type Doc = { id: string; nome: string; tipo: "txt" | "md" | "pdf"; texto: string; paginas?: number; criado: number };
+export type Secao = { rotulo: string; inicio: number };
+/** `secoes` marca onde começa cada página (PDF) ou capítulo (EPUB) dentro de `texto`, para citar a localização. */
+export type Doc = { id: string; nome: string; tipo: "txt" | "md" | "pdf" | "docx" | "epub" | "img"; texto: string; paginas?: number; secoes?: Secao[]; /** confiança média do OCR (0–100), quando o texto veio de imagem */ ocr?: number; criado: number };
 
 export const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Valida o arquivo ANTES de ler. Devolve a mensagem de erro, ou null se pode seguir. */
 export function validarArquivo(nome: string, bytes: number, total: number): string | null {
-  if (!DOC_EXT.test(nome)) return "Formato não aceito. Use .txt, .md ou .pdf.";
+  if (!DOC_EXT.test(nome)) return "Formato não aceito. Use .txt, .md, .pdf, .docx, .epub, .zip ou imagem (.png, .jpg, .webp).";
   if (total >= DOC_LIMITS.maxDocs) return `Limite de ${DOC_LIMITS.maxDocs} documentos atingido.`;
-  const pdf = /\.pdf$/i.test(nome);
+  const pdf = /\.(pdf|docx|epub|zip|png|jpe?g|webp)$/i.test(nome);
   if (bytes === 0) return "O arquivo está vazio.";
   if (bytes > (pdf ? DOC_LIMITS.pdfBytes : DOC_LIMITS.textBytes)) return `Arquivo grande demais (máximo ${pdf ? "20" : "2"} MB).`;
   return null;
 }
 
-export const tipoDe = (nome: string): Doc["tipo"] => (/\.pdf$/i.test(nome) ? "pdf" : /\.(md|markdown)$/i.test(nome) ? "md" : "txt");
+export const tipoDe = (nome: string): Doc["tipo"] => (/\.pdf$/i.test(nome) ? "pdf" : /\.docx$/i.test(nome) ? "docx" : /\.epub$/i.test(nome) ? "epub" : /\.(png|jpe?g|webp)$/i.test(nome) ? "img" : /\.(md|markdown)$/i.test(nome) ? "md" : "txt");
 
 /** Tira caracteres de controle e de direção (bidi), preservando quebras de linha e tabs. */
 export function limparTexto(t: string): string {
@@ -50,7 +52,7 @@ export function dividir(texto: string, tam: number = DOC_LIMITS.passage): string
   return out;
 }
 
-export type Trecho = { docId: string; doc: string; texto: string; score: number };
+export type Trecho = { docId: string; doc: string; texto: string; score: number; local?: string };
 
 /** Busca por termos (sem acento). Pontua por termos distintos presentes e repetições; exige todos os termos longos. */
 export function buscarTrechos(docs: Doc[], q: string, max = 8): Trecho[] {
@@ -58,7 +60,10 @@ export function buscarTrechos(docs: Doc[], q: string, max = 8): Trecho[] {
   if (!termos.length) return [];
   const achados: Trecho[] = [];
   for (const d of docs) {
-    for (const p of dividir(d.texto)) {
+    const blocos: { t: string; local?: string }[] = d.secoes?.length
+      ? d.secoes.map((sc, i) => ({ t: d.texto.slice(sc.inicio, d.secoes![i + 1]?.inicio ?? d.texto.length), local: sc.rotulo }))
+      : [{ t: d.texto }];
+    for (const bl of blocos) for (const p of dividir(bl.t)) {
       const n = norm(p);
       let score = 0;
       let distintos = 0;
@@ -71,7 +76,7 @@ export function buscarTrechos(docs: Doc[], q: string, max = 8): Trecho[] {
           i = n.indexOf(t, i + t.length);
         }
       }
-      if (distintos === termos.length || (termos.length > 2 && distintos >= termos.length - 1)) achados.push({ docId: d.id, doc: d.nome, texto: p, score: score + distintos * 5 });
+      if (distintos === termos.length || (termos.length > 2 && distintos >= termos.length - 1)) achados.push({ docId: d.id, doc: d.nome, texto: p, score: score + distintos * 5, ...(bl.local ? { local: bl.local } : {}) });
     }
   }
   return achados.sort((a, b) => b.score - a.score).slice(0, max);
@@ -118,7 +123,7 @@ const tx = async <T,>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 const DocOk = (d: unknown): d is Doc => {
   if (!d || typeof d !== "object") return false;
   const x = d as Record<string, unknown>;
-  return typeof x.id === "string" && /^[a-z0-9-]{6,40}$/.test(x.id) && typeof x.nome === "string" && typeof x.texto === "string" && ["txt", "md", "pdf"].includes(x.tipo as string) && typeof x.criado === "number";
+  return typeof x.id === "string" && /^[a-z0-9-]{6,40}$/.test(x.id) && typeof x.nome === "string" && typeof x.texto === "string" && ["txt", "md", "pdf", "docx", "epub", "img"].includes(x.tipo as string) && typeof x.criado === "number";
 };
 export const listarDocs = async (): Promise<Doc[]> => {
   const todos = (await tx("readonly", (s) => s.getAll())) as unknown[];
@@ -129,7 +134,7 @@ export const apagarDoc = (id: string) => tx("readwrite", (s) => s.delete(id));
 export const novoId = () => `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /* ------------------------------------------------------------ PDF (pdf.js, servido do próprio site) */
-export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; paginas: number }> {
+export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; paginas: number; secoes: Secao[] }> {
   const base = location.origin;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const lib: any = await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ `${base}/vendor/pdf.min.js`);
@@ -148,6 +153,7 @@ export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; 
   try {
     const doc = await task.promise;
     const paginas: string[] = [];
+    const secoes: Secao[] = [];
     let tam = 0;
     for (let n = 1; n <= Math.min(doc.numPages, DOC_LIMITS.maxPages) && tam < DOC_LIMITS.maxText; n++) {
       const page = await doc.getPage(n);
@@ -155,13 +161,14 @@ export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; 
       let t = "";
       for (const it of tc.items as { str?: string; hasEOL?: boolean }[]) if (typeof it.str === "string") t += it.str + (it.hasEOL ? "\n" : "");
       page.cleanup();
-      t = t.replace(/[ \t]+\n/g, "\n").replace(/([^.!?:;\n])\n(?=\S)/g, "$1 ").trim();
+      t = limparTexto(t.replace(/[ \t]+\n/g, "\n").replace(/([^.!?:;\n])\n(?=\S)/g, "$1 ").trim());
       if (t) {
+        secoes.push({ rotulo: `p. ${n}`, inicio: tam });
         paginas.push(t);
-        tam += t.length;
+        tam += t.length + 2;
       }
     }
-    return { texto: limparTexto(paginas.join("\n\n")), paginas: doc.numPages };
+    return { texto: limparTexto(paginas.join("\n\n")), paginas: doc.numPages, secoes };
   } finally {
     task.destroy();
   }
