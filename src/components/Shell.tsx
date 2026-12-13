@@ -78,6 +78,7 @@ import { estilo } from "@/lib/estilo";
 import { PERFIS, PERFIS_IDS, aparelhoAtual, ehPerfil, lerPerfil, salvarPerfil, type PerfilId } from "@/lib/perfilGrafico";
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
+import { buscar as buscarMem, ler as lerMem, paraPrompt, podarExpirados as podarExp } from "@/lib/memoriaMax";
 
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
@@ -387,7 +388,9 @@ export default function Shell() {
         .map((t) => ({ texto: t.texto, data: t.data, ...(t.hora ? { hora: t.hora } : {}) }));
       const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
       // Memória do usuário (documentos e páginas lidas): só segue se ele ligou a opção ou pediu "perguntar com isso".
-      const trechos = memoriaExtra ?? memoriaParaChat(content);
+      // Memória estruturada do Max: itens pessoais nunca seguem sozinhos; os demais só se a pergunta combinar.
+      const doMax = paraPrompt(buscarMem(podarExp(lerMem()).filter((i) => i.categoria !== "pessoal"), { consulta: content, leitor: escolherAgente(content, mode, state.agente), max: 3 }));
+      const trechos = [...(memoriaExtra ?? memoriaParaChat(content)), ...doMax].slice(0, 6);
       if (trechos.length) setToast({ msg: `Memória: enviei ${trechos.length} trecho${trechos.length > 1 ? "s" : ""} seu${trechos.length > 1 ? "s" : ""} junto com esta pergunta.` });
       const payload = {
         mode,
