@@ -7,18 +7,20 @@ import { imagemSegura, lerConexoes, mudarConexoes, novoEstado, retorno } from ".
  * o retorno <site>/conectar, ativa a "YouTube Data API v3" e cola o Client ID.
  */
 export const ESCOPOS_GOOGLE = ["https://www.googleapis.com/auth/youtube.readonly"];
+/** Escopos extras, só leitura, pedidos apenas quando o dono marca "trazer minhas coisas" (Gmail, Agenda, Drive). */
+export const ESCOPOS_MINHAS_COISAS = ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/calendar.readonly", "https://www.googleapis.com/auth/drive.readonly"];
 const API = "https://www.googleapis.com/youtube/v3";
 const HOSTS_IMG = ["ytimg.com", "ggpht.com", "googleusercontent.com"];
 
-export function urlLoginGoogle(clientId: string, estado: string, redirect: string): string {
+export function urlLoginGoogle(clientId: string, estado: string, redirect: string, minhasCoisas = false): string {
   const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
-  u.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: "token", scope: ESCOPOS_GOOGLE.join(" "), include_granted_scopes: "true", state: estado, prompt: "select_account" }).toString();
+  u.search = new URLSearchParams({ client_id: clientId, redirect_uri: redirect, response_type: "token", scope: [...ESCOPOS_GOOGLE, ...(minhasCoisas ? ESCOPOS_MINHAS_COISAS : [])].join(" "), include_granted_scopes: "true", state: estado, prompt: "select_account" }).toString();
   return u.href;
 }
 
-export function entrarGoogle(clientId: string) {
+export function entrarGoogle(clientId: string, minhasCoisas = false) {
   mudarConexoes((c) => ({ ...c, google: { clientId } }));
-  location.assign(urlLoginGoogle(clientId, novoEstado("google"), retorno()));
+  location.assign(urlLoginGoogle(clientId, novoEstado("google"), retorno(), minhasCoisas));
 }
 
 /** Lê o fragmento devolvido pelo Google. */

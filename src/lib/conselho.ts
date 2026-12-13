@@ -236,8 +236,9 @@ export function conselhoDoAmbiente(env: Record<string, string | undefined> = pro
     const v = env[ENV_CHAVE[p] ?? ""]?.trim();
     if (v && chaveRe.test(v)) chaves[p] = v;
   }
-  // MAXIMUS_TRIO_1T=1: três modelos de ~1T de famílias diferentes + o resto, com juiz de família distinta (src/lib/trio1t.ts)
-  const trio = env.MAXIMUS_TRIO_1T === "1" ? montarTrio1T(chaves) : null;
+  // Padrão (pedido do dono): três modelos de ~1T de famílias diferentes + o resto, com juiz de família distinta (src/lib/trio1t.ts).
+  // MAXIMUS_TRIO_1T=0 volta ao conselho antigo.
+  const trio = env.MAXIMUS_TRIO_1T !== "0" ? montarTrio1T(chaves) : null;
   const membros = trio ? trio.membros : montarCompleto(chaves);
   const juizM = (trio && trio.juiz) || JUIZ_PREF.find((m) => chaves[m.p]) || membros[0];
   if (!juizM) return null;
@@ -251,6 +252,37 @@ export function conselhoDoAmbiente(env: Record<string, string | undefined> = pro
   }
   const auxM = AUX_PREF.find((m) => chaves[m.p]);
   return { vozes, juiz, sempre: env.MAXIMUS_CONSELHO_SEMPRE === "1", debate: env.MAXIMUS_DEBATE === "1", reservas: [], rotear: env.MAXIMUS_ROTEAR !== "0", auxiliar: (auxM && voz(auxM.p, auxM.m, chaves[auxM.p]!)) || undefined, origem: "ambiente" };
+}
+
+/** Todos os Nemotron que o Maximus sabe chamar, em ordem de preferência (uma voz por modelo, não por provedor). */
+export const NEMOTRONS: Membro[][] = [
+  [{ p: "openrouter", m: "nvidia/nemotron-3-ultra-550b-a55b:free" }, { p: "nvidia", m: "nvidia/nemotron-3-ultra-550b-a55b" }],
+  [{ p: "openrouter", m: "nvidia/nemotron-3-super-120b-a12b:free" }, { p: "nvidia", m: "nvidia/nemotron-3-super-120b-a12b" }],
+];
+export const MAX_FULLPOWER = 8;
+
+/**
+ * Full Power do servidor: o trio de ~1T + TODOS os Nemotron com chave + o resto do conselho, com debate.
+ * Só entra quem tem chave; nada é simulado. Limite de MAX_FULLPOWER vozes para não estourar cota nem tempo.
+ */
+export function conselhoFullPower(env: Record<string, string | undefined> = process.env): ConselhoServidor | null {
+  const base = conselhoDoAmbiente({ ...env, MAXIMUS_TRIO_1T: "1" });
+  if (!base) return null;
+  const vozes = [...base.vozes];
+  const tem = (m: string) => vozes.some((v) => v.m === m);
+  for (const alternativas of NEMOTRONS) {
+    if (vozes.length >= MAX_FULLPOWER) break;
+    if (alternativas.some((a) => tem(a.m))) continue;
+    for (const a of alternativas) {
+      const k = env[ENV_CHAVE[a.p] ?? ""]?.trim();
+      const v = k && chaveRe.test(k) ? voz(a.p, a.m, k) : null;
+      if (v) {
+        vozes.push(v);
+        break;
+      }
+    }
+  }
+  return { ...base, vozes, sempre: true, debate: true, rotear: false };
 }
 
 /**

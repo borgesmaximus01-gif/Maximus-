@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conselhoDoAmbiente, rotearConselho } from "@/lib/conselho";
+import { MAX_FULLPOWER, conselhoDoAmbiente, conselhoFullPower, rotearConselho } from "@/lib/conselho";
 import { familia } from "@/lib/modelos";
 import { PERFIS_PADRAO, comAmostragem, perfilDe } from "@/lib/parametros";
 import { MODELOS_1T, montarTrio1T } from "@/lib/trio1t";
@@ -31,12 +31,26 @@ describe("trio de modelos de ~1T", () => {
     expect(t.membros).toEqual([]);
     expect(t.faltam.length).toBe(MODELOS_1T.length);
   });
-  it("o conselho do ambiente usa o trio só quando MAXIMUS_TRIO_1T=1", () => {
+  it("o conselho do ambiente usa o trio por padrão; MAXIMUS_TRIO_1T=0 desliga", () => {
     const env = { OPENROUTER_API_KEY: OR, NVIDIA_API_KEY: NV, GROQ_API_KEY: GQ };
     const com = conselhoDoAmbiente({ ...env, MAXIMUS_TRIO_1T: "1" })!;
     expect(com.vozes.slice(0, 3).map((v) => familia(v.m))).toEqual(["kimi", "ling", "deepseek"]);
     expect(com.juiz.m).toBe("openai/gpt-oss-120b");
-    expect(conselhoDoAmbiente(env)!.vozes.map((v) => v.m)).not.toEqual(com.vozes.map((v) => v.m));
+    expect(conselhoDoAmbiente(env)!.vozes.map((v) => v.m)).toEqual(com.vozes.map((v) => v.m));
+    expect(conselhoDoAmbiente({ ...env, MAXIMUS_TRIO_1T: "0" })!.vozes.map((v) => v.m)).not.toEqual(com.vozes.map((v) => v.m));
+  });
+  it("Full Power junta o trio de 1T e todos os Nemotron com chave, com debate e sem cortar vozes", () => {
+    const fp = conselhoFullPower({ OPENROUTER_API_KEY: OR, NVIDIA_API_KEY: NV, GROQ_API_KEY: GQ })!;
+    const ms = fp.vozes.map((v) => v.m);
+    expect(ms.slice(0, 3).map((m) => familia(m))).toEqual(["kimi", "ling", "deepseek"]);
+    expect(ms.some((m) => m.includes("nemotron-3-ultra"))).toBe(true);
+    expect(ms.some((m) => m.includes("nemotron-3-super"))).toBe(true);
+    expect(fp.vozes.length).toBeLessThanOrEqual(MAX_FULLPOWER);
+    expect(fp).toMatchObject({ sempre: true, debate: true, rotear: false });
+    // sem chave nenhuma, não inventa conselho
+    expect(conselhoFullPower({})).toBeNull();
+    // só NVIDIA: entra o que a NVIDIA serve, nada de OpenRouter
+    expect(conselhoFullPower({ NVIDIA_API_KEY: NV })!.vozes.every((v) => v.p === "nvidia")).toBe(true);
   });
 });
 

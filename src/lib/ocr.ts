@@ -2,6 +2,7 @@
  * OCR no navegador (Tesseract, Apache-2.0), servido do próprio site: motor WASM + dados "tessdata_fast" de português
  * e inglês em /vendor/ocr. Nada é enviado para fora; roda em Web Worker. Só no navegador.
  */
+import { binarizar, escalaOcr, limparRuido, limparSaidaOcr, textoDeTsv } from "./ocrPre";
 export const OCR = { maxPaginas: 30, escala: 2, idiomas: ["por", "eng"], confMin: 35 } as const;
 
 type Progresso = (info: { etapa: string; fracao: number }) => void;
@@ -20,6 +21,7 @@ async function trabalhador(onp?: Progresso): Promise<Worker> {
         workerPath: `${base}/worker.min.js`,
         corePath: `${base}/${typeof WebAssembly === "object" && (await simd()) ? "tesseract-core-simd-lstm.wasm.js" : "tesseract-core-lstm.wasm.js"}`,
         langPath: base,
+        cachePath: "maximus-ocr-v2-best-por", // troca de modelo invalida o cache antigo do navegador
         workerBlobURL: false,
         gzip: true,
         logger: (m: { status: string; progress: number }) => onpRef?.({ etapa: m.status, fracao: m.progress }),
@@ -50,10 +52,47 @@ export function filtrarPorConfianca(palavras: { text: string; confidence: number
   return { texto: ok.map((w) => w.text).join(" "), confianca: Math.round(media) };
 }
 
+/**
+ * Duas versões da imagem, ampliadas para ~300 dpi: (A) só em cinza, deixando a binarização para o próprio Tesseract;
+ * (B) ampliada → mediana 3×3 (tira pontos de ruído) → Otsu. O OCR roda nas duas e fica a de maior confiança média.
+ */
+async function preparar(fonte: Blob | HTMLCanvasElement): Promise<HTMLCanvasElement[]> {
+  const bmp: CanvasImageSource & { width: number; height: number } = fonte instanceof Blob ? await createImageBitmap(fonte) : fonte;
+  const k = escalaOcr(bmp.width, bmp.height);
+  const W = Math.round(bmp.width * k), H = Math.round(bmp.height * k);
+  const nova = () => {
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bmp, 0, 0, W, H);
+    return { c, ctx };
+  };
+  const a = nova();
+  const b = nova();
+  if ("close" in bmp && typeof bmp.close === "function") bmp.close();
+  const ia = a.ctx.getImageData(0, 0, W, H);
+  const cinza = limparRuido(ia.data, 0, 0, true);
+  ia.data.set(cinza);
+  a.ctx.putImageData(ia, 0, 0);
+  const ib = b.ctx.getImageData(0, 0, W, H);
+  ib.data.set(binarizar(limparRuido(ib.data, W, H)));
+  b.ctx.putImageData(ib, 0, 0);
+  return [a.c, b.c];
+}
+
 export async function ocrImagem(fonte: Blob | HTMLCanvasElement, onp?: Progresso): Promise<{ texto: string; confianca: number }> {
   const w = await trabalhador(onp);
-  const r = await w.recognize(fonte);
-  return { texto: String(r.data.text ?? "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim(), confianca: Math.round(Number(r.data.confidence ?? 0)) };
+  let melhor: { texto: string; confianca: number } | null = null;
+  for (const c of await preparar(fonte)) {
+    const r = await w.recognize(c, {}, { text: true, tsv: true });
+    c.width = c.height = 0;
+    const x = typeof r.data.tsv === "string" && r.data.tsv ? textoDeTsv(r.data.tsv) : { texto: limparSaidaOcr(String(r.data.text ?? "")), confianca: Math.round(Number(r.data.confidence ?? 0)) };
+    if (!melhor || x.confianca > melhor.confianca || (x.confianca === melhor.confianca && x.texto.length > melhor.texto.length)) melhor = x;
+  }
+  return melhor ?? { texto: "", confianca: 0 };
 }
 
 /** OCR de PDF escaneado: renderiza cada página (pdf.js do próprio site) e reconhece. Devolve seções por página. */

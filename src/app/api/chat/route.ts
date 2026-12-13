@@ -6,7 +6,7 @@ import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { semPensamento } from "@/lib/pensamento";
 import { ErroProvedor, avisoDoErro } from "@/lib/cerebroia";
 import { aplicarRegime, regimeDoCabecalho } from "@/lib/regime";
-import { candidatosDeJuiz, cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, nomeReal, reunirVozes, rotearConselho, type ConselhoServidor } from "@/lib/conselho";
+import { candidatosDeJuiz, cerebroUnico, conselhoDosCabecalhos, conselhoFullPower, debaterVozes, deveReunir, mensagensSintese, nomeReal, reunirVozes, rotearConselho, type ConselhoServidor } from "@/lib/conselho";
 import { preVoo, profundidade } from "@/lib/cognicao/profundidade";
 import { ajustarHistorico, orcamentoMinimo, textoParaTarefa } from "@/lib/contexto";
 import { DICA_TAREFA, classificarTarefa } from "@/lib/modelos";
@@ -30,7 +30,10 @@ export async function POST(req: Request) {
   const un = cerebroUnico(req.headers);
   if (un === "invalido") return ok({ text: local.text, source: "local", profilePatch: local.profilePatch, aviso: "A configuração da IA está fora do formato. Salve de novo em Conexões → Conselho de IAs." });
   const cons = conselhoDosCabecalhos(req.headers);
-  const conselho = cons && cons !== "invalido" ? aplicarRegime(cons, regimeDoCabecalho(req.headers)) : null;
+  const regime = regimeDoCabecalho(req.headers);
+  // Full Power no conselho do servidor: trio de 1T + todos os Nemotron com chave (quem configurou o próprio conselho mantém o seu)
+  const fp = regime === "fullpower" && cons && cons !== "invalido" && cons.origem === "ambiente" ? conselhoFullPower() : null;
+  const conselho = fp ?? (cons && cons !== "invalido" ? aplicarRegime(cons, regime) : null);
   const cfg: Cfg | null = un ? { base: un.cfg.base, model: un.cfg.model, extra: un.cfg.extra, key: un.key, proprio: un.proprio } : null;
   let aviso: string | undefined;
   if (cfg) {

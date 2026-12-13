@@ -426,6 +426,38 @@ function Spotify({ c, retorno, mudou }: { c: C; retorno: string; mudou: () => vo
   );
 }
 
+/* ---------------------------------------------------------------- minhas coisas do Google */
+async function trazerGoogle(f: "gmail" | "agenda" | "drive", ocupado: (x: string) => void): Promise<string> {
+  ocupado(f);
+  try {
+    const g = await import("@/lib/googleDados");
+    const agora = new Date();
+    const dia = agora.toISOString().slice(0, 10);
+    let total = (await listarDocs()).length;
+    const salvar = async (nome: string, texto: string) => {
+      if (total >= DOC_LIMITS.maxDocs) throw new Error(`Limite de ${DOC_LIMITS.maxDocs} documentos atingido. Apague alguns em Meus documentos.`);
+      await salvarDoc({ id: novoId(), nome: nomeSeguro(nome), tipo: "txt", texto: limparTexto(texto), criado: Date.now() });
+      total++;
+    };
+    if (f === "gmail") {
+      const es = await g.lerGmail();
+      await salvar(`Gmail ${dia}`, g.textoEmails(es, agora));
+      return `${es.length} e-mails recentes agora estão em Meus documentos (Gmail ${dia}).`;
+    }
+    if (f === "agenda") {
+      const ev = await g.lerAgenda(agora);
+      await salvar(`Agenda ${dia}`, g.textoEventos(ev, agora));
+      return `${ev.length} compromissos dos próximos 30 dias agora estão em Meus documentos (Agenda ${dia}).`;
+    }
+    const d = await g.lerDrive();
+    await salvar(`Drive ${dia}`, g.textoArquivos(d.arquivos, agora));
+    for (const t of d.textos) await salvar(`Drive: ${t.nome}`, t.texto);
+    return `Lista de ${d.arquivos.length} arquivos do Drive e o texto de ${d.textos.length} Google Docs agora estão em Meus documentos.`;
+  } finally {
+    ocupado("");
+  }
+}
+
 /* ---------------------------------------------------------------- youtube */
 function YouTube({ c, retorno, mudou }: { c: C; retorno: string; mudou: () => void }) {
   const [id, setId] = useState(c.google?.clientId ?? ENV_GOOGLE);
@@ -433,6 +465,8 @@ function YouTube({ c, retorno, mudou }: { c: C; retorno: string; mudou: () => vo
   const [videos, setVideos] = useState<yt.Video[]>([]);
   const [tocando, setTocando] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
+  const [coisas, setCoisas] = useState(true);
+  const [importando, setImportando] = useState("");
   const ligado = Boolean(c.google?.access && (!c.google.expira || Date.now() < c.google.expira));
   const faz = async (f: () => Promise<unknown>) => {
     setMsg("");
@@ -453,10 +487,13 @@ function YouTube({ c, retorno, mudou }: { c: C; retorno: string; mudou: () => vo
           </li>
           <li>Cole o Client ID aqui. O login vale 1 hora (regra do Google para apps no navegador).</li>
         </ol>
-        <form className="linha-form" onSubmit={(e) => { e.preventDefault(); yt.entrarGoogle(id.trim()); }}>
+        <form className="linha-form" onSubmit={(e) => { e.preventDefault(); yt.entrarGoogle(id.trim(), coisas); }}>
           <input value={id} onChange={(e) => setId(e.target.value)} placeholder="Client ID do Google" aria-label="Client ID do Google" pattern="[A-Za-z0-9._\-]{20,200}" required />
           <button className="ask">{c.google?.access ? "Entrar de novo" : "Conectar Google"}</button>
         </form>
+        <label className="check">
+          <input type="checkbox" checked={coisas} onChange={(e) => setCoisas(e.target.checked)} /> Trazer minhas coisas para o MAXIMUS: Gmail, Agenda e Drive, só leitura (ative também a Gmail API, a Calendar API e a Drive API no mesmo projeto; enquanto o app estiver “em teste”, adicione seu e-mail como usuário de teste).
+        </label>
       </Cartao>
     );
   return (
@@ -485,7 +522,16 @@ function YouTube({ c, retorno, mudou }: { c: C; retorno: string; mudou: () => vo
           ))}
         </ul>
       )}
-      {msg && <p className="erro" role="alert">{msg}</p>}
+      <h4 className="sec">Minhas coisas (só leitura)</h4>
+      <p className="note">Traz para “Meus documentos” o que a IA pode consultar. Nada é enviado, respondido ou apagado na sua conta.</p>
+      <div className="linha-form">
+        {(["gmail", "agenda", "drive"] as const).map((f) => (
+          <button key={f} type="button" className="ask fraco" disabled={!!importando} onClick={() => faz(() => trazerGoogle(f, setImportando).then((m) => setMsg(m)))}>
+            {importando === f ? "Lendo…" : f === "gmail" ? "Trazer Gmail" : f === "agenda" ? "Trazer Agenda" : "Trazer Drive"}
+          </button>
+        ))}
+      </div>
+      {msg && <p className="note" role="status">{msg}</p>}
       <button className="ask fraco" onClick={() => { yt.sairGoogle(); mudou(); }}>Desconectar Google</button>
     </Cartao>
   );
