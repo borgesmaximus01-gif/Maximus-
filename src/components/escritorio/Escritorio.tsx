@@ -9,6 +9,7 @@ import { FLUXOS, executarFluxo, lerDiarios, montar, pedidoDoPasso, type EstadoEs
 import { concluirOrdem, cumprirOrdem, inserirOrdem, novaOrdem, ordensDe } from "@/lib/ordens";
 import type { Atividade } from "@/lib/operacao";
 import type { State } from "@/lib/store";
+import CentralComando from "./CentralComando";
 import PaginaAgente from "./PaginaAgente";
 import css from "./Escritorio.module.css";
 
@@ -93,6 +94,8 @@ export default function Escritorio({ state, atividades, hojeIso, onChange, onFal
           </li>
         ))}
       </ul>
+
+      <CentralComando ordens={ordens} />
 
       <div className={css.barra}>
         {!tres.aberto ? (
