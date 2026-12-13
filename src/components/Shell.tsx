@@ -91,6 +91,7 @@ const carregando = () => <p className="note" role="status">Carregando módulo…
 const Estudio = dynamic(() => import("./Estudio"), { ssr: false, loading: carregando });
 const Midia = dynamic(() => import("./Midia"), { ssr: false, loading: carregando });
 const Aula = dynamic(() => import("./Aula"), { ssr: false, loading: carregando });
+const Nucleo = dynamic(() => import("./Nucleo"), { ssr: false, loading: carregando });
 const Cripto = dynamic(() => import("./Cripto"), { ssr: false, loading: carregando });
 const Fabrica = dynamic(() => import("./Fabrica"), { ssr: false, loading: carregando });
 const ImperioPainel = dynamic(() => import("./ImperioPainel"), { ssr: false, loading: carregando });
@@ -1203,6 +1204,7 @@ export default function Shell() {
           )}
 
           {tab === "cripto" && <Cripto />}
+          {tab === "nucleo" && <Nucleo />}
 
           {tab === "conexoes" && (
             <Conexoes

@@ -98,6 +98,7 @@ export const MODULOS: Modulo[] = [
       aba("lab", "Laboratório", "Energia, força, sono, dinheiro e respiração", "simulacao instrumentos atlas"),
       aba("estudio", "Estúdio 3D", "Modele cenas escrevendo e exporte OBJ ou GLB", "modelagem glb obj"),
       aba("camera", "Câmera e mãos", "Controle por gestos, tudo no seu aparelho", "gestos visao"),
+      aba("nucleo", "Núcleo", "Decisões, reflexões, Contestador, autodiagnóstico e backup", "decisao reflexao diario contestar diagnostico backup continuidade"),
       aba("cerebro", "Cérebro", "Redes neurais treinadas aqui", "neural memoria treino"),
     ],
   },

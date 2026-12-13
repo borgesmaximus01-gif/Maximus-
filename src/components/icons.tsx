@@ -68,7 +68,7 @@ export default function Icon({ id, size = 20 }: { id: ModeId; size?: number }) {
   );
 }
 
-export type TabIconId = "chat" | "hoje" | "imperio" | "conexoes" | "camera" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "fabrica" | "agente" | "perfil";
+export type TabIconId = "chat" | "hoje" | "imperio" | "conexoes" | "camera" | "aula" | "estudio" | "midia" | "cerebro" | "lab" | "pesquisa" | "biblioteca" | "cripto" | "nucleo" | "fabrica" | "agente" | "perfil";
 
 const T: Record<TabIconId, React.ReactNode> = {
   chat: <path d="M4.4 17.6V6.4c0-1 .8-1.8 1.8-1.8h11.6c1 0 1.8.8 1.8 1.8v8c0 1-.8 1.8-1.8 1.8H9l-4.6 3.4zM8.4 9.4h7.2M8.4 12.4h4.6" />,
@@ -128,6 +128,12 @@ const T: Record<TabIconId, React.ReactNode> = {
       <path d="M8.2 10.4V7.8a3.8 3.8 0 0 1 7.6 0v2.6" />
       <circle cx="12" cy="14.4" r="1.5" />
       <path d="M12 15.9v2" />
+    </>
+  ),
+  nucleo: (
+    <>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M12 3.4v3.2M12 17.4v3.2M3.4 12h3.2M17.4 12h3.2M6 6l2.2 2.2M15.8 15.8 18 18M18 6l-2.2 2.2M8.2 15.8 6 18" />
     </>
   ),
   fabrica: (
