@@ -38,6 +38,30 @@ export function mudarFase(o: Ordem, para: Fase, quando: number, extra: Partial<O
   return { ok: true, ordem: { ...o, ...extra, fase: para, status: statusDaFase(para), historico, ...(fim !== undefined ? { fim } : {}) } };
 }
 
+/* ------------------------------------------------------------------ espera: recursos e autorização (Estatuto §9) */
+export type Espera = NonNullable<Ordem["espera"]>;
+
+/** Põe a ordem em espera com o motivo real (só de "planejando", "executando" ou "aguardando"). */
+export function aguardar(o: Ordem, espera: Espera, motivo: string, quando: number): ResultadoMudanca {
+  return mudarFase(o, "aguardando", quando, { espera, motivoBloqueio: motivo.slice(0, 300) });
+}
+/** Retoma uma ordem em espera. Espera por autorização só retoma com `autorizada: true` (decisão do dono, nunca do agente). */
+export function retomar(o: Ordem, quando: number, opcoes: { autorizada?: boolean } = {}): ResultadoMudanca {
+  if (faseDe(o) !== "aguardando") return { ok: false, erro: "a ordem não está em espera" };
+  if (o.espera === "autorizacao" && !opcoes.autorizada) return { ok: false, erro: "aguardando autorização do dono" };
+  const r = mudarFase(o, "executando", quando);
+  if (!r.ok) return r;
+  const { espera: _e, motivoBloqueio: _m, ...resto } = r.ordem;
+  return { ok: true, ordem: resto };
+}
+/** Rótulo honesto da situação da ordem, com os estados do Estatuto (aguardando recursos/autorização, reprovada). */
+export function rotuloDaOrdem(o: Ordem): string {
+  const f = faseDe(o);
+  if (f === "aguardando") return o.espera === "recursos" ? "aguardando recursos" : o.espera === "autorizacao" ? "aguardando autorização" : "aguardando dependência";
+  if (f === "bloqueada") return o.revisao?.veredito === "reprovado" ? "reprovada" : "bloqueada";
+  return { planejando: "planejando", executando: "em execução", revisando: "em revisão", concluida: "concluída" }[f];
+}
+
 /** Estado do agente a partir das ordens dele. Prioridade: revisando > executando > planejando > aguardando > bloqueado/concluído (a mais recente). */
 export function estadoDoAgente(id: string, ordens: Ordem[]): EstadoAgente {
   const minhas = ordens.filter((o) => o.agente === id);

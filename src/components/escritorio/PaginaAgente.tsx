@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { contratoDe } from "@/lib/organizacao/contrato";
-import { ehNomeado, estadoComRevisoes, faseDe, indicadores, type EstadoAgente } from "@/lib/organizacao/fila";
+import { ehNomeado, estadoComRevisoes, faseDe, indicadores, rotuloDaOrdem, type EstadoAgente } from "@/lib/organizacao/fila";
+import { emergenciaAtiva } from "@/lib/emergencia";
 import { executarEquipe, executarOrdem, type Sub } from "@/lib/organizacao/execucao";
 import { cumprirOrdem, novaOrdem, inserirOrdem, ordensDe, substituirOrdem } from "@/lib/ordens";
 import { AGENTS } from "@/lib/agents";
@@ -39,6 +40,7 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
     const agora = new Date();
     void executarOrdem(o, {
       salvar: (x) => onChange((s) => substituirOrdem(s, x)),
+      emergencia: emergenciaAtiva,
       cumprir: async (agente, pedido) => {
         const r = await cumprirOrdem(agente, pedido, state, hojeIso, agora.getHours() * 60 + agora.getMinutes(), 300);
         return r;
@@ -59,6 +61,7 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
     const salvar = (x: Ordem) => { const i = vivas.findIndex((y) => y.id === x.id); if (i >= 0) vivas[i] = x; else vivas.unshift(x); onChange((s) => substituirOrdem(s, x)); };
     void executarEquipe(pai, equipe, () => vivas, salvar, {
       salvar,
+      emergencia: emergenciaAtiva,
       cumprir: (agente, pedido) => cumprirOrdem(agente, pedido, state, hojeIso, agora.getHours() * 60 + agora.getMinutes(), 300),
     }).catch(() => undefined);
   };
@@ -80,7 +83,7 @@ export default function PaginaAgente({ id, state, hojeIso, onChange, onFalar }: 
         <ul className="note">
           {minhas.slice(0, 5).map((o) => (
             <li key={o.id}>
-              {FASE[faseDe(o)]}: “{o.pedido.slice(0, 80)}”
+              {rotuloDaOrdem(o)}: “{o.pedido.slice(0, 80)}”
               {o.revisao ? ` · ${o.revisao.por}: ${o.revisao.veredito === "indisponivel" ? "revisão indisponível (sem modelo)" : o.revisao.veredito}` : ""}
               {o.motivoBloqueio ? ` · ${o.motivoBloqueio}` : ""}
             </li>

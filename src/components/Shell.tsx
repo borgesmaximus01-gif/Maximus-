@@ -51,6 +51,7 @@ import Paleta from "./Paleta";
 import Doca from "./Doca";
 import { AjudaAtalhos, useAtalhos } from "./Atalhos";
 import { CODIGO, METODOS } from "@/lib/codigo";
+import { BotaoEmergencia } from "./BotaoEmergencia";
 import { concluirOrdem, cumprirOrdem, inserirOrdem, novaOrdem } from "@/lib/ordens";
 import { Conflito, cofreAuto, enviarCofre, puxarCofre } from "@/lib/cofreCliente";
 import { ligarFaiscas } from "@/lib/faisca";
@@ -975,6 +976,8 @@ export default function Shell() {
         <HudJarvis modo={info.nome} />
         <Holofote />
       </div>
+
+      <BotaoEmergencia />
 
       <header className="topbar">
         <div className="brand">

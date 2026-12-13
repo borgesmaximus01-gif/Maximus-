@@ -1,3 +1,4 @@
+import { EmergenciaAtiva, emergenciaAtiva } from "./emergencia";
 import { AGENTS } from "./agents";
 import { cabecalhosIA } from "./conselho";
 import { doDia, horarioLivre, semana, toMin } from "./agenda";
@@ -151,6 +152,7 @@ export function entregaLocal(agente: string, pedido: string, s: State, hojeIso: 
  * montado no navegador com os dados do usuário. As propostas de agenda vêm sempre do motor local.
  */
 export async function cumprirOrdem(agente: string, pedido: string, s: State, hojeIso: string, agoraMin: number, espera = 900): Promise<{ entrega: string; fonte: "ia" | "local"; propostas: Proposta[] }> {
+  if (emergenciaAtiva()) throw new EmergenciaAtiva();
   const local = entregaLocal(agente, pedido, s, hojeIso, agoraMin);
   let entrega = local.texto;
   let fonte: "ia" | "local" = "local";
