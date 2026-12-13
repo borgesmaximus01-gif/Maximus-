@@ -3,6 +3,7 @@
  * O texto vem em `choices[0].delta.content`. Alguns provedores também enviam o raciocínio do modelo em
  * `delta.reasoning_content` ou `delta.reasoning`; quando vier, é repassado, quando não vier, não se inventa nada.
  */
+import { ehChaveDoServidor, provedorDaBase, tentar } from "./orcamento";
 import { ErroProvedor, SEM_CHAVE } from "./cerebroia";
 import { semPensamento, separadorPensamento } from "./pensamento";
 
@@ -18,6 +19,9 @@ export function llmConfig(): Cfg {
 
 /** POST ao provedor; se ele recusar o pedido de raciocínio extra (400), tenta de novo sem ele. */
 async function postar(cfg: Cfg, key: string, corpo: Record<string, unknown>, signal: AbortSignal): Promise<Response> {
+  // Orçamento do servidor (§59): só chamadas feitas com chave guardada no ambiente gastam e são limitadas; chave do usuário passa direto.
+  const prov = provedorDaBase(cfg.base);
+  if (prov && ehChaveDoServidor(key) && !tentar(prov).ok) throw new ErroProvedor(429);
   const envia = (extra?: Record<string, unknown>) =>
     fetch(`${cfg.base}/chat/completions`, { method: "POST", signal, redirect: "error", headers: { "Content-Type": "application/json", ...(key === SEM_CHAVE ? {} : { Authorization: `Bearer ${key}` }) }, body: JSON.stringify({ ...extra, ...corpo }) });
   const r = await envia(cfg.extra);

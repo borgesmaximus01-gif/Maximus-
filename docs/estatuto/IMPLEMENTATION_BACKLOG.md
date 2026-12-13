@@ -41,4 +41,5 @@ Metas de publicação da §19 (por canal ou total) · onde estão as seis suíte
 ## Progresso desta thread
 - ☑ Auditoria e nove documentos (este PR).
 - ◐ B-01 portão de acesso: implementado e testado localmente (12 testes, servidor real com curl, passo no CI); **fica desligado até o dono definir `MAXIMUS_ACESSO` na Vercel** e depende de publicar (L5 não validado).
-- Próximo: B-02.
+- ◐ B-02 orçamento do servidor: `src/lib/orcamento.ts` conta cada chamada real com chave do servidor, por provedor/dia/minuto, recusa com 429 (o conselho passa a outra voz); `/api/orcamento` mostra os contadores; o gateway PAGO fica em 0 por padrão. Limite: contadores por instância (durável: B-05). 8 testes novos.
+- Próximo: B-06/B-07 (estados e central de comando com eventos reais).
