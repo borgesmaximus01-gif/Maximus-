@@ -1,7 +1,7 @@
 import type { ModeId } from "./security";
 
 /** Cenas extras (ferramentas) além dos modos. Cada uma tem seu próprio modelo 3D e cor. */
-export const TOOL_IDS = ["hoje", "imperio", "conexoes", "aula", "estudio", "midia", "camera", "cerebro", "lab", "pesquisa", "biblioteca", "cripto", "fabrica", "agente"] as const;
+export const TOOL_IDS = ["hoje", "imperio", "conexoes", "aula", "estudio", "midia", "camera", "cerebro", "lab", "pesquisa", "biblioteca", "cripto", "nucleo", "fabrica", "agente"] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type SceneId = ModeId | ToolId;
 
@@ -82,6 +82,12 @@ export const TOOLS: Record<ToolId, { nome: string; funcao: string; status: strin
     nome: "Criptografia",
     funcao: "A matemática que protege o Bitcoin e, aqui, o seu cofre: hash, mineração e a frase de recuperação. Mexa e veja funcionar.",
     status: "Laboratório de cifras",
+    cor: "#d9b064",
+  },
+  nucleo: {
+    nome: "Núcleo",
+    funcao: "Decisões com revisão, reflexões, o Contestador, o autodiagnóstico e o backup: o que mantém o Max consistente com você ao longo do tempo.",
+    status: "Dados só neste aparelho",
     cor: "#d9b064",
   },
   fabrica: {

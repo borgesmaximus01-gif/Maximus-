@@ -1220,6 +1220,7 @@ export const MODELS: Record<SceneId, (p: P) => React.ReactElement> = {
   pesquisa: Research,
   biblioteca: Library,
   cripto: Blockchain,
+  nucleo: CerebroModel,
   fabrica: Fabrica,
   agente: CerebroModel,
 };
