@@ -7,6 +7,7 @@ import { atualizarCatalogo, catalogoVelho, escolherAuto, lerCatalogoSalvo, vivos
 import { forca, porte } from "@/lib/modelos";
 import { MAX_MEMBROS, cabecalhoDoConselho, comIaAberta, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
 import { enderecoAtual, resumoHardware, sondarNo } from "@/lib/kaggle";
+import { REGIMES, ROTULO_REGIME, lerRegime, salvarRegime, type Regime } from "@/lib/regime";
 import { QUESTOES, acertou, custoEstimado, pergunta, type Placar } from "@/lib/bateria";
 
 const IDS = Object.keys(PROVEDORES) as ProvedorId[];
@@ -25,6 +26,8 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
   const [juiz, setJuiz] = useState<Membro | undefined>();
   const [sempre, setSempre] = useState(false);
   const [debate, setDebate] = useState(false);
+  const [regime, setRegime] = useState<Regime>("inteligente");
+  useEffect(() => setRegime(lerRegime()), []);
   const [rotear, setRotear] = useState(true);
   const [auto, setAuto] = useState(false);
   const [catalogo, setCatalogo] = useState<CatalogoSalvo | null>(null);
@@ -341,6 +344,13 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
             </option>
           ))}
         </select>
+        <label className="field">
+          <span>Regime de raciocínio</span>
+          <select value={regime} onChange={(e) => { const r = e.target.value as Regime; setRegime(r); salvarRegime(r); }}>
+            {REGIMES.map((r) => (<option key={r} value={r}>{ROTULO_REGIME[r].nome}</option>))}
+          </select>
+          <small className="note">{ROTULO_REGIME[regime].texto} Vale também para o conselho do servidor.</small>
+        </label>
         <label className="marca">
           <input type="checkbox" checked={debate} onChange={(e) => setDebate(e.target.checked)} /> Debate: depois da primeira rodada, cada modelo lê os outros e revisa a própria resposta antes do juiz (pensam juntos; dobra as chamadas)
         </label>
