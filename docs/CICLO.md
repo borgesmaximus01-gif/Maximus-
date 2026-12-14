@@ -35,3 +35,14 @@ Com a branch de dados baixada em `dados/` e a chave no ambiente: `CICLO_DIR=dado
 - Criar tarefas pela interface do app (hoje: CLI).
 - Qualificação por agente (31.800 avaliações) e Biblioteca como fonte de estudo.
 - Validação real do fluxo no GitHub Actions só é possível depois do merge na branch padrão e da configuração dos segredos; os testes locais usam inferência simulada **apenas nos testes**, e o CLI foi executado sem chaves para provar que bloqueia em vez de inventar.
+
+## Rotinas do dono com o app fechado
+
+As rotinas criadas em Cérebro → Rotinas rodam no navegador. Para rodarem com o app fechado, o fluxo `Ciclo dos agentes` tem um passo extra (`npm run rotinas -- tick`), com o mesmo código do app (`src/lib/proativo/servidor.ts`):
+
+1. Gere a chave e ligue o ciclo como descrito acima (`CICLO_ATIVO=1`, `MAXIMUS_CICLO_CHAVE`, ao menos uma chave grátis de IA; as rotinas "atrasadas" e "digest" não precisam de IA).
+2. No painel de rotinas: **Copiar pacote para o servidor** e cole em um segredo do repositório chamado `MAXIMUS_ROTINAS` (limite do GitHub: 48 KB). Repita quando mudar rotinas ou agenda; o andamento das rotinas iguais é preservado.
+3. A cada 20 min (horário de Brasília) o servidor executa o que venceu, grava o estado **selado** em `ciclo-dados/rotinas-estado.json` e imprime no log só contagens (o repositório é público; nada de conteúdo).
+4. Para ver o resultado no app: na sua máquina, com a branch baixada e a chave, `CICLO_DIR=dados npm run rotinas -- ler`, e cole em **Importar do servidor**.
+
+Limites: sem login do Google no servidor (Calendar/Gmail só no briefing do app); o GitHub pode atrasar o agendamento em minutos; rotinas de agente precisam de chave grátis de IA.
