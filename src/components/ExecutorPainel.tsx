@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { cabecalhosIA } from "@/lib/conselho";
-import { ExecCliente, type Item } from "@/lib/exec/cliente";
+import { execCompartilhado, type ExecCliente, type Item } from "@/lib/exec/cliente";
 import { codeAct, type Msg, type Passo } from "@/lib/exec/codeact";
 import type { Sandbox } from "@/lib/exec/sandbox";
 
@@ -25,8 +25,7 @@ export default function ExecutorPainel() {
   const [vars, setVars] = useState<string[]>([]);
   const ctrl = useRef<AbortController | null>(null);
 
-  const c = () => (cli.current ??= new ExecCliente());
-  useEffect(() => () => cli.current?.encerrar(), []);
+  const c = () => (cli.current ??= execCompartilhado());
 
   async function rodar() {
     setOcupado(true); setErro("");

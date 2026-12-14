@@ -49,3 +49,7 @@ export class ExecCliente {
   async reiniciar() { await this.chamar("reset"); }
   encerrar() { this.derrubar("Encerrado."); this.pronto = false; }
 }
+
+/** Um único ambiente por aba, compartilhado pelo painel de execução e pelo orquestrador (o mesmo REPL e os mesmos arquivos). */
+let unico: ExecCliente | null = null;
+export const execCompartilhado = (): ExecCliente => (unico ??= new ExecCliente());

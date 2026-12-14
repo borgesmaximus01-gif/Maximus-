@@ -3,6 +3,7 @@
 import { desempenho, escolher, lerGlobaisOff, lerSkills } from "@/lib/skills/catalogo";
 import { lerProjetosArmazenados } from "@/lib/extensoes/armazem";
 import ExecutorPainel from "./ExecutorPainel";
+import OrquestradorPainel from "./OrquestradorPainel";
 import Extensoes from "./Extensoes";
 import { gravar as gravarMem, ler as lerMem, podarExpirados } from "@/lib/memoriaMax";
 import { adicionarTrace, avaliarAutomatico, gravarTraces, lerTraces } from "@/lib/aprendizado/traces";
@@ -164,6 +165,7 @@ export default function Agente() {
         O Max usa ferramentas de verdade antes de responder: calcula, busca na Wikipédia, lê páginas e repositórios públicos, consulta pacotes do npm, analisa a estrutura de código e converte arquivos em Markdown. Ele só lê e calcula: não altera nada no seu computador. Precisa de uma IA ligada em Conexões.
       </p>
       <Extensoes />
+      <OrquestradorPainel />
       <ExecutorPainel />
       <ul className={css.ferrs} aria-label="Ferramentas deste especialista">
         {FERRAMENTAS_META.filter((f) => perfilDe(agente).ferramentas.includes(f.nome)).map((f) => (
