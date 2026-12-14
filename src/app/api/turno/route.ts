@@ -9,10 +9,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 /*
- * Um turno do CodeAct: o navegador manda o histórico, o modelo devolve o próximo passo (código ou resposta).
+ * Um turno de modelo, sem ferramentas (usado pelo CodeAct e pela otimização de skills): o navegador manda o histórico e recebe o próximo texto.
  * O código NÃO é executado aqui: roda no navegador do dono, no ambiente isolado. Este servidor só conversa com o modelo.
  */
-const entrada = criarPorteiro(Number(process.env.MAXIMUS_RATE_EXEC) || 30, 20, 120_000);
+const entrada = criarPorteiro(Number(process.env.MAXIMUS_RATE_TURNO) || 40, 20, 120_000);
 const Corpo = z.object({
   mensagens: z.array(z.object({ role: z.enum(["system", "user", "assistant"]), content: z.string().max(12_000) }).strict()).min(1).max(20),
 }).strict();

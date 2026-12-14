@@ -1,5 +1,7 @@
 "use client";
 
+import { desempenho, escolher, lerGlobaisOff, lerSkills } from "@/lib/skills/catalogo";
+import { lerProjetosArmazenados } from "@/lib/extensoes/armazem";
 import ExecutorPainel from "./ExecutorPainel";
 import Extensoes from "./Extensoes";
 import { gravar as gravarMem, ler as lerMem, podarExpirados } from "@/lib/memoriaMax";
@@ -78,12 +80,15 @@ export default function Agente() {
     const reg = { passos: [] as Entrada["passos"], resposta: "", parou: undefined as string | undefined, erro: undefined as string | undefined };
     // Memória: o que o Max já sabe e combina com o pedido segue junto (só memória deste agente e as gerais).
     const t0 = Date.now();
+    const projAtivo = (() => { try { const pj = lerProjetosArmazenados(); return pj.itens.find((x) => x.id === pj.ativo)?.id; } catch { return undefined; } })();
+    const escolhidas = escolher(pedido.trim(), lerSkills(), { agente, projetoId: projAtivo, desativadasGlobais: lerGlobaisOff(), desempenho: desempenho(lerTraces()) });
+    const extrasSkills = escolhidas.filter((x) => x.escopo !== "global").map(({ id, nome, instrucoes }) => ({ id, nome, instrucoes }));
     const memoria = paraPromptRecuperado(recuperar(podarExpirados(lerMem()), pedido.trim(), { leitor: agente, max: 4 })).map(({ titulo, trecho }) => ({ titulo, trecho }));
     try {
       const res = await fetch("/api/agente", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...cabecalhosIA() },
-        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}), ...(memoria.length ? { memoria } : {}), ...extensoesParaEnvio() }),
+        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}), ...(memoria.length ? { memoria } : {}), ...(extrasSkills.length ? { skillsExtras: extrasSkills } : {}), ...extensoesParaEnvio() }),
         credentials: "same-origin",
         signal: ctrl.current.signal,
       });
@@ -135,7 +140,7 @@ export default function Agente() {
       if (reg.resposta || reg.erro) {
         try {
           const fer = reg.passos.map((p) => ({ nome: p.ferramenta.slice(0, 40), ok: p.ok === true }));
-          gravarTraces(adicionarTrace(lerTraces(), { origem: "agente", agente, tarefa: "geral", pedido: pedido.trim(), modelos: [], caiu: [], ferramentas: fer, ms: Date.now() - t0, auto: avaliarAutomatico({ pedido: pedido.trim(), resposta: reg.resposta, erro: !!reg.erro, parou: reg.parou as "limite" | "repeticao" | undefined, ferramentas: fer }) }));
+          gravarTraces(adicionarTrace(lerTraces(), { origem: "agente", agente, tarefa: "geral", pedido: pedido.trim(), modelos: [], caiu: [], ferramentas: fer, ms: Date.now() - t0, ...(escolhidas.length ? { skills: escolhidas.map((x) => x.id).slice(0, 4) } : {}), auto: avaliarAutomatico({ pedido: pedido.trim(), resposta: reg.resposta, erro: !!reg.erro, parou: reg.parou as "limite" | "repeticao" | undefined, ferramentas: fer }) }));
         } catch {
           /* sem armazenamento */
         }

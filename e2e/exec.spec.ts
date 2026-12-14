@@ -39,7 +39,7 @@ test("Max programa: gera código, executa de verdade, vê o erro e corrige", asy
   await abrir(page);
   const respostas = ["```python\nprint(1/0)\n```", "```python\nprint(sum([2,3,5,7,11]))\n```", '{"resposta":"A soma é 28."}'];
   let i = 0;
-  await page.route("**/api/exec", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ texto: respostas[i++] }) }));
+  await page.route("**/api/turno", (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ texto: respostas[i++] }) }));
   const nav = page.getByRole("navigation", { name: "Módulos" });
   await nav.getByRole("button", { name: /^Vibe Coder/ }).click();
   await nav.locator(".mx-mod.aberto .mx-item", { hasText: "Agente de código" }).first().click();

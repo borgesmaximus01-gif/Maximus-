@@ -67,7 +67,7 @@ export default function ExecutorPainel() {
       const r = await codeAct({
         tarefa, sandbox: ponte, sinal: ctrl.current.signal, emit: (p) => setPassos((x) => [...x, p]),
         llm: async (mensagens: Msg[]) => {
-          const res = await fetch("/api/exec", { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhosIA() }, body: JSON.stringify({ mensagens }), credentials: "same-origin", signal: ctrl.current?.signal });
+          const res = await fetch("/api/turno", { method: "POST", headers: { "Content-Type": "application/json", ...cabecalhosIA() }, body: JSON.stringify({ mensagens }), credentials: "same-origin", signal: ctrl.current?.signal });
           const d = (await res.json().catch(() => ({}))) as { texto?: string; erro?: string };
           if (!res.ok || !d.texto) throw new Error(d.erro ?? `Falhou (${res.status}).`);
           return d.texto;

@@ -29,6 +29,8 @@ export const Trace = z
     ms: z.number().int().min(0).max(3_600_000),
     auto: z.object({ ok: z.boolean(), motivo: z.string().max(120) }).strict(),
     feedback: z.enum(["bom", "ruim"]).optional(),
+    /** ids das skills que estavam ativas nesta execução */
+    skills: z.array(z.string().max(60)).max(4).optional(),
   })
   .strict();
 export type Trace = z.infer<typeof Trace>;

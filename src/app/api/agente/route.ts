@@ -5,6 +5,7 @@ import { cerebroUnico } from "@/lib/conselho";
 import { conversarUmaVez } from "@/lib/llmstream";
 import { executarAgente, type Evento } from "@/lib/agente/motor";
 import { SKILLS, escolherSkills } from "@/lib/agente/skills";
+import { avaliarRisco } from "@/lib/skills/catalogo";
 import { identidade, perfilDe } from "@/lib/agente/especialistas";
 import { AGENT_IDS } from "@/lib/agents";
 import { AUXILIAR_IDS } from "@/lib/auxiliares";
@@ -36,6 +37,8 @@ const Corpo = z
     pedido: z.string().trim().min(2).max(4000),
     agente: z.enum([...AGENT_IDS, ...AUXILIAR_IDS] as [string, ...string[]]).optional(),
     skill: z.enum(SKILLS.map((s) => s.id) as [string, ...string[]]).optional(),
+    /** skills pessoais/de projeto já escolhidas no navegador (instruções de método, revisadas pelo dono) */
+    skillsExtras: z.array(z.object({ id: z.string().max(60), nome: z.string().max(60), instrucoes: z.string().max(2000) }).strict()).max(3).optional(),
     arquivos: z.array(Arq).max(30).optional(),
     ganchos: Ganchos.optional(),
     mcp: z.array(Servidor).max(5).optional(),
@@ -51,7 +54,7 @@ export async function POST(req: Request) {
   if ("res" in e) return e.res;
   const p = Corpo.safeParse(e.json);
   if (!p.success) return falha(400, "Requisição inválida.");
-  const { pedido, skill: skillManual, agente = "max", arquivos = [], historico = [], ganchos, mcp = [], projeto, memoria = [] } = p.data;
+  const { pedido, skill: skillManual, agente = "max", arquivos = [], historico = [], ganchos, mcp = [], projeto, memoria = [], skillsExtras = [] } = p.data;
   const servidores = mcp.filter((s) => urlPermitida(s.url));
   // Só ferramentas MCP autorizadas pelo dono; aqui não há como pedir confirmação, então só passam as que declaram somente leitura.
   const extras: Ferramenta[] = servidores.length
@@ -97,7 +100,7 @@ export async function POST(req: Request) {
         await executarAgente({
           pedido,
           historico,
-          skills: escolherSkills(pedido, skill),
+          skills: [...escolherSkills(pedido, skill), ...skillsExtras.filter((x) => !avaliarRisco(x.instrucoes).bloqueios.length).map((x) => ({ id: x.id, nome: x.nome, gatilho: /$^/, instrucoes: x.instrucoes }))].slice(0, 4),
           quem: identidade(agente),
           permitidas: extras.length ? [...perfil.ferramentas, "mcp_chamar"] : perfil.ferramentas,
           ganchos,
