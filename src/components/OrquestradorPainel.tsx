@@ -109,7 +109,7 @@ export default function OrquestradorPainel() {
       {decisao && <p role="status">Estratégia: <strong>{NOME[decisao.estrategia]}</strong> (modelo {decisao.peso}). {decisao.motivo}</p>}
       {estado && <ol aria-label="Subtarefas">{estado.subtarefas.map((s) => { const f = estado.feitos.find((x) => x.id === s.id); return <li key={s.id}>{s.titulo} <small>({s.como}{s.depende.length ? `, depois de ${s.depende.join(", ")}` : ""})</small> — {f ? (f.ok ? "feita" : `falhou: ${f.texto}`) : "pendente"}</li>; })}</ol>}
       {rlm && <p className="note">Li {rlm.lidas} de {rlm.partes} partes; {rlm.notas.length} com informação útil.</p>}
-      {saida && <div aria-label="Resultado do orquestrador"><pre style={{ whiteSpace: "pre-wrap" }}>{saida}</pre></div>}
+      {saida && <div role="region" aria-label="Resultado do orquestrador"><pre style={{ whiteSpace: "pre-wrap" }}>{saida}</pre></div>}
     </section>
   );
 }

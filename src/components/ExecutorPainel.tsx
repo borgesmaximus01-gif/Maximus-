@@ -91,12 +91,12 @@ export default function ExecutorPainel() {
           <button type="button" className="primary" disabled={ocupado} onClick={rodar}>{ocupado ? "Executando…" : "Executar"}</button>{" "}
           <button type="button" disabled={ocupado} onClick={async () => { try { await c().reiniciar(); setVars([]); setSaida("Variáveis limpas."); } catch (e) { setErro(e instanceof Error ? e.message : "Falhou."); } }}>Limpar variáveis</button>
           {vars.length > 0 && <p className="hint">Variáveis vivas: {vars.join(", ")}</p>}
-          <pre aria-label="Saída do Python" aria-live="polite" style={{ whiteSpace: "pre-wrap" }}>{saida}</pre>
+          <pre role="log" aria-label="Saída do Python" aria-live="polite" style={{ whiteSpace: "pre-wrap" }}>{saida}</pre>
         </div>
       )}
       {aba === "terminal" && (
         <div>
-          <pre aria-label="Terminal" style={{ whiteSpace: "pre-wrap", maxHeight: 280, overflow: "auto" }}>{term}</pre>
+          <pre role="log" aria-label="Terminal" style={{ whiteSpace: "pre-wrap", maxHeight: 280, overflow: "auto" }}>{term}</pre>
           <form onSubmit={comando}><label className="field">{cwd} $<input value={linha} onChange={(e) => setLinha(e.target.value)} aria-label="Comando do terminal" autoComplete="off" spellCheck={false} maxLength={2000} /></label><button type="submit" disabled={ocupado}>Executar comando</button></form>
         </div>
       )}
