@@ -26,6 +26,8 @@ type Evento = Event & { prompt: () => Promise<void> };
 const ENV_SPOTIFY = process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID ?? "";
 const ENV_GOOGLE = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "";
 
+import MotoresPainel from "./MotoresPainel";
+
 export default function Conexoes({ backup, restaurar, onToast }: Props) {
   const [c, setC] = useState<C>({});
   const recarregar = useCallback(() => setC(lerConexoes()), []);
@@ -36,6 +38,7 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
     <section className="panel conexoes" role="tabpanel" aria-label="Conexões">
       <p className="lead">Ligue o MAXIMUS ao que você usa. As chaves ficam só neste aparelho; o cofre leva os seus dados ao celular cifrados.</p>
       <IANavegador onToast={onToast} />
+      <MotoresPainel />
       <ConselhoIA onToast={onToast} />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />

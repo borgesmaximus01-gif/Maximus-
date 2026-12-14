@@ -12,6 +12,9 @@ import { definirMemoria, definirPensamento, viz } from "@/lib/neural/viz";
 import { listarDocs } from "@/lib/docs";
 import { CORES_GRUPO } from "./CerebroModel";
 import MemoriaMaxPainel from "./MemoriaMaxPainel";
+import AprendizadoPainel from "./AprendizadoPainel";
+import SkillsPainel from "./SkillsPainel";
+import TelemetriaPainel from "./TelemetriaPainel";
 
 export type PedidoCerebro = { tipo: "url" | "busca" | "pensar"; texto: string; n: number };
 type Sub = "pensar" | "redes" | "memoria";
@@ -470,6 +473,9 @@ export default function Cerebro({ pedido, onAsk, modoAtual, onMode }: { pedido?:
       {sub === "memoria" && (
         <section className="sub" aria-label="Memória">
           <MemoriaMaxPainel />
+          <AprendizadoPainel />
+          <SkillsPainel />
+          <TelemetriaPainel />
           <dl className="fontes">
             <div><dt>Conhecimento do app</dt><dd>{nPass("app")}</dd></div>
             <div><dt>Seus documentos</dt><dd>{nPass("doc")}{docsN ? ` (${docsN} arq.)` : ""}</dd></div>

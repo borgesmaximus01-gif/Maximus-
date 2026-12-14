@@ -1,6 +1,14 @@
 "use client";
 
+import { desempenho, escolher, lerGlobaisOff, lerSkills } from "@/lib/skills/catalogo";
+import { lerProjetosArmazenados } from "@/lib/extensoes/armazem";
+import { estimarTokens } from "@/lib/telemetria/telemetria";
+import ExecutorPainel from "./ExecutorPainel";
+import OrquestradorPainel from "./OrquestradorPainel";
 import Extensoes from "./Extensoes";
+import { gravar as gravarMem, ler as lerMem, podarExpirados } from "@/lib/memoriaMax";
+import { adicionarTrace, avaliarAutomatico, gravarTraces, lerTraces } from "@/lib/aprendizado/traces";
+import { lembrarDaConversa, paraPromptRecuperado, recuperar } from "@/lib/memoriaInteligente";
 import { extensoesParaEnvio } from "@/lib/extensoes/envio";
 import { useRef, useState } from "react";
 import { cabecalhosIA } from "@/lib/conselho";
@@ -72,11 +80,17 @@ export default function Agente() {
     setPassos([]);
     ctrl.current = new AbortController();
     const reg = { passos: [] as Entrada["passos"], resposta: "", parou: undefined as string | undefined, erro: undefined as string | undefined };
+    // Memória: o que o Max já sabe e combina com o pedido segue junto (só memória deste agente e as gerais).
+    const t0 = Date.now();
+    const projAtivo = (() => { try { const pj = lerProjetosArmazenados(); return pj.itens.find((x) => x.id === pj.ativo)?.id; } catch { return undefined; } })();
+    const escolhidas = escolher(pedido.trim(), lerSkills(), { agente, projetoId: projAtivo, desativadasGlobais: lerGlobaisOff(), desempenho: desempenho(lerTraces()) });
+    const extrasSkills = escolhidas.filter((x) => x.escopo !== "global").map(({ id, nome, instrucoes }) => ({ id, nome, instrucoes }));
+    const memoria = paraPromptRecuperado(recuperar(podarExpirados(lerMem()), pedido.trim(), { leitor: agente, max: 4 })).map(({ titulo, trecho }) => ({ titulo, trecho }));
     try {
       const res = await fetch("/api/agente", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...cabecalhosIA() },
-        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}), ...extensoesParaEnvio() }),
+        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}), ...(memoria.length ? { memoria } : {}), ...(extrasSkills.length ? { skillsExtras: extrasSkills } : {}), ...extensoesParaEnvio() }),
         credentials: "same-origin",
         signal: ctrl.current.signal,
       });
@@ -125,6 +139,22 @@ export default function Agente() {
     } catch (e) {
       if ((e as Error).name !== "AbortError") setErro((e as Error).message || "Não consegui falar com o agente.");
     } finally {
+      if (reg.resposta || reg.erro) {
+        try {
+          const fer = reg.passos.map((p) => ({ nome: p.ferramenta.slice(0, 40), ok: p.ok === true }));
+          gravarTraces(adicionarTrace(lerTraces(), { origem: "agente", agente, tarefa: "geral", pedido: pedido.trim(), modelos: [], caiu: [], ferramentas: fer, ms: Date.now() - t0, tok: { e: estimarTokens(pedido), s: estimarTokens(reg.resposta) }, ...(escolhidas.length ? { skills: escolhidas.map((x) => x.id).slice(0, 4) } : {}), auto: avaliarAutomatico({ pedido: pedido.trim(), resposta: reg.resposta, erro: !!reg.erro, parou: reg.parou as "limite" | "repeticao" | undefined, ferramentas: fer }) }));
+        } catch {
+          /* sem armazenamento */
+        }
+      }
+      if (reg.resposta) {
+        try {
+          const r = lembrarDaConversa(podarExpirados(lerMem()), pedido.trim(), reg.resposta);
+          if (r.resultados.length) gravarMem(r.itens);
+        } catch {
+          /* memória indisponível: o diário do agente continua valendo */
+        }
+      }
       if (reg.resposta || reg.erro) setDiario(registrar({ id: `${Date.now().toString(36)}`, quando: new Date().toLocaleString("pt-BR"), pedido: pedido.trim(), skill: skill || undefined, ...reg }, undefined, agente));
       setRodando(false);
     }
@@ -136,6 +166,8 @@ export default function Agente() {
         O Max usa ferramentas de verdade antes de responder: calcula, busca na Wikipédia, lê páginas e repositórios públicos, consulta pacotes do npm, analisa a estrutura de código e converte arquivos em Markdown. Ele só lê e calcula: não altera nada no seu computador. Precisa de uma IA ligada em Conexões.
       </p>
       <Extensoes />
+      <OrquestradorPainel />
+      <ExecutorPainel />
       <ul className={css.ferrs} aria-label="Ferramentas deste especialista">
         {FERRAMENTAS_META.filter((f) => perfilDe(agente).ferramentas.includes(f.nome)).map((f) => (
           <li key={f.nome} title={f.descricao}>{f.nome}</li>

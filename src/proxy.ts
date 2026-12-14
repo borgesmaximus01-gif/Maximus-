@@ -34,8 +34,9 @@ export async function proxy(request: NextRequest) {
     "img-src 'self' blob: data: https://i.scdn.co https://*.scdn.co https://*.spotifycdn.com https://i.ytimg.com https://*.ggpht.com https://*.googleusercontent.com" + texturas,
     "font-src 'self'",
     // Spotify (login PKCE e API), YouTube Data API e a Ponte do PC, que só escuta em 127.0.0.1:47800 no computador do usuário.
+    // Motores de IA locais do dono (Ollama 11434, llama.cpp 8080, vLLM 8000, SGLang 30000), só em 127.0.0.1: a conversa não passa pelo servidor.
     // huggingface.co/hf.co e raw.githubusercontent.com: só para baixar o modelo da "IA no seu aparelho" (pesos e programa da GPU).
-    "connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://www.googleapis.com https://gmail.googleapis.com http://127.0.0.1:47800 https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com" + texturas + (isDev ? " ws: wss:" : ""),
+    "connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://www.googleapis.com https://gmail.googleapis.com http://127.0.0.1:47800 http://127.0.0.1:11434 http://127.0.0.1:8080 http://127.0.0.1:8000 http://127.0.0.1:30000 https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com" + texturas + (isDev ? " ws: wss:" : ""),
     "frame-src https://www.youtube-nocookie.com",
     "worker-src 'self' blob:",
     "media-src 'self' blob:",

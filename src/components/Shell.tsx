@@ -65,6 +65,7 @@ import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import HudJarvis from "./HudJarvis";
 import Holofote from "./Holofote";
 import Hoje from "./Hoje";
+import RotinaPainel, { useRelogioRotinas } from "./RotinaPainel";
 import { TabIcon } from "./icons";
 import Trilho from "./Trilho";
 import Library, { LIB_DEFAULT, type LibFilter } from "./Library";
@@ -78,7 +79,10 @@ import { estilo } from "@/lib/estilo";
 import { PERFIS, PERFIS_IDS, aparelhoAtual, ehPerfil, lerPerfil, salvarPerfil, type PerfilId } from "@/lib/perfilGrafico";
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
-import { buscar as buscarMem, ler as lerMem, paraPrompt, podarExpirados as podarExp } from "@/lib/memoriaMax";
+import { gravar as gravarMem, ler as lerMem, podarExpirados as podarExp, LIMITE_ITENS } from "@/lib/memoriaMax";
+import { estimarTokens } from "@/lib/telemetria/telemetria";
+import { adicionarTrace, avaliarAutomatico, competenciaParaEnvio, gravarTraces, lerTraces, tarefaDoRotulo } from "@/lib/aprendizado/traces";
+import { comprimir as comprimirMem, lembrarDaConversa, paraPromptRecuperado, recuperar as recuperarMem } from "@/lib/memoriaInteligente";
 
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
@@ -148,6 +152,8 @@ export default function Shell() {
   const [link, setLink] = useState<"aguardando" | "llm" | "local">("aguardando");
   const [clock, setClock] = useState("");
   const [toast, setToast] = useState<{ msg: string; undo?: State } | null>(null);
+  const estadoRef = useRef<State>(emptyState());
+  const avisarRotina = useCallback((msg: string) => setToast({ msg }), []);
   const [timer, setTimer] = useState<{ fim: number } | null>(null);
   const [resta, setResta] = useState(0);
   const [cursoCmd, setCursoCmd] = useState<string | undefined>();
@@ -390,9 +396,13 @@ export default function Shell() {
       const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
       // Memória do usuário (documentos e páginas lidas): só segue se ele ligou a opção ou pediu "perguntar com isso".
       // Memória estruturada do Max: itens pessoais nunca seguem sozinhos; os demais só se a pergunta combinar.
-      const doMax = paraPrompt(buscarMem(podarExp(lerMem()).filter((i) => i.categoria !== "pessoal"), { consulta: content, leitor: escolherAgente(content, mode, state.agente), max: 3 }));
-      const trechos = [...(memoriaExtra ?? memoriaParaChat(content)), ...doMax].slice(0, 6);
+      const doMax = paraPromptRecuperado(recuperarMem(podarExp(lerMem()), content, { leitor: escolherAgente(content, mode, state.agente), max: 3 }));
+      const trechos = [...doMax.slice(0, 2), ...(memoriaExtra ?? memoriaParaChat(content))].slice(0, 4);
       if (trechos.length) setToast({ msg: `Memória: enviei ${trechos.length} trecho${trechos.length > 1 ? "s" : ""} seu${trechos.length > 1 ? "s" : ""} junto com esta pergunta.` });
+      // Aprendizado: o que os traces deste aparelho ensinaram sobre qual modelo vai melhor em cada tarefa segue junto, para o roteador usar.
+      const competenciaEnvio = competenciaParaEnvio(lerTraces());
+      const t0 = Date.now();
+      let traceInfo: { modelos: string[]; caiu: string[]; tarefa: ReturnType<typeof tarefaDoRotulo> } | null = null;
       const payload = {
         mode,
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
@@ -401,6 +411,7 @@ export default function Shell() {
         agente: escolherAgente(content, mode, state.agente),
         agenda,
         ...(trechos.length ? { memoria: trechos } : {}),
+        ...(competenciaEnvio ? { competencia: competenciaEnvio } : {}),
         ...(projetoParaEnvio(lerProjetosArmazenados()) ? { projeto: projetoParaEnvio(lerProjetosArmazenados()) } : {}),
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
       };
@@ -448,6 +459,7 @@ export default function Shell() {
             carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },
         );
+        if (data.source === "llm") traceInfo = { modelos: (data.modelos ?? []).filter((m) => !m.startsWith("tarefa")), caiu: (data.trocas ?? []).map((t) => t.de), tarefa: tarefaDoRotulo(data.tarefa) };
         if (data.modelos?.length) usados = data.modelos.map((m) => `- ${m}`).join("\n") + (data.tarefa ? `\n- tarefa: ${data.tarefa}` : "");
         reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source, ...(data.source === "llm" && pensou() ? { pensamento: pensou() } : {}) };
         setLink(data.source);
@@ -468,6 +480,26 @@ export default function Shell() {
       });
       setFluxo(false);
       setBusy(false);
+      // Trace: quem respondeu, em que tarefa, quanto demorou e se houve fallback (alimenta o Trace Analyzer e o roteamento).
+      if (traceInfo) {
+        try {
+          const ti = traceInfo as NonNullable<typeof traceInfo>;
+          gravarTraces(adicionarTrace(lerTraces(), { origem: "chat", tarefa: ti.tarefa, pedido: content, modelos: ti.modelos, caiu: ti.caiu, ferramentas: [], ms: Date.now() - t0, tok: { e: estimarTokens(content), s: estimarTokens(reply.content) }, auto: avaliarAutomatico({ pedido: content, resposta: reply.content }) }));
+        } catch {
+          /* sem armazenamento: a conversa segue */
+        }
+      }
+      // Memória: grava o que vale lembrar desta troca (episódio, fato pedido, procedimento) e comprime o que está velho.
+      try {
+        const r = lembrarDaConversa(podarExp(lerMem()), content, reply.content);
+        let itens = r.itens;
+        if (itens.length > LIMITE_ITENS * 0.85) itens = comprimirMem(itens).itens;
+        if (r.resultados.length) gravarMem(itens);
+        if (r.resultados.some((x) => x.acao === "conflito")) setToast({ msg: "Memória: o que você disse contradiz algo guardado. Abra a memória do Max para escolher qual vale." });
+        else if (r.resultados.some((x) => x.acao === "criada" && itens[0]?.origem.includes("pedido do dono"))) setToast({ msg: "Guardei isso na memória do Max." });
+      } catch {
+        /* memória indisponível neste navegador: a conversa segue normalmente */
+      }
       if (state.voice && !calado) speech.speak(reply.content);
       return reply.content;
     },
@@ -483,6 +515,8 @@ export default function Shell() {
   }, [tab]);
 
   const speech = useSpeech((t) => submitRef.current(t));
+  estadoRef.current = state;
+  useRelogioRotinas(estadoRef, avisarRotina);
 
   /* ---------------------------------------------------------------- navegação por módulos */
   const irPara = useCallback((item: ItemNav) => {
@@ -1125,7 +1159,7 @@ export default function Shell() {
               hojeIso={day}
               agoraMin={new Date().getHours() * 60 + new Date().getMinutes()}
               extra={
-                <MissionsPanel
+                <><RotinaPainel state={state} onFalar={(t) => speech.speak(t)} /><MissionsPanel
                   missions={missions}
                   done={done}
                   onToggle={(id) => setState((s) => toggleMission(s, day, id))}
@@ -1134,7 +1168,7 @@ export default function Shell() {
                   onGoalAdd={(a, t) => setState((s) => addGoal(s, a, t))}
                   onGoalToggle={(id) => setState((s) => toggleGoal(s, id))}
                   onGoalRemove={(id) => setState((s) => removeGoal(s, id))}
-                />
+                /></>
               }
             />
           )}

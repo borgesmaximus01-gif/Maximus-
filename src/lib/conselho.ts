@@ -1,7 +1,8 @@
 import { z } from "./zod";
 import { PROVEDORES, PROV_IDS, SEM_CHAVE, baseEChave, cabecalhosCerebro, cerebroDosCabecalhos, extraRaciocinio, lerCerebro, type ProvedorId } from "./cerebroia";
 import { lerCatalogoSalvo, vivosOrdenados } from "./catalogoVivo";
-import { lerRegistro, ordenarPorCompetencia } from "./cognicao/competencia";
+import { lerRegistro, ordenarPorCompetencia, type Registro } from "./cognicao/competencia";
+import { somarRegistros } from "./aprendizado/traces";
 import medidas from "./competencias-medidas.json";
 import { classificarTarefa, familia, type Tarefa } from "./modelos";
 
@@ -160,6 +161,8 @@ export function cabecalhosIA(): Record<string, string> {
 }
 /** Há alguma IA externa configurada neste aparelho (conselho ou um modelo só)? */
 export const temIA = () => lerConselho() !== null || lerCerebro() !== null;
+/** Só existe a IA aberta (sem chave) que o app liga sozinho: nada que o dono tenha colado. Um motor local escolhido por ele tem preferência sobre ela. */
+export const soIaAberta = () => lerCerebro() === null && (lerConselho()?.membros.every((m) => m.p === "aberta") ?? true);
 
 /* ------------------------------------------------------------ servidor */
 export type Voz = { rotulo: string; cfg: Cfg; key: string; /** provedor e modelo reais, para dizer a quem respondeu */ p: ProvedorId; m: string };
@@ -325,9 +328,9 @@ export const VOZES_POR_TAREFA = 4;
  * O juiz que o usuário escolheu continua juiz e sempre participa. As vozes que sobram viram reservas do fallback.
  * Sem `rotear`, devolve o conselho como está.
  */
-export function rotearConselho(c: ConselhoServidor, ultima: string): { conselho: ConselhoServidor; tarefa: Tarefa } {
+export function rotearConselho(c: ConselhoServidor, ultima: string, aprendido?: unknown): { conselho: ConselhoServidor; tarefa: Tarefa } {
   const tarefa = classificarTarefa(ultima);
-  return { conselho: comPerfil(escolherVozes(c, tarefa), tarefa), tarefa };
+  return { conselho: comPerfil(escolherVozes(c, tarefa, aprendido ? somarRegistros(REGISTRO_MEDIDO, lerRegistro(aprendido)) : REGISTRO_MEDIDO), tarefa), tarefa };
 }
 
 /** Aplica a amostragem da tarefa (juiz mais frio que as vozes), preservando quem é o juiz e quem é reserva. */
@@ -342,9 +345,9 @@ function comPerfil(c: ConselhoServidor, tarefa: Tarefa): ConselhoServidor {
   return { ...c, vozes: c.vozes.map(nova), juiz: nova(c.juiz), reservas: c.reservas.map(nova) };
 }
 
-function escolherVozes(c: ConselhoServidor, tarefa: Tarefa): ConselhoServidor {
+function escolherVozes(c: ConselhoServidor, tarefa: Tarefa, registro: Registro): ConselhoServidor {
   if (!c.rotear) return c;
-  const ordem = ordenarPorCompetencia(c.vozes.map((v) => ({ m: v.m, v })), tarefa, REGISTRO_MEDIDO).map((x) => x.v);
+  const ordem = ordenarPorCompetencia(c.vozes.map((v) => ({ m: v.m, v })), tarefa, registro).map((x) => x.v);
   // uma voz por família primeiro: três Nemotron não dão três opiniões
   const vistas = new Set<string>();
   const diversas = ordem.filter((v) => (vistas.has(familia(v.m)) ? false : (vistas.add(familia(v.m)), true)));

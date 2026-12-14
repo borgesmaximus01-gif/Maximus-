@@ -1,6 +1,7 @@
 import type { Profile } from "./security";
-import { cabecalhosIA, temIA } from "./conselho";
+import { cabecalhosIA, soIaAberta, temIA } from "./conselho";
 import { lerLocal } from "./llmlocal";
+import { lerMotor } from "./motores/motores";
 
 export type Troca = { de: string; para: string; motivo: string };
 export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; /** provedor · modelo que de fato responderam */ modelos?: string[]; /** como a pergunta foi classificada */ tarefa?: string; trocas?: Troca[]; profilePatch?: Partial<Profile> };
@@ -27,6 +28,11 @@ export type Ouvintes = {
  */
 export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: AbortSignal, cabecalhos?: Record<string, string>): Promise<RespostaChat> {
   // Sem chave de provedor, mas com o modelo do navegador ligado: a conversa nem sai do aparelho.
+  const motores = !cabecalhos && soIaAberta() ? lerMotor() : null;
+  if (motores) {
+    const { conversarNoMotorLocal } = await import("./chatmotor");
+    return conversarNoMotorLocal(payload, motores, on, signal);
+  }
   const noNavegador = !cabecalhos && !temIA() ? lerLocal() : null;
   if (noNavegador) {
     const { conversarNoNavegador } = await import("./chatlocal");

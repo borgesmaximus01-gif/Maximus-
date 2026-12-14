@@ -3,11 +3,11 @@ import { z } from "zod";
 /**
  * Memória estruturada do Max (Estatuto §9, B-10). Diferente do índice de documentos (neural/memoria.ts), aqui ficam
  * fatos e registros que o dono pode ler, corrigir e apagar. Cada item diz de onde veio e se é fato ou hipótese.
- * Categorias: episodica (o que aconteceu), semantica (conhecimento), pessoal (sobre o dono), operacional (como trabalhar),
+ * Categorias: episodica (o que aconteceu), semantica (conhecimento), procedural (como executar tarefas), pessoal (sobre o dono), operacional (como trabalhar),
  * agente (memória individual de um agente: só aparece para ele). Itens expiram quando têm prazo.
  * Fica neste aparelho (localStorage), com teto de tamanho.
  */
-export const CATEGORIAS = ["episodica", "semantica", "pessoal", "operacional", "agente"] as const;
+export const CATEGORIAS = ["episodica", "semantica", "procedural", "pessoal", "operacional", "agente"] as const;
 export type Categoria = (typeof CATEGORIAS)[number];
 
 export const ItemMemoria = z.object({
@@ -25,6 +25,12 @@ export const ItemMemoria = z.object({
   atualizada: z.number().int().min(0),
   /** instante em que deixa de valer; ausente = não expira */
   expira: z.number().int().min(0).optional(),
+  /** pessoas, projetos e compromissos citados (ligam itens entre si; ver memoriaInteligente.ts) */
+  entidades: z.array(z.string().min(1).max(40)).max(8).optional(),
+  /** ids dos itens que este resumiu (compressão) */
+  fontes: z.array(z.string().max(40)).max(60).optional(),
+  /** item com o qual este pode se contradizer; o dono decide qual vale */
+  conflitaCom: z.string().max(40).optional(),
 }).strict().refine((i) => i.categoria !== "agente" || !!i.agente, { message: "memória de agente precisa do agente" });
 export type ItemMemoria = z.infer<typeof ItemMemoria>;
 
@@ -92,6 +98,6 @@ export function buscar(itens: ItemMemoria[], f: Filtro = {}): ItemMemoria[] {
 }
 
 /** No formato que o chat já aceita (`memoria: { titulo, trecho }`); hipótese sai marcada como tal. */
-export function paraPrompt(itens: ItemMemoria[]): { titulo: string; trecho: string }[] {
-  return itens.map((i) => ({ titulo: i.titulo.slice(0, 80), trecho: `${i.natureza === "hipotese" ? "(hipótese, não confirmada) " : ""}${i.texto}`.slice(0, 420) }));
+export function paraPrompt(itens: ItemMemoria[]): { fonte: "memoria"; titulo: string; trecho: string }[] {
+  return itens.map((i) => ({ fonte: "memoria" as const, titulo: i.titulo.slice(0, 80), trecho: `${i.natureza === "hipotese" ? "(hipótese, não confirmada) " : ""}${i.texto}`.slice(0, 420) }));
 }
