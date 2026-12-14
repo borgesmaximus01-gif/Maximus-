@@ -65,6 +65,7 @@ import ImagemIA, { type EstadoImagem } from "./ImagemIA";
 import HudJarvis from "./HudJarvis";
 import Holofote from "./Holofote";
 import Hoje from "./Hoje";
+import RotinaPainel, { useRelogioRotinas } from "./RotinaPainel";
 import { TabIcon } from "./icons";
 import Trilho from "./Trilho";
 import Library, { LIB_DEFAULT, type LibFilter } from "./Library";
@@ -150,6 +151,8 @@ export default function Shell() {
   const [link, setLink] = useState<"aguardando" | "llm" | "local">("aguardando");
   const [clock, setClock] = useState("");
   const [toast, setToast] = useState<{ msg: string; undo?: State } | null>(null);
+  const estadoRef = useRef<State>(emptyState());
+  const avisarRotina = useCallback((msg: string) => setToast({ msg }), []);
   const [timer, setTimer] = useState<{ fim: number } | null>(null);
   const [resta, setResta] = useState(0);
   const [cursoCmd, setCursoCmd] = useState<string | undefined>();
@@ -511,6 +514,8 @@ export default function Shell() {
   }, [tab]);
 
   const speech = useSpeech((t) => submitRef.current(t));
+  estadoRef.current = state;
+  useRelogioRotinas(estadoRef, avisarRotina);
 
   /* ---------------------------------------------------------------- navegação por módulos */
   const irPara = useCallback((item: ItemNav) => {
@@ -1153,7 +1158,7 @@ export default function Shell() {
               hojeIso={day}
               agoraMin={new Date().getHours() * 60 + new Date().getMinutes()}
               extra={
-                <MissionsPanel
+                <><RotinaPainel state={state} onFalar={(t) => speech.speak(t)} /><MissionsPanel
                   missions={missions}
                   done={done}
                   onToggle={(id) => setState((s) => toggleMission(s, day, id))}
@@ -1162,7 +1167,7 @@ export default function Shell() {
                   onGoalAdd={(a, t) => setState((s) => addGoal(s, a, t))}
                   onGoalToggle={(id) => setState((s) => toggleGoal(s, id))}
                   onGoalRemove={(id) => setState((s) => removeGoal(s, id))}
-                />
+                /></>
               }
             />
           )}
