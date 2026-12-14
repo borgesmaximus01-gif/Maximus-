@@ -109,3 +109,19 @@ Observação: a execução roda no navegador do dono; o servidor só conversa co
 - O app é de um dono só: memória, traces, skills e arquivos do ambiente ficam no navegador dele.
 - O Pyodide (~14 MB) é baixado na primeira execução de código, não no carregamento do app.
 - "Concluído (local)" significa implementado, testado e com evidência no build de produção local. Produção: ver a seção abaixo.
+
+## Avaliação de componentes reais (OpenJarvis, GEPA, DSPy)
+
+**OpenJarvis (Apache-2.0).** É um aplicativo em Python 3.11+ com extensão em Rust, instalado na máquina (`uv`, Ollama, GUI própria). Não é uma biblioteca que se embute em Next.js/Vercel: não roda em função serverless e importá-lo inteiro contraria a regra de não copiar o projeto. Decisão: **adaptar as ideias** (já feito: agentes de pesquisa, digest, orquestrador, ReAct/CodeAct, traces, skills no formato `SKILL.md` do agentskills.io, motores locais) e **não copiar código**. Para quem quiser o OpenJarvis real ao lado: ele fala com o Maximus pelo mesmo caminho dos motores locais (API compatível com OpenAI em localhost), mas isso só foi **documentado, não testado** aqui (não há OpenJarvis instalado neste ambiente).
+
+**GEPA (MIT, `pip install gepa`).** Integrado de verdade como executor opcional: `scripts/gepa/otimizar_skill.py` usa `gepa.optimize_anything` (versão fixada em `scripts/gepa/requirements.txt`) sobre o mesmo formato de skill/casos do app. Evidência: `python scripts/gepa/otimizar_skill.py --selftest` roda o GEPA real de ponta a ponta com modelos **de mentira** (agente e refletor simulados) e a nota sobe de 0,0 para 1,0; isso prova o encanamento, **não** a qualidade com IA real. Com modelo real (Ollama local ou cota gratuita): `LM_BASE_URL=... LM_MODEL=... python scripts/gepa/otimizar_skill.py skill.json`. Status: **parcial**, falta rodar com modelo real (precisa de um modelo gratuito acessível, que este ambiente não tem). O otimizador em TypeScript do app continua sendo o caminho online; o GEPA é o caminho offline mais forte.
+
+**DSPy (MIT).** Oferece o mesmo algoritmo (`dspy.GEPA`), mas exige programar o fluxo em módulos DSPy; como o GEPA direto já cobre o caso, DSPy não foi adicionado (evita framework redundante).
+
+## Ativar a API compatível com OpenAI
+
+Uma linha: gere a chave com `openssl rand -hex 32` (ou `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`), guarde-a no gerenciador de senhas e cadastre como variável de ambiente `MAXIMUS_API_KEY` (Vercel → Settings → Environment Variables, Production) e redeploy; clientes usam `Authorization: Bearer <chave>` em `https://maximus-virtus-honor.vercel.app/api/v1`. Sem a variável, a API continua desligada (resposta 404/401). Cabe a você criar o segredo: eu não gero nem exponho chaves.
+
+## Site ativo e Cloudflare
+
+A produção é a **Vercel** (`https://maximus-virtus-honor.vercel.app`, rastreável por `/api/saude`). O Worker `maximus` da Cloudflare (`maximus.maximus-app.workers.dev`) é outro aplicativo, com a lista de agentes em um único `worker.js` empacotado: não é gerado por este repositório e não foi alterado. Publicar este app lá exigiria um adaptador (OpenNext para Cloudflare) e um token de deploy da Cloudflare, que não existem neste ambiente. URL única adotada: a da Vercel.
