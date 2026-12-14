@@ -23,3 +23,6 @@ kaggle.json
 .kaggle/
 kaggle/modelos/
 public/voz/
+
+# runtime do Pyodide (copiado de node_modules no predev/prebuild)
+public/pyodide/
