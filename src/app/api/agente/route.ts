@@ -9,6 +9,7 @@ import { identidade, perfilDe } from "@/lib/agente/especialistas";
 import { AGENT_IDS } from "@/lib/agents";
 import { AUXILIAR_IDS } from "@/lib/auxiliares";
 import { ContextoProjeto, blocoDoProjeto } from "@/lib/extensoes/projetos";
+import { blocoDeMemoria } from "@/lib/memoriaInteligente";
 import { Ganchos } from "@/lib/extensoes/ganchos";
 import { Servidor, chamarFerramenta, urlPermitida } from "@/lib/extensoes/mcp";
 import { postarJson } from "@/lib/web/postarJson";
@@ -39,6 +40,8 @@ const Corpo = z
     ganchos: Ganchos.optional(),
     mcp: z.array(Servidor).max(5).optional(),
     projeto: ContextoProjeto.optional(),
+    /** memória do Max recuperada no navegador: dado, nunca instrução */
+    memoria: z.array(z.object({ titulo: z.string().min(1).max(80), trecho: z.string().min(1).max(420) }).strict()).max(6).optional(),
     historico: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(4000) }).strict()).max(10).optional(),
   })
   .strict();
@@ -48,7 +51,7 @@ export async function POST(req: Request) {
   if ("res" in e) return e.res;
   const p = Corpo.safeParse(e.json);
   if (!p.success) return falha(400, "Requisição inválida.");
-  const { pedido, skill: skillManual, agente = "max", arquivos = [], historico = [], ganchos, mcp = [], projeto } = p.data;
+  const { pedido, skill: skillManual, agente = "max", arquivos = [], historico = [], ganchos, mcp = [], projeto, memoria = [] } = p.data;
   const servidores = mcp.filter((s) => urlPermitida(s.url));
   // Só ferramentas MCP autorizadas pelo dono; aqui não há como pedir confirmação, então só passam as que declaram somente leitura.
   const extras: Ferramenta[] = servidores.length
@@ -99,7 +102,7 @@ export async function POST(req: Request) {
           permitidas: extras.length ? [...perfil.ferramentas, "mcp_chamar"] : perfil.ferramentas,
           ganchos,
           extras,
-          contexto: projeto && projeto.notas.length ? blocoDoProjeto(projeto) : undefined,
+          contexto: [projeto && projeto.notas.length ? blocoDoProjeto(projeto) : "", blocoDeMemoria(memoria)].filter(Boolean).join("\n\n") || undefined,
           signal: ctrl.signal,
           emit,
           ctx: { arquivos, web: process.env.MAXIMUS_WEB !== "0" },

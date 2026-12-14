@@ -78,7 +78,8 @@ import { estilo } from "@/lib/estilo";
 import { PERFIS, PERFIS_IDS, aparelhoAtual, ehPerfil, lerPerfil, salvarPerfil, type PerfilId } from "@/lib/perfilGrafico";
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
-import { buscar as buscarMem, ler as lerMem, paraPrompt, podarExpirados as podarExp } from "@/lib/memoriaMax";
+import { gravar as gravarMem, ler as lerMem, podarExpirados as podarExp, LIMITE_ITENS } from "@/lib/memoriaMax";
+import { comprimir as comprimirMem, lembrarDaConversa, paraPromptRecuperado, recuperar as recuperarMem } from "@/lib/memoriaInteligente";
 
 const Stage = dynamic(() => import("./Stage"), {
   ssr: false,
@@ -390,8 +391,8 @@ export default function Shell() {
       const fuso = Intl.DateTimeFormat().resolvedOptions().timeZone;
       // Memória do usuário (documentos e páginas lidas): só segue se ele ligou a opção ou pediu "perguntar com isso".
       // Memória estruturada do Max: itens pessoais nunca seguem sozinhos; os demais só se a pergunta combinar.
-      const doMax = paraPrompt(buscarMem(podarExp(lerMem()).filter((i) => i.categoria !== "pessoal"), { consulta: content, leitor: escolherAgente(content, mode, state.agente), max: 3 }));
-      const trechos = [...(memoriaExtra ?? memoriaParaChat(content)), ...doMax].slice(0, 6);
+      const doMax = paraPromptRecuperado(recuperarMem(podarExp(lerMem()), content, { leitor: escolherAgente(content, mode, state.agente), max: 3 }));
+      const trechos = [...doMax.slice(0, 2), ...(memoriaExtra ?? memoriaParaChat(content))].slice(0, 4);
       if (trechos.length) setToast({ msg: `Memória: enviei ${trechos.length} trecho${trechos.length > 1 ? "s" : ""} seu${trechos.length > 1 ? "s" : ""} junto com esta pergunta.` });
       const payload = {
         mode,
@@ -468,6 +469,17 @@ export default function Shell() {
       });
       setFluxo(false);
       setBusy(false);
+      // Memória: grava o que vale lembrar desta troca (episódio, fato pedido, procedimento) e comprime o que está velho.
+      try {
+        const r = lembrarDaConversa(podarExp(lerMem()), content, reply.content);
+        let itens = r.itens;
+        if (itens.length > LIMITE_ITENS * 0.85) itens = comprimirMem(itens).itens;
+        if (r.resultados.length) gravarMem(itens);
+        if (r.resultados.some((x) => x.acao === "conflito")) setToast({ msg: "Memória: o que você disse contradiz algo guardado. Abra a memória do Max para escolher qual vale." });
+        else if (r.resultados.some((x) => x.acao === "criada" && itens[0]?.origem.includes("pedido do dono"))) setToast({ msg: "Guardei isso na memória do Max." });
+      } catch {
+        /* memória indisponível neste navegador: a conversa segue normalmente */
+      }
       if (state.voice && !calado) speech.speak(reply.content);
       return reply.content;
     },

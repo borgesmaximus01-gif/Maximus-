@@ -112,7 +112,7 @@ export function construirTudo(aoProgredir?: (p: ProgressoEmb) => void, refazer =
   return emConstrucao;
 }
 
-export type TrechoChat = { fonte: "doc" | "web"; titulo: string; trecho: string };
+export type TrechoChat = { fonte: "doc" | "web" | "memoria"; titulo: string; trecho: string };
 /** Trechos de documentos e páginas do usuário para acompanhar uma pergunta (só se ele ligou a opção). */
 export function memoriaParaChat(texto: string): TrechoChat[] {
   const m = sessao.memoria;

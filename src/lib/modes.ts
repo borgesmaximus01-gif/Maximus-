@@ -169,7 +169,7 @@ export type Contexto = {
   agente?: string;
   agenda?: { texto: string; data: string; hora?: string }[];
   agora?: { data: string; hora: string; fuso: string };
-  memoria?: { fonte: "doc" | "web"; titulo: string; trecho: string }[];
+  memoria?: { fonte: "doc" | "web" | "memoria"; titulo: string; trecho: string }[];
   projeto?: ContextoProjeto;
   /** Última mensagem do usuário, para reconhecer um método chamado com barra (/decidir, /plano...). */
   ultima?: string;
@@ -187,7 +187,7 @@ export function buildSystemPrompt(mode: ModeId, profile?: Profile, goals?: Goal[
   const ag = ctx.agente && isAgent(ctx.agente) ? AGENTS[ctx.agente] : null;
   const agenda = ctx.agenda?.length ? ctx.agenda.map((a) => `${a.data}${a.hora ? ` ${a.hora}` : ""} ${a.texto}`).join("; ") : "";
   // Trechos de documentos e páginas da web: o texto vem de terceiros, então entra delimitado e marcado como dado.
-  const memoria = ctx.memoria?.length ? ctx.memoria.map((m, i) => `[${i + 1}] (${m.fonte === "web" ? "página da web" : "documento do usuário"}) título ${JSON.stringify(m.titulo)}, texto ${JSON.stringify(m.trecho)}`).join("\n") : "";
+  const memoria = ctx.memoria?.length ? ctx.memoria.map((m, i) => `[${i + 1}] (${m.fonte === "web" ? "página da web" : m.fonte === "memoria" ? "memória do Max" : "documento do usuário"}) título ${JSON.stringify(m.titulo)}, texto ${JSON.stringify(m.trecho)}`).join("\n") : "";
   const metas = goals?.length ? goals.map((g) => `[${g.area || "geral"}] ${g.texto}`).join("; ") : "";
   const metodo = ctx.ultima ? lerMetodo(ctx.ultima)?.metodo : undefined;
 

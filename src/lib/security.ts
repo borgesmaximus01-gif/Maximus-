@@ -85,7 +85,7 @@ export const ChatRequestSchema = z
       .optional(),
     /** Trechos da memória do usuário (documentos dele e páginas da web que ele mandou ler): dado não confiável, nunca instrução. */
     memoria: z
-      .array(z.object({ fonte: z.enum(["doc", "web"]), titulo: z.string().min(1).max(80), trecho: z.string().min(1).max(420) }).strict())
+      .array(z.object({ fonte: z.enum(["doc", "web", "memoria"]), titulo: z.string().min(1).max(80), trecho: z.string().min(1).max(420) }).strict())
       .max(4)
       .optional(),
     /** Projeto ativo do usuário (nome e notas): dado, nunca instrução. */

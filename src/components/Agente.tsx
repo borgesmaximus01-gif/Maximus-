@@ -1,6 +1,8 @@
 "use client";
 
 import Extensoes from "./Extensoes";
+import { gravar as gravarMem, ler as lerMem, podarExpirados } from "@/lib/memoriaMax";
+import { lembrarDaConversa, paraPromptRecuperado, recuperar } from "@/lib/memoriaInteligente";
 import { extensoesParaEnvio } from "@/lib/extensoes/envio";
 import { useRef, useState } from "react";
 import { cabecalhosIA } from "@/lib/conselho";
@@ -72,11 +74,13 @@ export default function Agente() {
     setPassos([]);
     ctrl.current = new AbortController();
     const reg = { passos: [] as Entrada["passos"], resposta: "", parou: undefined as string | undefined, erro: undefined as string | undefined };
+    // Memória: o que o Max já sabe e combina com o pedido segue junto (só memória deste agente e as gerais).
+    const memoria = paraPromptRecuperado(recuperar(podarExpirados(lerMem()), pedido.trim(), { leitor: agente, max: 4 })).map(({ titulo, trecho }) => ({ titulo, trecho }));
     try {
       const res = await fetch("/api/agente", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...cabecalhosIA() },
-        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}), ...extensoesParaEnvio() }),
+        body: JSON.stringify({ pedido: pedido.trim(), agente, ...(skill ? { skill } : {}), ...(arqs.length ? { arquivos: arqs } : {}), ...(memoria.length ? { memoria } : {}), ...extensoesParaEnvio() }),
         credentials: "same-origin",
         signal: ctrl.current.signal,
       });
@@ -125,6 +129,14 @@ export default function Agente() {
     } catch (e) {
       if ((e as Error).name !== "AbortError") setErro((e as Error).message || "Não consegui falar com o agente.");
     } finally {
+      if (reg.resposta) {
+        try {
+          const r = lembrarDaConversa(podarExpirados(lerMem()), pedido.trim(), reg.resposta);
+          if (r.resultados.length) gravarMem(r.itens);
+        } catch {
+          /* memória indisponível: o diário do agente continua valendo */
+        }
+      }
       if (reg.resposta || reg.erro) setDiario(registrar({ id: `${Date.now().toString(36)}`, quando: new Date().toLocaleString("pt-BR"), pedido: pedido.trim(), skill: skill || undefined, ...reg }, undefined, agente));
       setRodando(false);
     }
