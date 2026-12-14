@@ -323,6 +323,8 @@ progress.mini::-moz-progress-bar { background: var(--accent); border-radius: 3px
   .stage { position: relative; inset: auto; height: 42vh; min-height: 280px; order: 2; mask-image: none; }
   .topbar { order: 1; padding: 10px 14px; }
   .sys .clock { display: none; }
+  .sys { flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
+  .topbar { flex-wrap: wrap; }
   .rail { order: 3; flex-direction: row; overflow-x: auto; padding: 8px 10px; border-block: 1px solid var(--line); }
   .rail button { min-width: 68px; }
   .hero::before { display: none; }

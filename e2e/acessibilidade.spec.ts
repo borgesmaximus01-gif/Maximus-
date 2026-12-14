@@ -20,7 +20,7 @@ test("axe: início no celular", async ({ page }) => {
 test("axe: paleta e gaveta abertas", async ({ page }) => {
   await abrir(page);
   await page.keyboard.press("Control+k");
-  await page.getByRole("combobox").fill("a");
+  await page.getByRole("combobox", { name: /Buscar módulos/ }).fill("a");
   const v = await axe(page, "dialog[open]");
   console.log("axe paleta:", JSON.stringify(v));
   expect(graves(v)).toEqual([]);
