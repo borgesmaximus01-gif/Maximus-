@@ -31,6 +31,8 @@ export const Trace = z
     feedback: z.enum(["bom", "ruim"]).optional(),
     /** ids das skills que estavam ativas nesta execução */
     skills: z.array(z.string().max(60)).max(4).optional(),
+    /** tokens ESTIMADOS (caracteres ÷ 3,6); os provedores gratuitos nem sempre devolvem a contagem real */
+    tok: z.object({ e: z.number().int().min(0).max(10_000_000), s: z.number().int().min(0).max(10_000_000) }).strict().optional(),
   })
   .strict();
 export type Trace = z.infer<typeof Trace>;

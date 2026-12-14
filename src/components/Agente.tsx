@@ -2,6 +2,7 @@
 
 import { desempenho, escolher, lerGlobaisOff, lerSkills } from "@/lib/skills/catalogo";
 import { lerProjetosArmazenados } from "@/lib/extensoes/armazem";
+import { estimarTokens } from "@/lib/telemetria/telemetria";
 import ExecutorPainel from "./ExecutorPainel";
 import OrquestradorPainel from "./OrquestradorPainel";
 import Extensoes from "./Extensoes";
@@ -141,7 +142,7 @@ export default function Agente() {
       if (reg.resposta || reg.erro) {
         try {
           const fer = reg.passos.map((p) => ({ nome: p.ferramenta.slice(0, 40), ok: p.ok === true }));
-          gravarTraces(adicionarTrace(lerTraces(), { origem: "agente", agente, tarefa: "geral", pedido: pedido.trim(), modelos: [], caiu: [], ferramentas: fer, ms: Date.now() - t0, ...(escolhidas.length ? { skills: escolhidas.map((x) => x.id).slice(0, 4) } : {}), auto: avaliarAutomatico({ pedido: pedido.trim(), resposta: reg.resposta, erro: !!reg.erro, parou: reg.parou as "limite" | "repeticao" | undefined, ferramentas: fer }) }));
+          gravarTraces(adicionarTrace(lerTraces(), { origem: "agente", agente, tarefa: "geral", pedido: pedido.trim(), modelos: [], caiu: [], ferramentas: fer, ms: Date.now() - t0, tok: { e: estimarTokens(pedido), s: estimarTokens(reg.resposta) }, ...(escolhidas.length ? { skills: escolhidas.map((x) => x.id).slice(0, 4) } : {}), auto: avaliarAutomatico({ pedido: pedido.trim(), resposta: reg.resposta, erro: !!reg.erro, parou: reg.parou as "limite" | "repeticao" | undefined, ferramentas: fer }) }));
         } catch {
           /* sem armazenamento */
         }

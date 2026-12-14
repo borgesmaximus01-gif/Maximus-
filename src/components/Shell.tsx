@@ -80,6 +80,7 @@ import { PERFIS, PERFIS_IDS, aparelhoAtual, ehPerfil, lerPerfil, salvarPerfil, t
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
 import { gravar as gravarMem, ler as lerMem, podarExpirados as podarExp, LIMITE_ITENS } from "@/lib/memoriaMax";
+import { estimarTokens } from "@/lib/telemetria/telemetria";
 import { adicionarTrace, avaliarAutomatico, competenciaParaEnvio, gravarTraces, lerTraces, tarefaDoRotulo } from "@/lib/aprendizado/traces";
 import { comprimir as comprimirMem, lembrarDaConversa, paraPromptRecuperado, recuperar as recuperarMem } from "@/lib/memoriaInteligente";
 
@@ -483,7 +484,7 @@ export default function Shell() {
       if (traceInfo) {
         try {
           const ti = traceInfo as NonNullable<typeof traceInfo>;
-          gravarTraces(adicionarTrace(lerTraces(), { origem: "chat", tarefa: ti.tarefa, pedido: content, modelos: ti.modelos, caiu: ti.caiu, ferramentas: [], ms: Date.now() - t0, auto: avaliarAutomatico({ pedido: content, resposta: reply.content }) }));
+          gravarTraces(adicionarTrace(lerTraces(), { origem: "chat", tarefa: ti.tarefa, pedido: content, modelos: ti.modelos, caiu: ti.caiu, ferramentas: [], ms: Date.now() - t0, tok: { e: estimarTokens(content), s: estimarTokens(reply.content) }, auto: avaliarAutomatico({ pedido: content, resposta: reply.content }) }));
         } catch {
           /* sem armazenamento: a conversa segue */
         }

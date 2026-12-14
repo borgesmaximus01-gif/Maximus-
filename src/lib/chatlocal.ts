@@ -9,7 +9,7 @@ import { ChatRequestSchema, sanitizeRequest } from "./security";
  */
 
 /** Instrução curta (o modelo pequeno tem só 4 mil tokens de memória, então não cabe o prompt completo do servidor). */
-function instrucao(modo: string, perfil: { nome?: string }, agora?: { data: string; hora: string }): string {
+export function instrucao(modo: string, perfil: { nome?: string }, agora?: { data: string; hora: string }): string {
   return [
     "Você é o MAXIMUS, um assistente pessoal de uso geral: responde qualquer pergunta (matemática, ciência, história, código, texto, vida prática) em português do Brasil, de forma direta e correta.",
     "Responda primeiro, no nível da pergunta: pergunta simples, resposta de uma a três frases em palavras comuns, sem jargão e sem enrolação. Em contas e problemas, resolva passo a passo, refaça por outro caminho e confira antes de responder. Se não souber ou a pergunta for ambígua, diga; nunca invente fatos, números, fontes ou citações.",

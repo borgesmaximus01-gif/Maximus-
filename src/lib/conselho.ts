@@ -161,6 +161,8 @@ export function cabecalhosIA(): Record<string, string> {
 }
 /** Há alguma IA externa configurada neste aparelho (conselho ou um modelo só)? */
 export const temIA = () => lerConselho() !== null || lerCerebro() !== null;
+/** Só existe a IA aberta (sem chave) que o app liga sozinho: nada que o dono tenha colado. Um motor local escolhido por ele tem preferência sobre ela. */
+export const soIaAberta = () => lerCerebro() === null && (lerConselho()?.membros.every((m) => m.p === "aberta") ?? true);
 
 /* ------------------------------------------------------------ servidor */
 export type Voz = { rotulo: string; cfg: Cfg; key: string; /** provedor e modelo reais, para dizer a quem respondeu */ p: ProvedorId; m: string };
