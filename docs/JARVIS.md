@@ -105,9 +105,10 @@ Observação: a execução roda no navegador do dono; o servidor só conversa co
 | 10 | Tarefas longas sem perder estado | `tests/orquestrador.test.ts` (retomada), `tests/pesquisa-profunda.test.ts` (retomada), rotinas com recuperação das perdidas |
 
 ## Limites gerais (sem rodeio)
-- As rotinas só rodam com o app aberto (recuperam as perdidas ao abrir); em segundo plano só o ciclo do GitHub Actions, que já existia.
+- No navegador, as rotinas só rodam com o app aberto (recuperam as perdidas ao abrir). Com o app fechado, rodam no GitHub Actions (gratuito, a cada 20 min) depois que o dono ativa o ciclo e cola o pacote no segredo `MAXIMUS_ROTINAS` (docs/CICLO.md). Sem essa ativação, nada roda em segundo plano.
 - O app é de um dono só: memória, traces, skills e arquivos do ambiente ficam no navegador dele.
 - O Pyodide (~14 MB) é baixado na primeira execução de código, não no carregamento do app.
+- Evidência dos 10 testes: docs/evidencias/testes-funcionais.md.
 - "Concluído (local)" significa implementado, testado e com evidência no build de produção local. Produção: ver a seção abaixo.
 
 ## Avaliação de componentes reais (OpenJarvis, GEPA, DSPy)
