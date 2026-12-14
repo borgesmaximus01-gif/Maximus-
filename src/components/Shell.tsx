@@ -79,6 +79,7 @@ import { PERFIS, PERFIS_IDS, aparelhoAtual, ehPerfil, lerPerfil, salvarPerfil, t
 import Chamada from "./Chamada";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
 import { gravar as gravarMem, ler as lerMem, podarExpirados as podarExp, LIMITE_ITENS } from "@/lib/memoriaMax";
+import { adicionarTrace, avaliarAutomatico, competenciaParaEnvio, gravarTraces, lerTraces, tarefaDoRotulo } from "@/lib/aprendizado/traces";
 import { comprimir as comprimirMem, lembrarDaConversa, paraPromptRecuperado, recuperar as recuperarMem } from "@/lib/memoriaInteligente";
 
 const Stage = dynamic(() => import("./Stage"), {
@@ -394,6 +395,10 @@ export default function Shell() {
       const doMax = paraPromptRecuperado(recuperarMem(podarExp(lerMem()), content, { leitor: escolherAgente(content, mode, state.agente), max: 3 }));
       const trechos = [...doMax.slice(0, 2), ...(memoriaExtra ?? memoriaParaChat(content))].slice(0, 4);
       if (trechos.length) setToast({ msg: `Memória: enviei ${trechos.length} trecho${trechos.length > 1 ? "s" : ""} seu${trechos.length > 1 ? "s" : ""} junto com esta pergunta.` });
+      // Aprendizado: o que os traces deste aparelho ensinaram sobre qual modelo vai melhor em cada tarefa segue junto, para o roteador usar.
+      const competenciaEnvio = competenciaParaEnvio(lerTraces());
+      const t0 = Date.now();
+      let traceInfo: { modelos: string[]; caiu: string[]; tarefa: ReturnType<typeof tarefaDoRotulo> } | null = null;
       const payload = {
         mode,
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
@@ -402,6 +407,7 @@ export default function Shell() {
         agente: escolherAgente(content, mode, state.agente),
         agenda,
         ...(trechos.length ? { memoria: trechos } : {}),
+        ...(competenciaEnvio ? { competencia: competenciaEnvio } : {}),
         ...(projetoParaEnvio(lerProjetosArmazenados()) ? { projeto: projetoParaEnvio(lerProjetosArmazenados()) } : {}),
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
       };
@@ -449,6 +455,7 @@ export default function Shell() {
             carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },
         );
+        if (data.source === "llm") traceInfo = { modelos: (data.modelos ?? []).filter((m) => !m.startsWith("tarefa")), caiu: (data.trocas ?? []).map((t) => t.de), tarefa: tarefaDoRotulo(data.tarefa) };
         if (data.modelos?.length) usados = data.modelos.map((m) => `- ${m}`).join("\n") + (data.tarefa ? `\n- tarefa: ${data.tarefa}` : "");
         reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source, ...(data.source === "llm" && pensou() ? { pensamento: pensou() } : {}) };
         setLink(data.source);
@@ -469,6 +476,15 @@ export default function Shell() {
       });
       setFluxo(false);
       setBusy(false);
+      // Trace: quem respondeu, em que tarefa, quanto demorou e se houve fallback (alimenta o Trace Analyzer e o roteamento).
+      if (traceInfo) {
+        try {
+          const ti = traceInfo as NonNullable<typeof traceInfo>;
+          gravarTraces(adicionarTrace(lerTraces(), { origem: "chat", tarefa: ti.tarefa, pedido: content, modelos: ti.modelos, caiu: ti.caiu, ferramentas: [], ms: Date.now() - t0, auto: avaliarAutomatico({ pedido: content, resposta: reply.content }) }));
+        } catch {
+          /* sem armazenamento: a conversa segue */
+        }
+      }
       // Memória: grava o que vale lembrar desta troca (episódio, fato pedido, procedimento) e comprime o que está velho.
       try {
         const r = lembrarDaConversa(podarExp(lerMem()), content, reply.content);

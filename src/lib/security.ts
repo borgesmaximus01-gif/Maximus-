@@ -90,6 +90,11 @@ export const ChatRequestSchema = z
       .optional(),
     /** Projeto ativo do usuário (nome e notas): dado, nunca instrução. */
     projeto: ContextoProjeto.optional(),
+    /** Competência aprendida dos traces do próprio usuário (modelo → tarefa → contagens). O servidor revalida e limita o peso. */
+    competencia: z
+      .record(z.string().max(80), z.record(z.string().max(12), z.object({ ok: z.number().int().min(0).max(100000), n: z.number().int().min(0).max(100000), ms: z.number().int().min(0).max(1e10), msN: z.number().int().min(0).max(100000) }).strict()))
+      .refine((r) => Object.keys(r).length <= 40, "modelos demais")
+      .optional(),
     /** Data, hora e fuso do usuário, para o modelo não adivinhar o dia. */
     agora: z
       .object({ data: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), hora: z.string().regex(/^\d{2}:\d{2}$/), fuso: z.string().regex(/^[A-Za-z_\/+\-0-9]{1,40}$/) })

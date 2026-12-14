@@ -73,7 +73,7 @@ export async function POST(req: Request) {
           const ultima = body.messages[body.messages.length - 1]?.content ?? "";
           const paraTarefa = textoParaTarefa(body.messages);
           const tarefa = classificarTarefa(paraTarefa);
-          const { conselho } = conselhoBase ? rotearConselho(conselhoBase, paraTarefa) : { conselho: null };
+          const { conselho } = conselhoBase ? rotearConselho(conselhoBase, paraTarefa, body.competencia) : { conselho: null };
           const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, projeto: body.projeto, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}` + (DICA_TAREFA[tarefa] ? `\n\n${DICA_TAREFA[tarefa]}` : "") + (preVoo(profundidade(ultima)) ? `\n\n${preVoo(profundidade(ultima))}` : "");
           const destinos = conselho ? [conselho.juiz, ...conselho.vozes, ...conselho.reservas].map((v) => v.cfg.base) : [cfg.base];
           const base = ajustarHistorico([{ role: "system" as const, content: sistema }, ...body.messages], orcamentoMinimo(destinos));

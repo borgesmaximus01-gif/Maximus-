@@ -23,3 +23,16 @@ OpenJarvis (open-jarvis/OpenJarvis): licença **Apache-2.0**; stack Python 3.11 
 | Compressão de memórias antigas | concluído (local) | `comprimir()` (extrativa, só conversas automáticas); botão no painel; automática a 85% do teto |
 | Atualizar/excluir controlado | concluído (já existia) + conflito resolvido pelo dono | painel |
 Limites: similaridade por palavras (não semântica); memória fica no navegador do dono (não sincroniza entre aparelhos); pedido explícito é "memorize/guarde na memória/não esqueça que" ("lembre/anote" são comandos da agenda). Ainda não verificado em produção (só build local).
+
+### PR 1 (cont.): Aprendizado contínuo (`src/lib/aprendizado/traces.ts`, `AprendizadoPainel.tsx`)
+| Item | Status | Onde / evidência |
+|---|---|---|
+| Traces de cada interação (modelo real, tarefa, ferramentas, tempo, quedas) | concluído (local) | `Shell.tsx` (chat) e `Agente.tsx` (agente); `e2e/aprendizado.spec.ts` |
+| Trace Analyzer (melhor modelo por tarefa, ferramentas que falham, alertas, quedas) | concluído (local) | `analisar()`; painel em Cérebro → Memória |
+| Roteamento por resultados anteriores | concluído (local) | traces → `competencia` na requisição → `rotearConselho` soma ao medido em bateria; `tests/aprendizado-traces.test.ts` mostra a ordem mudando |
+| Avaliação automática | parcial | só sinais óbvios (vazio, "não consegui", limite de passos, ferramentas falhando); o "Bom/Ruim" do dono manda |
+| Fallback entre modelos | já existia; agora a queda vira dado | `trocas` → `caiu` → pontos negativos do modelo |
+| Tarefa recorrente → recomenda skill | parcial | `sugerirSkills()` detecta e o painel recomenda; ainda não cria/instala a skill (área 7) |
+| Descoberta/otimização de skills com DSPy/GEPA, benchmarks antes/depois, versionamento e reversão | pendente | DSPy/GEPA são Python; exige avaliador independente e modelo real |
+| Políticas heurísticas × aprendidas | parcial | heurística pelo nome (`afinidade`) + medido; o peso do aprendido cresce com n/(n+8) |
+Limites: modelos de agente não entram nos traces de modelo (o agente não informa o modelo real ainda); o servidor aceita o registro enviado pelo cliente, que só afeta o roteamento do próprio usuário (validado por `lerRegistro`, até 40 modelos).

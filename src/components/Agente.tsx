@@ -2,6 +2,7 @@
 
 import Extensoes from "./Extensoes";
 import { gravar as gravarMem, ler as lerMem, podarExpirados } from "@/lib/memoriaMax";
+import { adicionarTrace, avaliarAutomatico, gravarTraces, lerTraces } from "@/lib/aprendizado/traces";
 import { lembrarDaConversa, paraPromptRecuperado, recuperar } from "@/lib/memoriaInteligente";
 import { extensoesParaEnvio } from "@/lib/extensoes/envio";
 import { useRef, useState } from "react";
@@ -75,6 +76,7 @@ export default function Agente() {
     ctrl.current = new AbortController();
     const reg = { passos: [] as Entrada["passos"], resposta: "", parou: undefined as string | undefined, erro: undefined as string | undefined };
     // Memória: o que o Max já sabe e combina com o pedido segue junto (só memória deste agente e as gerais).
+    const t0 = Date.now();
     const memoria = paraPromptRecuperado(recuperar(podarExpirados(lerMem()), pedido.trim(), { leitor: agente, max: 4 })).map(({ titulo, trecho }) => ({ titulo, trecho }));
     try {
       const res = await fetch("/api/agente", {
@@ -129,6 +131,14 @@ export default function Agente() {
     } catch (e) {
       if ((e as Error).name !== "AbortError") setErro((e as Error).message || "Não consegui falar com o agente.");
     } finally {
+      if (reg.resposta || reg.erro) {
+        try {
+          const fer = reg.passos.map((p) => ({ nome: p.ferramenta.slice(0, 40), ok: p.ok === true }));
+          gravarTraces(adicionarTrace(lerTraces(), { origem: "agente", agente, tarefa: "geral", pedido: pedido.trim(), modelos: [], caiu: [], ferramentas: fer, ms: Date.now() - t0, auto: avaliarAutomatico({ pedido: pedido.trim(), resposta: reg.resposta, erro: !!reg.erro, parou: reg.parou as "limite" | "repeticao" | undefined, ferramentas: fer }) }));
+        } catch {
+          /* sem armazenamento */
+        }
+      }
       if (reg.resposta) {
         try {
           const r = lembrarDaConversa(podarExpirados(lerMem()), pedido.trim(), reg.resposta);
