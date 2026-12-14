@@ -78,8 +78,11 @@ export async function sessaoValida(valor: string | undefined, env: Ambiente = pr
   return iguaisSeguro(p[3], await assinar(`${p[0]}.${p[1]}.${p[2]}`, env));
 }
 
-/** Caminhos que ficam abertos sem sessão: só a tela de entrada e o ato de entrar. */
-export const CAMINHOS_ABERTOS = ["/acesso", "/api/acesso"] as const;
+/**
+ * Caminhos que ficam abertos sem sessão: a tela de entrada, o ato de entrar, a API compatível com a da OpenAI (que tem a própria chave Bearer e fica
+ * desligada sem MAXIMUS_API_KEY) e o health check mínimo (só diz "ok" e a versão; o detalhe exige a chave da API).
+ */
+export const CAMINHOS_ABERTOS = ["/acesso", "/api/acesso", "/api/v1", "/api/saude"] as const;
 export const caminhoAberto = (p: string) => CAMINHOS_ABERTOS.some((c) => p === c || p.startsWith(`${c}/`));
 
 export function cookieDeSessao(valor: string, producao: boolean): string {
