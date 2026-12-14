@@ -6,6 +6,7 @@ import { researchPrompt, searchAll, type Hit } from "@/lib/research";
 import type { ChatMsg, StoredGoal } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
 import { EvidencePyramid } from "./charts";
+import PesquisaProfunda from "./PesquisaProfunda";
 
 type Props = {
   mode: ModeId;
@@ -38,7 +39,9 @@ export default function Research({ mode, chats, goals, onAsk, onOpenChat, onOpen
     <div className="panel research" role="tabpanel">
       <p className="lead">Procure no que você já tem aqui ou peça um dossiê estruturado. A busca é local: nada sai do seu navegador.</p>
 
-      <h3 className="sec first">Buscar no MAXIMUS</h3>
+      <PesquisaProfunda />
+
+      <h3 className="sec">Buscar no MAXIMUS</h3>
       <input type="search" className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ex.: sono, proteína, hábito, meta…" aria-label="Buscar em biblioteca, conversas e metas" maxLength={80} />
       {q.trim().length >= 2 && (
         <>
