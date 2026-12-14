@@ -7,6 +7,7 @@ import { ACOES, alternarRotina, criarRotina, gravarAlertas, gravarRotinas, lerAl
 import { devidasAgora } from "@/lib/proativo/ciclo";
 import { contextoDoApp, fontesDoNavegador } from "@/lib/proativo/runner";
 import { CONFIG_PADRAO, gravarConfig, gravarUltimo, lerConfig, lerUltimo, montarDigest, type ConfigDigest, type Digest } from "@/lib/digest";
+import { aplicarResultado, exportarPacote, lerPacote } from "@/lib/proativo/servidor";
 import { lerProjetosArmazenados } from "@/lib/extensoes/armazem";
 
 const NOME_ACAO: Record<Acao, string> = { atrasadas: "Verificar tarefas atrasadas e sugerir providências", digest: "Gerar o briefing do dia", agente: "Pedir ao agente (precisa de IA conectada)", projeto: "Acompanhar o projeto ativo (precisa de IA conectada)" };
@@ -50,6 +51,7 @@ export default function RotinaPainel({ state, onFalar }: { state: State; onFalar
   const [cfg, setCfg] = useState<ConfigDigest>(CONFIG_PADRAO);
   const [dig, setDig] = useState<Digest | null>(null);
   const [gerando, setGerando] = useState(false);
+  const [colado, setColado] = useState("");
   const recarregar = useCallback(() => { setRotinas(lerRotinas()); setAlertas(lerAlertas()); }, []);
   useEffect(() => { recarregar(); setCfg(lerConfig()); const u = lerUltimo(); if (u) setDig(u); window.addEventListener("maximus:rotinas", recarregar); return () => window.removeEventListener("maximus:rotinas", recarregar); }, [recarregar]);
 
@@ -71,6 +73,16 @@ export default function RotinaPainel({ state, onFalar }: { state: State; onFalar
     setGerando(true);
     const d = montarDigest({ agora: new Date(), state, config: cfg, fontes: await fontesDoNavegador() });
     gravarUltimo(d); setDig(d); setGerando(false);
+  };
+  const exportar = async () => {
+    const t = exportarPacote(rotinas, alertas, state);
+    const aviso = t.length > 48000 ? " Atenção: passa de 48 KB, o limite de um segredo do GitHub; apague tarefas antigas antes." : "";
+    try { await navigator.clipboard.writeText(t); setMsg(`Pacote copiado (${Math.ceil(t.length / 1024)} KB). Cole no segredo MAXIMUS_ROTINAS do repositório (Settings → Secrets and variables → Actions).${aviso}`); }
+    catch { setMsg(`Não consegui copiar automaticamente.${aviso}`); }
+  };
+  const importar = () => {
+    try { const r = aplicarResultado({ rotinas, alertas }, lerPacote(colado)); gravarRotinas(r.rotinas); gravarAlertas(r.alertas); recarregar(); setColado(""); setMsg("Resultado do servidor importado."); }
+    catch (err) { setMsg(err instanceof Error ? `Pacote inválido: ${err.message.slice(0, 120)}` : "Pacote inválido."); }
   };
   const mudarCfg = (p: Partial<ConfigDigest>) => { const n = { ...cfg, ...p }; setCfg(n); gravarConfig(n); };
   const ouvir = () => { if (dig && "speechSynthesis" in window) { window.speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(dig.falado); u.lang = "pt-BR"; window.speechSynthesis.speak(u); } else if (dig) onFalar?.(dig.falado); };
@@ -116,6 +128,11 @@ export default function RotinaPainel({ state, onFalar }: { state: State; onFalar
           ))}
         </ul>
       )}
+      <h4 className="h3">Rodar com o app fechado (servidor gratuito)</h4>
+      <p className="note">O GitHub Actions executa suas rotinas a cada 20 min, sem custo, com o mesmo código. Fica desligado até você ativar (passo a passo em docs/CICLO.md). Calendar e Gmail só entram no briefing gerado aqui no app: o servidor não tem seu login do Google.</p>
+      <button type="button" className="ghost" onClick={() => void exportar()}>Copiar pacote para o servidor</button>
+      <label className="field"><span>Resultado do servidor (saída de <code>npm run rotinas -- ler</code>)</span><textarea value={colado} onChange={(e) => setColado(e.target.value)} rows={3} maxLength={200000} /></label>
+      <button type="button" className="ghost" onClick={importar} disabled={!colado.trim()}>Importar do servidor</button>
       <h4 className="h3">Alertas</h4>
       {alertas.length === 0 ? <p className="note">Nenhum alerta.</p> : (
         <ul aria-label="Alertas das rotinas">

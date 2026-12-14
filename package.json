@@ -17,6 +17,7 @@
     "avaliar:cognicao": "vitest run --config vitest.avaliar.config.mts avaliacao/cognitiva.eval.ts",
     "avaliar:parametros": "vitest run --config vitest.avaliar.config.mts avaliacao/parametros.eval.ts",
     "ciclo": "tsx scripts/ciclo.mts",
+    "rotinas": "tsx scripts/rotinas.mts",
     "ciclo:status": "tsx scripts/ciclo.mts status",
     "ciclo:verificar": "tsx scripts/ciclo.mts verify"
   },
