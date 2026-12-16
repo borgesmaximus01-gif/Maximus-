@@ -63,7 +63,7 @@ A criptografia do Bitcoin é pública e documentada; não houve engenharia rever
 
 ## Inspirações estudadas para esta versão
 
-- **OpenJarvis** (Hazy Research, Stanford): assistente pessoal local-first. Serviu de referência de ideia (agentes que trabalham localmente, privacidade primeiro); nenhum código foi copiado.
+- **OpenJarvis** (Hazy Research, Stanford): assistente pessoal local-first. Serviu de referência de ideia (agentes que trabalham localmente, privacidade primeiro); nenhum código foi copiado. O mapeamento (Intelligence, Engine, Agents, Tools & Memory, Learning) está no README, seção "Núcleo agentic".
 - A estética "torre" (vidro, ouro, preto, cidade à noite) é inspirada no gênero de quartéis-generais de super-herói, sem reproduzir nenhuma marca, logotipo ou personagem.
 
 ## Conteúdo educativo

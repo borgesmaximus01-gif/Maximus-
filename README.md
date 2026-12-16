@@ -180,6 +180,28 @@ A aba **Cérebro** (comando: "cérebro", "rede neural", "memória") roda redes n
 
 **Limites honestos.** Não existe "engenharia reversa" dos modelos fechados mais avançados: os pesos não são públicos. O que foi feito é implementar, do zero, ideias publicadas (retropropagação, Adam, skip-gram, BM25, ativação em cascata) e usá-las de verdade. As redes são **pequenas**: o roteador acerta cerca de 70–75% de frases que nunca viu (conjunto de validação separado, medido no teste), os embeddings têm dezenas de milhares de parâmetros, não bilhões. E o app **não lê "toda a internet"**: lê o que você manda ler, uma página por vez, mais a busca na Wikipédia. A busca na Wikipédia foi testada só contra respostas simuladas (o ambiente de desenvolvimento não alcançava a Wikipédia); a leitura de página foi testada ao vivo. Desligue a leitura da web com `MAXIMUS_WEB=0`; ajuste o limite com `MAXIMUS_RATE_WEB` (padrão 12/min por IP).
 
+## Núcleo agentic (`src/lib/nucleo/`, rota `/api/agente`)
+
+O MAXIMUS entende, planeja, executa, confere, lembra e aprende com o que aconteceu. Referência de arquitetura: OpenJarvis (Stanford), adaptado; nenhum código copiado.
+
+| Camada (OpenJarvis) | No MAXIMUS | Arquivos |
+|---|---|---|
+| Intelligence | intenção, objetivos, restrições, complexidade, o que é sensível | `intencao.ts` |
+| Engine | roteador de modelos (qualidade, velocidade, custo, saúde), cadeia de reserva | `modelos.ts`, `llm.ts` |
+| Agents | delegação aos agentes por especialidade, plano em grafo, ondas paralelas, conferência, síntese | `coordenacao.ts`, `planejador.ts`, `executor.ts`, `motor.ts` |
+| Tools & Memory | ferramentas com risco e aprovação, MCP, arquivos em pasta liberada, memória em 5 camadas, Biblioteca Império com fontes numeradas | `ferramentas.ts`, `mcp.ts`, `arquivos.ts`, `memoria.ts`, `recuperacao.ts`, `bibliotecaImperio.ts` |
+| Learning | traces de decisões, modelos, ferramentas e agentes → padrões de falha → ajustes na rota | `traces.ts` |
+
+**Modelos.** GPT-OSS 120B é o principal e GPT-OSS 20B o auxiliar (Groq, OpenRouter, NVIDIA, AI Gateway), mais alternativas abertas (Nemotron, Kimi K2, Llama 3.3 70B, Ling). Os números de qualidade e velocidade do catálogo são **estimativas iniciais**, não medições: o roteador as corrige com a saúde observada (429, 5xx, tempo esgotado) e com o histórico dos traces. Modelos pagos só entram com `permitirPago`.
+
+**Aprovação.** `leitura` roda direto; `escrita` pede aprovação (salvo autonomia `agir`); `externa`, `custo` e `sensivel` (apagar, enviar, publicar, MCP) **sempre** pedem. O trabalho para, volta em `pendencias` e só continua com `{ run, aprovar: [ids] }`.
+
+**Estado.** O servidor não guarda nada: memória, traces e o checkpoint do trabalho vão e voltam no pedido (o navegador é o dono). "Aprender" aqui é histórico estruturado + regras que mudam a decisão; **nenhum modelo é treinado**.
+
+**Variáveis do servidor.** `MAXIMUS_ARQUIVOS_DIR` libera uma pasta (só texto, até 200 KB, sem `..`, links nem arquivos ocultos). `MAXIMUS_MCP_SERVERS` (JSON, só https; `MAXIMUS_MCP_LOCAL=1` libera localhost) define servidores MCP, que só o dono do servidor configura; suas ferramentas contam como `externa`. `MAXIMUS_RATE_AGENTE` (4/min por IP).
+
+**Limites honestos.** Há 27 agentes cadastrados (não 53). Nada foi testado contra um provedor de IA real nem contra a Wikipédia (o ambiente de desenvolvimento não alcança esses hosts): os testes usam servidores HTTP de verdade em 127.0.0.1 (provedor compatível com OpenAI, servidor MCP, página web). Não há automação de navegador, voz nem imagem dentro do núcleo; `web.ler` é busca + extração de texto. A saúde dos modelos vale por instância do servidor. A aprovação confia no cliente (app de um só usuário).
+
 ## Conselho de IAs: todos os modelos juntos
 
 Em **Conexões → Conselho de IAs** você cola uma chave grátis por provedor (OpenRouter, NVIDIA, Groq, Gemini; sem cartão) e marca quais modelos entram (até 6): Nemotron 3 Ultra de 550B (o juiz padrão), Nemotron 3 Super, Ling 2.6 e Kimi K2 de 1 trilhão de parâmetros, Kimi K2 Thinking, GPT-OSS 120B, Gemini Flash. *Montar conselho completo* escolhe, entre os provedores com chave, os melhores sem repetir o mesmo modelo.
