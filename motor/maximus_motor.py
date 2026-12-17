@@ -454,7 +454,7 @@ class Computador:
             return {"tipo": tipo, "resumo": "capturar a tela inteira (a imagem fica só no seu computador)"}
         if tipo == "tela_clicar":
             try:
-                x, y = int(p.get("x")), int(p.get("y"))
+                x, y = int(p.get("x", "")), int(p.get("y", ""))
             except (TypeError, ValueError):
                 raise MotorErro(400, "x e y precisam ser inteiros") from None
             larg, alt = b.size()
@@ -477,7 +477,7 @@ class Computador:
             return {"tipo": tipo, "teclas": t, "resumo": f"pressionar {t}"}
         if tipo == "tela_rolar":
             try:
-                n = int(p.get("passos"))
+                n = int(p.get("passos", ""))
             except (TypeError, ValueError):
                 raise MotorErro(400, "passos inválido") from None
             if not -20 <= n <= 20 or n == 0:
@@ -744,7 +744,7 @@ class Tarefas:
             return False
         with self.trava:
             t, st = self._proximo()
-            if not st:
+            if t is None or st is None:
                 for x in self.tarefas.values():
                     if x["estado"] not in ("cancelada", "concluida", "falhou"):
                         self._fechar(x)
@@ -835,8 +835,8 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
     porta_real = cfg["porta"] if porta is None else porta
 
     class H(BaseHTTPRequestHandler):
-        def log_message(self, f, *a):
-            sys.stderr.write("motor: " + (f % a) + "\n")
+        def log_message(self, format, *args):
+            sys.stderr.write("motor: " + (format % args) + "\n")
 
         def _origem(self):
             o = self.headers.get("Origin")
@@ -937,6 +937,8 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
                         return self._enviar(200, tarefas.cancelar(str(p.get("id"))))
                     if rota == "aprovar":
                         return self._enviar(200, tarefas.aprovar(str(p.get("id")), str(p.get("passo"))))
+                if self.path == "/matematica/simbolica":
+                    return self._enviar(200, algebra_simbolica(str(p.get("operacao", "")), str(p.get("expressao", "")), str(p.get("variavel", "x"))))
                 if self.path == "/openjarvis/perguntar":
                     return self._enviar(200, openjarvis_perguntar(str(p.get("texto", ""))[:4000], p.get("modelo"), p.get("engine")))
                 if self.path == "/dspy/planejar":
@@ -946,6 +948,69 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
             self._enviar(404, {"erro": "não existe"})
 
     return ThreadingHTTPServer(("127.0.0.1", porta_real), H)
+
+
+# ---- álgebra simbólica (SymPy, BSD-3) -------------------------------------
+_ALG_OK = re.compile(r"^[0-9a-zA-Z_+\-*/^().,\s=]+$")
+_ALG_FUNCS = ("sin", "cos", "tan", "asin", "acos", "atan", "exp", "log", "ln", "sqrt", "abs", "pi", "E")
+_ALG_OPS = ("simplificar", "derivar", "integrar", "resolver", "expandir", "fatorar")
+
+
+def algebra_simbolica(operacao: str, expressao: str, variavel: str = "x") -> dict:
+    """Operações simbólicas com SymPy, SÓ sobre texto matemático validado (sem eval de código arbitrário)."""
+    if operacao not in _ALG_OPS:
+        raise MotorErro(400, "operação inválida: " + ", ".join(_ALG_OPS))
+    expressao = str(expressao).strip()
+    if not expressao or len(expressao) > 300:
+        raise MotorErro(400, "expressão vazia ou maior que 300 caracteres")
+    if not _ALG_OK.match(expressao) or "__" in expressao:
+        raise MotorErro(400, "expressão com caracteres não permitidos")
+    if not re.fullmatch(r"[a-z]", str(variavel)):
+        raise MotorErro(400, "variável precisa ser uma letra minúscula")
+    for nome in re.findall(r"[A-Za-z_][A-Za-z_0-9]*", expressao):
+        if len(nome) > 1 and nome not in _ALG_FUNCS:
+            raise MotorErro(400, f"nome não permitido: {nome}")
+    try:
+        import sympy as sp
+        from sympy.parsing.sympy_parser import parse_expr, standard_transformations, implicit_multiplication_application, convert_xor
+    except ImportError:
+        raise MotorErro(503, "SymPy não instalado no motor (pip install sympy)") from None
+    letras = {c: sp.Symbol(c) for c in set(re.findall(r"[a-zA-Z]", expressao)) | {variavel}}
+    permitido = {"sin": sp.sin, "cos": sp.cos, "tan": sp.tan, "asin": sp.asin, "acos": sp.acos, "atan": sp.atan, "exp": sp.exp,
+                 "log": sp.log, "ln": sp.log, "sqrt": sp.sqrt, "abs": sp.Abs, "pi": sp.pi, "E": sp.E}
+    local = {k: v for k, v in letras.items() if k not in permitido}
+    local.update(permitido)
+    trans = standard_transformations + (implicit_multiplication_application, convert_xor)
+
+    def ler(txt: str):
+        return parse_expr(txt, local_dict=dict(local), transformations=trans, evaluate=True)
+
+    v = local[variavel]
+    try:
+        if "=" in expressao and operacao == "resolver":
+            esq, _, dir_ = expressao.partition("=")
+            ex = ler(esq) - ler(dir_)
+        else:
+            if "=" in expressao:
+                raise MotorErro(400, "'=' só é aceito em 'resolver'")
+            ex = ler(expressao)
+        if operacao == "simplificar":
+            r = sp.simplify(ex)
+        elif operacao == "derivar":
+            r = sp.diff(ex, v)
+        elif operacao == "integrar":
+            r = sp.integrate(ex, v)
+        elif operacao == "expandir":
+            r = sp.expand(ex)
+        elif operacao == "fatorar":
+            r = sp.factor(ex)
+        else:
+            r = sp.solve(ex, v)
+    except MotorErro:
+        raise
+    except Exception as e:
+        raise MotorErro(422, f"não consegui calcular ({type(e).__name__})") from None
+    return {"operacao": operacao, "resultado": str(r), "latex": sp.latex(r), "motor": "sympy " + sp.__version__}
 
 
 def main(argv: list[str] | None = None) -> None:

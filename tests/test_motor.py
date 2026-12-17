@@ -380,6 +380,33 @@ class TestComputador(unittest.TestCase):
         self.assertEqual(self.erro(self.pc.executar, r["id"]), 403)
 
 
+@unittest.skipUnless(importlib.util.find_spec("sympy"), "SymPy não instalado (pip install sympy)")
+class TestAlgebra(unittest.TestCase):
+    def test_operacoes_reais(self):
+        a = motor.algebra_simbolica
+        self.assertEqual(a("derivar", "x^3 + 2x")["resultado"], "3*x**2 + 2")
+        self.assertEqual(a("integrar", "2*x")["resultado"], "x**2")
+        self.assertEqual(a("expandir", "(x+1)^2")["resultado"], "x**2 + 2*x + 1")
+        self.assertEqual(a("fatorar", "x^2 - 1")["resultado"], "(x - 1)*(x + 1)")
+        self.assertEqual(a("simplificar", "sin(x)^2 + cos(x)^2")["resultado"], "1")
+        self.assertEqual(sorted(a("resolver", "x^2 = 4")["resultado"].strip("[]").split(", ")), ["-2", "2"])
+        self.assertIn("sympy", a("derivar", "x")["motor"])
+
+    def test_variavel_escolhida(self):
+        self.assertEqual(motor.algebra_simbolica("derivar", "t^2", "t")["resultado"], "2*t")
+
+    def test_recusa_codigo_e_entradas_ruins(self):
+        for ruim in ("__import__('os').system('id')", "open('/etc/passwd')", "x.__class__", "a;b", "os", "x" * 301, ""):
+            with self.assertRaises(motor.MotorErro, msg=ruim):
+                motor.algebra_simbolica("simplificar", ruim)
+        with self.assertRaises(motor.MotorErro):
+            motor.algebra_simbolica("apagar", "x")
+        with self.assertRaises(motor.MotorErro):
+            motor.algebra_simbolica("derivar", "x=1")
+        with self.assertRaises(motor.MotorErro):
+            motor.algebra_simbolica("derivar", "x", "xx")
+
+
 if __name__ == "__main__":
     unittest.main()
 
