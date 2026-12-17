@@ -58,7 +58,7 @@ export default function Docs({ onAsk }: { onAsk: (mode: ModeId, text: string) =>
           paginas = r.capitulos;
         } else texto = limparTexto(tipo === "md" ? obsidianParaTexto(await f.text()) : await f.text());
         if (texto.trim().length < 20) {
-          msgs.push(`${nomeSeguro(f.name)}: não encontrei texto${tipo === "pdf" ? " (PDF de imagem escaneada não tem texto para ler)" : ""}.`);
+          msgs.push(`${nomeSeguro(f.name)}: não encontrei texto${tipo === "pdf" ? " (nem por OCR; só as primeiras 20 páginas sem texto são lidas)" : ""}.`);
           continue;
         }
         await salvarDoc({ id: novoId(), nome: nomeSeguro(f.name), tipo, texto, ...(paginas ? { paginas } : {}), criado: Date.now() });
@@ -78,7 +78,7 @@ export default function Docs({ onAsk }: { onAsk: (mode: ModeId, text: string) =>
   return (
     <div className="classicos">
       <p className="lead">
-        Importe seus próprios livros e anotações (.txt, .md, .docx, .epub, imagem com texto — lida por OCR — ou .pdf de até {DOC_LIMITS.pdfBytes / 1024 / 1024} MB). Eles ficam só neste navegador e a busca é local. Nada é enviado até você pedir uma pergunta sobre um trecho.
+        Importe seus próprios livros e anotações (.txt, .md, .docx, .epub, imagem com texto — lida por OCR — ou .pdf — até 20 páginas sem texto são lidas por OCR — de até {DOC_LIMITS.pdfBytes / 1024 / 1024} MB). Eles ficam só neste navegador e a busca é local. Nada é enviado até você pedir uma pergunta sobre um trecho.
       </p>
       {!ok && <p className="note erro">Este navegador não permite guardar documentos (modo privativo ou armazenamento bloqueado).</p>}
       <div className="backup">

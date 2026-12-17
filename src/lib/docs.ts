@@ -135,6 +135,7 @@ export const apagarDoc = (id: string) => tx("readwrite", (s) => s.delete(id));
 export const novoId = () => `d-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
 
 /* ------------------------------------------------------------ PDF (pdf.js, servido do próprio site) */
+const OCR_MAX_PAGINAS = 20;
 export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; paginas: number }> {
   const base = location.origin;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -151,6 +152,8 @@ export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; 
     enableXfa: false,
     disableAutoFetch: true,
   });
+  let ocrUsadas = 0;
+  let leitor: { ler: (c: HTMLCanvasElement) => Promise<{ texto: string; confianca: number }>; fechar: () => Promise<unknown> } | undefined;
   try {
     const doc = await task.promise;
     const paginas: string[] = [];
@@ -160,6 +163,22 @@ export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; 
       const tc = await page.getTextContent();
       let t = "";
       for (const it of tc.items as { str?: string; hasEOL?: boolean }[]) if (typeof it.str === "string") t += it.str + (it.hasEOL ? "\n" : "");
+      if (t.trim().length < 15 && ocrUsadas < OCR_MAX_PAGINAS) {
+        // Página sem texto (provável digitalização): desenha em canvas e lê por OCR local; limite de páginas para não travar o navegador.
+        try {
+          const vp = page.getViewport({ scale: 2 });
+          const c = document.createElement("canvas");
+          c.width = Math.min(3000, Math.ceil(vp.width));
+          c.height = Math.min(4000, Math.ceil(vp.height));
+          await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+          leitor ??= await (await import("./ocr")).abrirLeitorOcr();
+          ocrUsadas++;
+          const r = await leitor.ler(c);
+          if (r.texto) t = `${r.texto}\n(OCR, confiança ${r.confianca}%)`;
+        } catch {
+          /* página ilegível: segue sem texto */
+        }
+      }
       page.cleanup();
       t = t.replace(/[ \t]+\n/g, "\n").replace(/([^.!?:;\n])\n(?=\S)/g, "$1 ").trim();
       if (t) {
@@ -169,6 +188,7 @@ export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; 
     }
     return { texto: limparTexto(paginas.join("\n\n")), paginas: doc.numPages };
   } finally {
+    await leitor?.fechar();
     task.destroy();
   }
 }

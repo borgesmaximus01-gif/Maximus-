@@ -253,3 +253,47 @@ test("OCR: imagem com texto vira documento pesquisável, tudo do próprio site",
   await expect(page.locator(".classicos")).toContainText(/OCR/);
   expect(externos).toEqual([]);
 });
+
+test("OCR em PDF escaneado: página só com imagem vira texto pesquisável", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.goto("/");
+  const jpg = Buffer.from(await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 900; c.height = 300;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, 900, 300);
+    g.fillStyle = "#000"; g.font = "bold 56px sans-serif";
+    g.fillText("CONTRATO ESCANEADO 77", 30, 120);
+    g.fillText("Clausula quinta", 30, 220);
+    return c.toDataURL("image/jpeg", 0.95).split(",")[1];
+  }), "base64");
+  // PDF mínimo escrito à mão: uma página com uma imagem JPEG e nenhum texto.
+  const partes: Buffer[] = [];
+  const offs: number[] = [];
+  let pos = 0;
+  const add = (b: Buffer | string) => { const x = Buffer.isBuffer(b) ? b : Buffer.from(b, "latin1"); partes.push(x); pos += x.length; };
+  add("%PDF-1.4\n");
+  const obj = (n: number, corpo: Buffer | string) => { offs[n] = pos; add(`${n} 0 obj\n`); add(corpo); add("\nendobj\n"); };
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 450 150] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>");
+  obj(4, Buffer.concat([Buffer.from(`<< /Type /XObject /Subtype /Image /Width 900 /Height 300 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>\nstream\n`), jpg, Buffer.from("\nendstream")]));
+  const cont = "q 450 0 0 150 0 0 cm /Im0 Do Q";
+  obj(5, `<< /Length ${cont.length} >>\nstream\n${cont}\nendstream`);
+  const xref = pos;
+  add("xref\n0 6\n0000000000 65535 f \n");
+  for (let i = 1; i <= 5; i++) add(`${String(offs[i]).padStart(10, "0")} 00000 n \n`);
+  add(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const arq = join(mkdtempSync(join(tmpdir(), "pdf-")), "escaneado.pdf");
+  writeFileSync(arq, Buffer.concat(partes));
+  await page.getByRole("button", { name: /^Aprendizado/ }).first().click();
+  await page.getByRole("button", { name: /Biblioteca/ }).first().click();
+  await page.getByRole("button", { name: "Meus documentos" }).click();
+  await page.locator('input[type="file"]').first().setInputFiles(arq);
+  await expect(page.getByText("escaneado.pdf: importado.")).toBeVisible({ timeout: 200_000 });
+  const busca = page.getByLabel("Buscar nos meus documentos");
+  await expect(busca).toBeVisible({ timeout: 30_000 });
+  await busca.fill("ESCANEADO 77");
+  await expect(page.locator(".classicos")).toContainText(/CONTRATO/i);
+  await expect(page.locator(".classicos")).toContainText(/OCR/);
+});

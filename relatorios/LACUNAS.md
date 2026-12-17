@@ -31,7 +31,7 @@ Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estado
 ## P2 — Biblioteca, Vibe Coder, voz, automações, Imperium, educação
 | Item | Estado | Evidência / causa |
 |---|---|---|
-| Biblioteca/Documentos: TXT, MD, PDF, DOCX, EPUB, **imagens por OCR** | concluído (local) | `tests/docsformatos.test.ts`; OCR tesseract.js (Apache-2.0) servido de /ocr, sem CDN, E2E "OCR" passa (zero requisições externas); página/capítulo citados, anotações e marcadores. Corrigido bug: DOCX/EPUB importados não apareciam na lista. Falta: OCR de PDF escaneado e compactados |
+| Biblioteca/Documentos: TXT, MD, PDF, DOCX, EPUB, **imagens por OCR** | concluído (local) | `tests/docsformatos.test.ts`; OCR tesseract.js (Apache-2.0) servido de /ocr, sem CDN, E2E "OCR" passa (zero requisições externas); página/capítulo citados, anotações e marcadores. Corrigido bug: DOCX/EPUB importados não apareciam na lista. OCR de PDF escaneado (até 20 páginas sem texto por arquivo; E2E com PDF real só de imagem passa). Falta: compactados |
 | Cowork (salas, tarefas, decisões, importação como dado) | parcial | `tests/cowork.test.ts`; agentes não respondem na sala (inferência) |
 | Voz: pt/en/es (microfone escolhido; fala por idioma detectado) | parcial | `tests/idiomavoz.test.ts`. Falta: duas vias de baixa latência, interrupção natural, escolha de gênero (o navegador não informa de forma confiável) |
 | Rotinas automáticas dos agentes | parcial | Rotinas locais (relatório do dia/lembrete, dias, limite diário, deduplicação, pausa/exclusão): `tests/rotinas.test.ts`, E2E. Só rodam com o navegador aberto; em segundo plano exige executor (Cloudflare Cron/Queues) | Autorizar/criar o executor na conta Cloudflare |

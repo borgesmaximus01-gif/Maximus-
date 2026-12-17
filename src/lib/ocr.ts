@@ -17,3 +17,16 @@ export async function imagemParaTexto(arquivo: Blob, idiomas = "por+eng"): Promi
     await w.terminate();
   }
 }
+
+/** Um leitor reutilizável (carrega o programa e os idiomas uma vez) para várias páginas, como as de um PDF escaneado. */
+export async function abrirLeitorOcr(idiomas = "por+eng") {
+  const { createWorker } = await import("tesseract.js");
+  const w = await createWorker(idiomas, 1, { workerPath: `${location.origin}/ocr/worker.min.js`, corePath: `${location.origin}/ocr/core`, langPath: `${location.origin}/ocr/lang`, workerBlobURL: false, cacheMethod: "none" });
+  return {
+    async ler(fonte: HTMLCanvasElement): Promise<{ texto: string; confianca: number }> {
+      const r = await w.recognize(fonte);
+      return { texto: r.data.text.replace(/[ \t]+\n/g, "\n").trim(), confianca: Math.round(r.data.confidence) };
+    },
+    fechar: () => w.terminate(),
+  };
+}
