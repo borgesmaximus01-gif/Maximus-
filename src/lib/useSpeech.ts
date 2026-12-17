@@ -43,6 +43,7 @@ export function useSpeech(onText: (t: string) => void) {
   }, []);
 
   const toggle = useCallback(() => {
+    if (!listening) interromperFala(); // interrupção natural: ao começar a ouvir você, o Max cala
     const w = window as unknown as { SpeechRecognition?: RecCtor; webkitSpeechRecognition?: RecCtor };
     const C = w.SpeechRecognition || w.webkitSpeechRecognition;
     if (!C) return;
@@ -81,4 +82,13 @@ export function useSpeech(onText: (t: string) => void) {
   const stopSpeaking = useCallback(() => window.speechSynthesis?.cancel(), []);
 
   return { listening, supported, toggle, speak, stopSpeaking };
+}
+
+/** Interrupção natural: cala a voz do Max na hora (usado quando você começa a falar ou envia outra mensagem). Devolve se havia fala em curso. */
+export function interromperFala(g: { speechSynthesis?: { speaking: boolean; cancel: () => void } } = globalThis as never): boolean {
+  const s = g.speechSynthesis;
+  if (!s) return false;
+  const falava = s.speaking;
+  s.cancel();
+  return falava;
 }

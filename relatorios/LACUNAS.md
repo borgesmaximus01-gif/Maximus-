@@ -33,14 +33,14 @@ Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estado
 |---|---|---|
 | Biblioteca/Documentos: TXT, MD, PDF, DOCX, EPUB, **imagens por OCR** | concluído (local) | `tests/docsformatos.test.ts`; OCR tesseract.js (Apache-2.0) servido de /ocr, sem CDN, E2E "OCR" passa (zero requisições externas); página/capítulo citados, anotações e marcadores. Corrigido bug: DOCX/EPUB importados não apareciam na lista. OCR de PDF escaneado (até 20 páginas sem texto por arquivo; E2E com PDF real só de imagem passa). Falta: compactados |
 | Cowork (salas, tarefas, decisões, importação como dado) | parcial | `tests/cowork.test.ts`; agentes não respondem na sala (inferência) |
-| Voz: pt/en/es (microfone escolhido; fala por idioma detectado) | parcial | `tests/idiomavoz.test.ts`. Falta: duas vias de baixa latência, interrupção natural, escolha de gênero (o navegador não informa de forma confiável) |
+| Voz: pt/en/es (microfone escolhido; fala por idioma detectado) | parcial | `tests/idiomavoz.test.ts`, `tests/interromperFala.test.ts`: o Max cala quando você começa a ditar ou envia outra mensagem. Falta: duas vias de baixa latência, escolha de gênero (o navegador não informa de forma confiável) |
 | Rotinas automáticas dos agentes | parcial | Rotinas locais (relatório do dia/lembrete, dias, limite diário, deduplicação, pausa/exclusão): `tests/rotinas.test.ts`, E2E. Só rodam com o navegador aberto; em segundo plano exige executor (Cloudflare Cron/Queues) | Autorizar/criar o executor na conta Cloudflare |
 | Imperium (estratégia, funil, CRM) | parcial | Painel Imperium existe; sem dados de mercado reais (não inventados) |
-| Educação e laboratórios 2D/3D | parcial | Lab, Aula, Atlas existem no app (testes `lab.test.ts`, `estudo.test.ts`); validação científica por revisão humana pendente |
+| Educação e laboratórios 2D/3D | parcial | Lab, Aula, Atlas (agora 11 modelos: + etileno e acetileno) e professor 3D na aula. Validação automática por conta própria: valência de todas as moléculas, V−A+F=2 dos sólidos de Platão, T²/a³≈1 de Kepler, ângulos/distâncias medidos nas coordenadas. Revisão por professor humano continua pendente |
 | Controle do computador pelo Max (escopo, aprovação por ação, PARAR, auditoria) | concluído (local) | `tests/test_motor.py::TestComputador` (9) + E2E; ver `relatorios/PLANO.md`. Precisa do PC do dono para uso real |
 | Widgets do painel inicial | concluído (local) | E2E: dados reais ou "sem medição", 3 tamanhos |
 | Vibe Coder / CodeGraph | parcial | Análise estrutural léxica no navegador (grafo de imports, impacto, testes afetados, ciclos, órfãos): `tests/analisecodigo.test.ts` (7), E2E. Limite: não resolve alias além de @/ nem chamadas entre funções; CodeGraph/Graphify não integrados ao produto |
-| Avaliação de frameworks de agentes (CrewAI, LangGraph…) | pendente | Sem valor demonstrado; evitar redundância (instrução 11) |
+| Avaliação de frameworks de agentes (CrewAI, LangGraph…) | concluído (análise) | `relatorios/AVALIACAO-FRAMEWORKS-AGENTES.md`: nenhum adotado (redundância/segurança), com critérios para reabrir. É análise de arquitetura, sem benchmark |
 
 ## P3–P4 — experiência, desempenho, refinamentos
 | Item | Estado | Evidência |

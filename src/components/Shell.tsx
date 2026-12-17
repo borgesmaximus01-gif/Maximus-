@@ -38,7 +38,7 @@ import {
   type State,
 } from "@/lib/store";
 import { LIMITS, type ModeId, type Profile } from "@/lib/security";
-import { useSpeech } from "@/lib/useSpeech";
+import { interromperFala, useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
 import { nomeDaAba } from "@/lib/menu";
 import { CODIGO, METODOS } from "@/lib/codigo";
@@ -318,6 +318,7 @@ export default function Shell() {
   const send = useCallback(
     async (text: string, forceMode?: ModeId, calado = false, memoriaExtra?: TrechoChat[]): Promise<string | undefined> => {
       const content = text.trim().slice(0, LIMITS.messageChars);
+      if (content && !calado) interromperFala(); // nova mensagem interrompe a fala anterior do Max
       if (!content || busy) return undefined;
       const mode = forceMode ?? modeNow;
       const current = chats[mode].filter((x) => !x.intro);

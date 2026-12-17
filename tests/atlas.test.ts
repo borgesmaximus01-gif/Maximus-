@@ -72,4 +72,42 @@ describe("Atlas 3D: a geometria bate com os valores que o painel afirma", () => 
     }
     expect(ATLAS.length).toBeGreaterThanOrEqual(9);
   });
+
+  it("valência: a soma das ordens de ligação de cada átomo bate com H=1, O=2, N=3, C=4 (consistência química de todas as moléculas)", () => {
+    const val = { H: 1, O: 2, N: 3, C: 4 } as const;
+    for (const m of ATLAS) {
+      if (m.corpo.tipo !== "molecula") continue;
+      const soma = m.corpo.atomos.map(() => 0);
+      for (const l of m.corpo.ligacoes) { soma[l.a] += l.ordem; soma[l.b] += l.ordem; }
+      m.corpo.atomos.forEach((a, i) => {
+        // CO₂ e benzeno (ressonância) também fecham: C=4 em ambos
+        expect(soma[i], `${m.id} átomo ${i} (${a.el})`).toBe(val[a.el]);
+      });
+    }
+  });
+  it("etileno: plano, C=C 1,339 Å, H–C–H 117,4° e H–C=C 121,3°; acetileno linear com C≡C 1,203 Å", () => {
+    const e = ATLAS_MAP.etileno.corpo as Extract<Corpo, { tipo: "molecula" }>;
+    const p = e.atomos.map((a) => a.p);
+    expect(dist3(p[0], p[1])).toBeCloseTo(1.339, 3);
+    expect(dist3(p[1], p[2])).toBeCloseTo(1.087, 3);
+    expect(angulo(p[2], p[1], p[3])).toBeCloseTo(117.4, 1);
+    expect(angulo(p[0], p[1], p[2])).toBeCloseTo(121.3, 1);
+    expect(p.every((q) => q[2] === 0)).toBe(true);
+    const a = ATLAS_MAP.acetileno.corpo as Extract<Corpo, { tipo: "molecula" }>;
+    const q = a.atomos.map((x) => x.p);
+    expect(dist3(q[0], q[1])).toBeCloseTo(1.203, 3);
+    expect(angulo(q[2], q[0], q[1])).toBeCloseTo(180, 5);
+  });
+  it("sólidos de Platão: os V, A e F anunciados nos fatos obedecem a V − A + F = 2 (conferido a partir do texto)", () => {
+    const fatos = ATLAS_MAP.platao.fatos.filter((f) => /\d+ (V|vértices)/.test(f));
+    expect(fatos.length).toBe(5);
+    for (const f of fatos) {
+      const [V, A, F] = [/(\d+) (?:vértices|V)/, /(\d+) (?:arestas|A)/, /(\d+) (?:faces|F)/].map((re) => Number(re.exec(f)![1]));
+      expect(V - A + F, f).toBe(2);
+    }
+  });
+  it("Kepler: Terra 1 ano e a razão T²/a³ é constante com semieixos reais (UA)", () => {
+    const a: Record<string, number> = { Mercúrio: 0.387, Vênus: 0.723, Terra: 1, Marte: 1.524, Júpiter: 5.203, Saturno: 9.537, Urano: 19.19, Netuno: 30.07 };
+    for (const p of PLANETAS) expect(p.periodo ** 2 / a[p.nome] ** 3, p.nome).toBeCloseTo(1, 1);
+  });
 });
