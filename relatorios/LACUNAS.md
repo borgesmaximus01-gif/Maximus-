@@ -1,0 +1,52 @@
+# Lista única de lacunas — pedido original e instruções do projeto
+
+Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estados: concluído (implementação + teste + evidência), parcial, pendente (falta implementar; depende só de trabalho), bloqueado (causa externa). "Local" ≠ homologação ≠ produção: **nada abaixo foi validado em produção**.
+
+## P0 — segurança, privacidade, autenticação, inferência real
+| Item | Estado | Evidência / causa exata | Ação mínima que só o Borges pode fazer |
+|---|---|---|---|
+| Inferência real ponta a ponta (modelos, 53 agentes, roteador) | **bloqueado** | Ambiente de desenvolvimento sem chaves e com provedores fora da lista de rede (403 do proxy). Código pronto: `npm run validar:real`, `npm run qualificar:real`, motor local (`/inferir`) | Conectar o PC (Claude app aberto, PC ligado) ou rodar localmente com **uma** chave gratuita (GROQ/OpenRouter/NVIDIA/Gemini) ou Ollama com um modelo baixado |
+| Motor no caminho do chat com fallback explícito | concluído (local) | `tests/chatmotor.test.ts`; E2E com motor Python real pareando | — |
+| Autenticação/autorização no servidor | parcial | Acesso privado por cookie HMAC (`tests/acesso.test.ts` + servidor real: 307/401/200). Desligado por padrão | Definir `MAXIMUS_ACESSO=privado`, `MAXIMUS_DONO_TOKEN`, `MAXIMUS_SESSAO_SEGREDO` no ambiente de produção; configurar Cloudflare Access na conta |
+| Remover /ADM público | concluído se inexistente | Nenhuma rota `/adm` no código (`src/app`) | — |
+| Aprovação humana de ações externas | concluído (local) | Bilhetes HMAC 5 min, uso único (`tests/nucleo-aprovacao.test.ts`) | Definir `MAXIMUS_APROVACAO_SEGREDO` e `MAXIMUS_DONO_TOKEN` em produção |
+| Rate limits, CSRF/origem, SSRF, validação | concluído (local) | Sonda: 173 defesas/0 falhas (proxy confiável), 40/0 (não confiável) | — |
+| Backups cifrados em repouso | parcial | Cofre cifrado no cliente (XChaCha20+AES-GCM, Argon2id) existe; sem rotina de backup agendada no servidor | Escolher/ativar um armazenamento (R2/KV) na conta Cloudflare |
+| Implantação ativa/URL oficial | bloqueado | Só prévias Vercel (projeto `maximus-virtus-honor`, nome possivelmente trocado com Virtus Honor); `maximus.maximus-app.workers.dev` não verificada | Confirmar qual implantação é a oficial e autorizar deploy |
+
+## P1 — memória, agentes, ferramentas, integrações centrais
+| Item | Estado | Evidência / causa |
+|---|---|---|
+| 53 agentes (ficha, permissões, supervisor, memória isolada) | concluído (local) | `tests/nucleo-agentes.test.ts`; painel "Os 53 agentes" no site |
+| Delegação, dependências, concorrência, auditoria independente (Honor), verificação final | concluído (simulado nos testes) | `tests/nucleo-orquestrador.test.ts` usa provedor simulado, rotulado; **não** é inferência real |
+| Qualificação 600 questões/agente (31.800) | parcial | Harness testado (`tests/nucleo-qualificacao.test.ts`); **0 agentes qualificados**; banco gerado por máquina |
+| Roteador com métricas medidas | parcial | Medidas só existem após uso real; catálogo = palpite (rotulado no site) |
+| Ollama / modelos locais | parcial | Código e testes com duplo; nenhuma inferência com Ollama real |
+| OpenJarvis (Apache-2.0) e DSPy (MIT) | parcial | Importam e rodam em teste Python; sem motor de modelo alcançável aqui, `jarvis doctor` mostra tudo inalcançável |
+| Gmail | parcial | Conector lido só em metadados (rótulos); nada enviado; sem integração no site |
+| Google Calendar | bloqueado | Conector `connect_incomplete` | Concluir o login/autorização do conector Google Calendar |
+| Composio | bloqueado | Não existe conector Composio disponível nesta sessão | Adicionar o conector Composio ao ambiente |
+| Cloudflare / Vercel (MCPs) | parcial | Vercel: só leitura de prévias/uso (gateway vazio, nenhum crédito gasto); Cloudflare: nenhum recurso criado (sem autorização) |
+
+## P2 — Biblioteca, Vibe Coder, voz, automações, Imperium, educação
+| Item | Estado | Evidência / causa |
+|---|---|---|
+| Biblioteca/Documentos: TXT, MD, PDF, **DOCX, EPUB** (sem dependências, limites anti-bomba) | concluído (local) | `tests/docsformatos.test.ts` (ZIP real). Falta: OCR de imagens/PDF escaneado, imagens, compactados, anotações/marcadores, citação de página por EPUB/DOCX |
+| Cowork (salas, tarefas, decisões, importação como dado) | parcial | `tests/cowork.test.ts`; agentes não respondem na sala (inferência) |
+| Voz: pt/en/es (microfone escolhido; fala por idioma detectado) | parcial | `tests/idiomavoz.test.ts`. Falta: duas vias de baixa latência, interrupção natural, escolha de gênero (o navegador não informa de forma confiável) |
+| Rotinas automáticas dos agentes (condição, frequência, limite, log, cancelamento) | pendente / parcial | O app só roda com o navegador aberto; existe "Operação" com autonomia sugerir/agir e log. Rotina em segundo plano exige executor (Cloudflare Cron/Queues) | Autorizar/criar o executor na conta Cloudflare |
+| Imperium (estratégia, funil, CRM) | parcial | Painel Imperium existe; sem dados de mercado reais (não inventados) |
+| Educação e laboratórios 2D/3D | parcial | Lab, Aula, Atlas existem no app (testes `lab.test.ts`, `estudo.test.ts`); validação científica por revisão humana pendente |
+| Vibe Coder / CodeGraph | pendente | Existe editor/Código simples; análise estrutural de repositório (referências, impacto) não implementada; Graphify/Serena disponíveis como conectores mas não integrados ao produto |
+| Avaliação de frameworks de agentes (CrewAI, LangGraph…) | pendente | Sem valor demonstrado; evitar redundância (instrução 11) |
+
+## P3–P4 — experiência, desempenho, refinamentos
+| Item | Estado | Evidência |
+|---|---|---|
+| Acessibilidade (axe) e responsividade 3 resoluções | concluído (local) | E2E Playwright: 12 testes |
+| Desempenho/carga/recuperação | pendente | Sem teste de carga; medição só local |
+| Meta 64 GiB de RAM / 240 GB | bloqueado | Sem provisionamento comprovado; recursos de nós distintos não somam RAM; nada contado |
+| Importar conversas de ChatGPT/Claude/Gemini | parcial | Importação em salas Cowork (JSON/texto) |
+
+## Verificação desta rodada
+`npx vitest run`, `npx tsc --noEmit`, `next build`, `npm run e2e` (12), `security:probe` (173/0 e 40/0), `tests/test_motor.py` (23). Pendências abertas listadas acima; nenhum item foi declarado funcional sem teste.

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { obsidianParaTexto } from "@/lib/obsidian/importar";
+import { docxParaTexto, epubParaTexto } from "@/lib/docsFormatos";
 import { DOC_LIMITS, apagarDoc, buscarTrechos, limparTexto, listarDocs, nomeSeguro, novoId, partes, pdfParaTexto, salvarDoc, tipoDe, validarArquivo, type Doc } from "@/lib/docs";
 import type { ModeId } from "@/lib/security";
 
@@ -43,6 +44,11 @@ export default function Docs({ onAsk }: { onAsk: (mode: ModeId, text: string) =>
           const r = await pdfParaTexto(await f.arrayBuffer());
           texto = r.texto;
           paginas = r.paginas;
+        } else if (tipo === "docx") texto = (await docxParaTexto(await f.arrayBuffer())).texto;
+        else if (tipo === "epub") {
+          const r = await epubParaTexto(await f.arrayBuffer());
+          texto = r.texto;
+          paginas = r.capitulos;
         } else texto = limparTexto(tipo === "md" ? obsidianParaTexto(await f.text()) : await f.text());
         if (texto.trim().length < 20) {
           msgs.push(`${nomeSeguro(f.name)}: não encontrei texto${tipo === "pdf" ? " (PDF de imagem escaneada não tem texto para ler)" : ""}.`);
@@ -64,7 +70,7 @@ export default function Docs({ onAsk }: { onAsk: (mode: ModeId, text: string) =>
   return (
     <div className="classicos">
       <p className="lead">
-        Importe seus próprios livros e anotações (.txt, .md ou .pdf de até {DOC_LIMITS.pdfBytes / 1024 / 1024} MB). Eles ficam só neste navegador e a busca é local. Nada é enviado até você pedir uma pergunta sobre um trecho.
+        Importe seus próprios livros e anotações (.txt, .md, .docx, .epub ou .pdf de até {DOC_LIMITS.pdfBytes / 1024 / 1024} MB). Eles ficam só neste navegador e a busca é local. Nada é enviado até você pedir uma pergunta sobre um trecho.
       </p>
       {!ok && <p className="note erro">Este navegador não permite guardar documentos (modo privativo ou armazenamento bloqueado).</p>}
       <div className="backup">
@@ -73,7 +79,7 @@ export default function Docs({ onAsk }: { onAsk: (mode: ModeId, text: string) =>
           <input
             type="file"
             multiple
-            accept=".txt,.md,.markdown,.pdf,text/plain,text/markdown,application/pdf"
+            accept=".txt,.md,.markdown,.pdf,.docx,.epub,text/plain,text/markdown,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/epub+zip"
             disabled={lendo}
             onChange={(e) => {
               const fl = e.target.files;

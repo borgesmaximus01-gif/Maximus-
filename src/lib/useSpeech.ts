@@ -1,5 +1,6 @@
 "use client";
 
+import { IDIOMAS, detectarIdioma, escolherVoz, lerIdiomaVoz } from "./idiomaVoz";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Rec = {
@@ -50,7 +51,7 @@ export function useSpeech(onText: (t: string) => void) {
       return;
     }
     const r = new C();
-    r.lang = "pt-BR";
+    r.lang = IDIOMAS[lerIdiomaVoz()];
     r.interimResults = false;
     r.continuous = false;
     r.onresult = (e) => {
@@ -69,9 +70,10 @@ export function useSpeech(onText: (t: string) => void) {
     if (!s) return;
     s.cancel();
     const u = new SpeechSynthesisUtterance(text.replace(/[*_#`>-]/g, " ").slice(0, 700));
-    u.lang = "pt-BR";
+    const idioma = detectarIdioma(text);
+    u.lang = IDIOMAS[idioma];
     u.rate = 1.04;
-    const v = s.getVoices().find((x) => x.lang.toLowerCase().startsWith("pt"));
+    const v = escolherVoz(s.getVoices(), idioma);
     if (v) u.voice = v;
     s.speak(u);
   }, []);

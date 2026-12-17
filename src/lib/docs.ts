@@ -3,23 +3,23 @@
  * Nada sai daqui até o usuário pedir uma pergunta sobre um trecho. Este módulo é puro (validação, divisão e busca).
  */
 export const DOC_LIMITS = { textBytes: 2 * 1024 * 1024, pdfBytes: 20 * 1024 * 1024, maxText: 3_000_000, maxPages: 500, maxDocs: 200, passage: 700 } as const;
-export const DOC_EXT = /\.(txt|md|markdown|pdf)$/i;
+export const DOC_EXT = /\.(txt|md|markdown|pdf|docx|epub)$/i;
 
-export type Doc = { id: string; nome: string; tipo: "txt" | "md" | "pdf"; texto: string; paginas?: number; criado: number };
+export type Doc = { id: string; nome: string; tipo: "txt" | "md" | "pdf" | "docx" | "epub"; texto: string; paginas?: number; criado: number };
 
 export const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Valida o arquivo ANTES de ler. Devolve a mensagem de erro, ou null se pode seguir. */
 export function validarArquivo(nome: string, bytes: number, total: number): string | null {
-  if (!DOC_EXT.test(nome)) return "Formato não aceito. Use .txt, .md ou .pdf.";
+  if (!DOC_EXT.test(nome)) return "Formato não aceito. Use .txt, .md, .pdf, .docx ou .epub.";
   if (total >= DOC_LIMITS.maxDocs) return `Limite de ${DOC_LIMITS.maxDocs} documentos atingido.`;
-  const pdf = /\.pdf$/i.test(nome);
+  const pdf = /\.(pdf|docx|epub)$/i.test(nome);
   if (bytes === 0) return "O arquivo está vazio.";
   if (bytes > (pdf ? DOC_LIMITS.pdfBytes : DOC_LIMITS.textBytes)) return `Arquivo grande demais (máximo ${pdf ? "20" : "2"} MB).`;
   return null;
 }
 
-export const tipoDe = (nome: string): Doc["tipo"] => (/\.pdf$/i.test(nome) ? "pdf" : /\.(md|markdown)$/i.test(nome) ? "md" : "txt");
+export const tipoDe = (nome: string): Doc["tipo"] => (/\.pdf$/i.test(nome) ? "pdf" : /\.docx$/i.test(nome) ? "docx" : /\.epub$/i.test(nome) ? "epub" : /\.(md|markdown)$/i.test(nome) ? "md" : "txt");
 
 /** Tira caracteres de controle e de direção (bidi), preservando quebras de linha e tabs. */
 export function limparTexto(t: string): string {
