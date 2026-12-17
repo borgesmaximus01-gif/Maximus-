@@ -5,6 +5,7 @@ import { PROVEDORES, lerCerebro, type ProvedorId } from "@/lib/cerebroia";
 import { conversarEmFluxo } from "@/lib/chatclient";
 import { MAX_MEMBROS, cabecalhoDoConselho, lerConselho, montarCompleto, removerConselho, salvarConselho, type Chaves, type Membro } from "@/lib/conselho";
 import { QUESTOES, acertou, custoEstimado, pergunta, type Placar } from "@/lib/bateria";
+import { chaveMetrica, gravarEvento } from "@/lib/nucleo/metricas";
 
 const IDS = Object.keys(PROVEDORES) as ProvedorId[];
 const CHAVE_OK = /^[\x21-\x7e]{8,200}$/;
@@ -93,8 +94,13 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
       for (const [i, m] of lista.entries()) {
         const t0 = performance.now();
         try {
-          const r = await conversarEmFluxo({ mode: "jarvis", messages: [{ role: "user", content: "Responda apenas com a palavra: ok" }] }, {}, ctrl.signal, cabecalhoDoConselho(c, { membros: [m], juiz: m }));
-          linhas[i] = { ...linhas[i], estado: r.source === "llm" ? "ok" : "falhou", ms: performance.now() - t0, motivo: r.source === "llm" ? "" : r.aviso ?? "sem resposta" };
+          // uma pergunta com resposta conferível por máquina: prova carregamento, inferência e disponibilidade, e mede qualidade
+          const q = QUESTOES[2];
+          const r = await conversarEmFluxo({ mode: "jarvis", messages: [{ role: "user", content: pergunta(q) }] }, {}, ctrl.signal, cabecalhoDoConselho(c, { membros: [m], juiz: m }));
+          const chaveM = chaveMetrica(PROVEDORES[m.p].base, m.m);
+          const certa = r.source === "llm" && acertou(q, r.text);
+          if (r.source === "llm") gravarEvento({ k: chaveM, ok: true, ms: 0, status: -1, qualidade: certa ? 1 : 0 });
+          linhas[i] = { ...linhas[i], estado: r.source === "llm" ? "ok" : "falhou", ms: performance.now() - t0, motivo: r.source === "llm" ? (certa ? "" : "respondeu, mas errou a conta de teste") : r.aviso ?? "sem resposta" };
         } catch {
           if (ctrl.signal.aborted) break;
           linhas[i] = { ...linhas[i], estado: "falhou", ms: performance.now() - t0, motivo: "não consegui falar com o servidor" };
@@ -146,7 +152,11 @@ export default function ConselhoIA({ onToast }: { onToast: (m: string) => void }
             placar[k].total++;
             soma[k] += performance.now() - t0;
             if (r.source !== "llm") placar[k].semResposta++;
-            else if (acertou(q, r.text)) placar[k].acertos++;
+            else {
+              const certa = acertou(q, r.text);
+              if (certa) placar[k].acertos++;
+              if (k === 0) gravarEvento({ k: chaveMetrica(PROVEDORES[juiz.p].base, juiz.m), ok: true, ms: 0, status: -1, qualidade: certa ? 1 : 0 });
+            }
           } catch (e) {
             if (ctrl.signal.aborted) throw e;
             placar[k].total++;

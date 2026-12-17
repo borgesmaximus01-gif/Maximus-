@@ -1,0 +1,109 @@
+{
+  "data": "2026-12-17T02:00:10.536Z",
+  "alvo": "http://localhost:3300",
+  "segundosPorNivel": 5,
+  "ambiente": {
+    "node": "v22.23.5",
+    "cpus": 4
+  },
+  "aviso": "uma máquina, um processo; limites de taxa (429) são parte do resultado; não é capacidade de produção",
+  "resultados": [
+    {
+      "rota": "GET /",
+      "concorrencia": 1,
+      "requisicoes": 805,
+      "porSegundo": 161,
+      "p50": 5.2,
+      "p95": 8,
+      "p99": 13,
+      "status": {
+        "200": 805
+      }
+    },
+    {
+      "rota": "GET /",
+      "concorrencia": 4,
+      "requisicoes": 1085,
+      "porSegundo": 217,
+      "p50": 18.1,
+      "p95": 22.5,
+      "p99": 29.1,
+      "status": {
+        "200": 1085
+      }
+    },
+    {
+      "rota": "GET /",
+      "concorrencia": 16,
+      "requisicoes": 1128,
+      "porSegundo": 225.6,
+      "p50": 68.6,
+      "p95": 92.4,
+      "p99": 102.1,
+      "status": {
+        "200": 1128
+      }
+    },
+    {
+      "rota": "GET /",
+      "concorrencia": 32,
+      "requisicoes": 1212,
+      "porSegundo": 242.4,
+      "p50": 129.2,
+      "p95": 154.4,
+      "p99": 225.2,
+      "status": {
+        "200": 1212
+      }
+    },
+    {
+      "rota": "POST /api/chat (conta exata, local)",
+      "concorrencia": 1,
+      "requisicoes": 2768,
+      "porSegundo": 553.6,
+      "p50": 1.6,
+      "p95": 3,
+      "p99": 4.5,
+      "status": {
+        "200": 20,
+        "429": 2748
+      }
+    },
+    {
+      "rota": "POST /api/chat (conta exata, local)",
+      "concorrencia": 4,
+      "requisicoes": 3923,
+      "porSegundo": 784.6,
+      "p50": 4.5,
+      "p95": 8.5,
+      "p99": 11.1,
+      "status": {
+        "429": 3923
+      }
+    },
+    {
+      "rota": "POST /api/chat (conta exata, local)",
+      "concorrencia": 16,
+      "requisicoes": 4382,
+      "porSegundo": 876.4,
+      "p50": 17.3,
+      "p95": 29.9,
+      "p99": 36.5,
+      "status": {
+        "429": 4382
+      }
+    },
+    {
+      "rota": "POST /api/chat (conta exata, local)",
+      "concorrencia": 32,
+      "requisicoes": 4481,
+      "porSegundo": 896.2,
+      "p50": 34.9,
+      "p95": 40.3,
+      "p99": 67.6,
+      "status": {
+        "429": 4481
+      }
+    }
+  ]
+}

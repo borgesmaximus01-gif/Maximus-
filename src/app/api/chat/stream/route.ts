@@ -2,8 +2,12 @@ import { CRITIQUE_PROMPT, PENSAR_PRIMEIRO, buildSystemPrompt } from "@/lib/modes
 import { RESEARCH_ADDENDUM, isResearch } from "@/lib/research";
 import { NO_STORE, fail, prepararChat } from "@/lib/chatguard";
 import { conversarEmFluxo, llmConfig } from "@/lib/llmstream";
-import { avisoDoErro } from "@/lib/cerebroia";
-import { cerebroUnico, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, reunirVozes } from "@/lib/conselho";
+import { ErroProvedor, avisoDoErro } from "@/lib/cerebroia";
+import { cerebroUnico, coletar, conselhoDosCabecalhos, debaterVozes, deveReunir, mensagensSintese, reunirVozes, rotuloDe, type Voz } from "@/lib/conselho";
+import { executarMax } from "@/lib/nucleo/orquestrador";
+import { analisarIntencao, pelomenos } from "@/lib/nucleo/intencao";
+import { ehAgenteDoEcossistema } from "@/lib/nucleo/agentes";
+import { chaveMetrica } from "@/lib/nucleo/metricas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,11 +73,44 @@ export async function POST(req: Request) {
           const sistema = buildSystemPrompt(body.mode, body.profile, body.goals, { agente: body.agente, agenda: body.agenda, agora: body.agora, memoria: body.memoria, ultima }) + (isResearch(ultima) ? `\n\n${RESEARCH_ADDENDUM}` : "") + `\n\n${PENSAR_PRIMEIRO}`;
           const base = [{ role: "system" as const, content: sistema }, ...body.messages];
 
+          // Núcleo do Max: pedido que pede planejamento (vários passos, várias áreas, indireto ou sensível) é entendido,
+          // planejado, delegado a agentes, auditado pelo Honor e consolidado em uma resposta. Se falhar, segue o caminho antigo.
+          const intencao = analisarIntencao(ultima);
+          if (proprio && pelomenos(intencao.complexidade, "media")) {
+            const unica: Voz | null = !conselho && proprio.membro ? { rotulo: rotuloDe(proprio.membro.p, proprio.membro.m), key: proprio.key, cfg: proprio.cfg, membro: proprio.membro } : null;
+            const vozes = conselho ? conselho.vozes : unica ? [unica] : [];
+            if (vozes.length) {
+              try {
+                emit({ t: "e", n: "plano" });
+                const r = await executarMax({
+                  pedido: ultima,
+                  base,
+                  vozes,
+                  juiz: conselho ? conselho.juiz : vozes[0],
+                  membros: vozes.map((v) => v.membro),
+                  vozDe: (m) => vozes.find((v) => v.membro.p === m.p && v.membro.m === m.m),
+                  metricas: conselho?.metricas ?? {},
+                  emit,
+                  deps: {
+                    chamar: (v, msgs, max, prazo) => coletar(v, msgs, ctrl.signal, teto(max), prazo),
+                    fluxo: (v, msgs, max) => conversarEmFluxo(v.key, msgs, ctrl.signal, teto(max), v.cfg),
+                    memoria: (ag, tarefa) => (ehAgenteDoEcossistema(ag) ? (body.notas?.[ag] ?? []).slice(0, 4) : []).filter(() => tarefa.length > 0),
+                  },
+                });
+                const aviso = r.relatorio.avisos.length ? r.relatorio.avisos.slice(0, 2).join("; ") : undefined;
+                return emit({ t: "fim", text: r.texto, source: "llm", ...(aviso ? { aviso: aviso.slice(0, 200) } : {}), notas: r.notas, max: { complexidade: r.relatorio.complexidade, chamadas: r.relatorio.chamadas, estrategia: r.relatorio.estrategia, agentes: r.relatorio.agentes.map((a) => a.id) }, profilePatch: local.profilePatch });
+              } catch {
+                if (ctrl.signal.aborted) return fimLocal();
+                /* o núcleo falhou: segue para o conselho ou o modelo único */
+              }
+            }
+          }
+
           // Conselho: vários modelos respondem juntos e o juiz escreve a resposta final.
           if (conselho && deveReunir(conselho, ultima)) {
             emit({ t: "e", n: "conselho" });
             // Com debate, a primeira rodada tem menos tempo para sobrar à segunda e à síntese.
-            const r1 = await reunirVozes(conselho, base, ctrl.signal, teto(1000), (r) => emit({ t: "v", n: r.rotulo, s: r.texto.slice(0, 1500) }), conselho.debate ? 45_000 : 65_000);
+            const r1 = await reunirVozes(conselho, base, ctrl.signal, teto(1000), (r) => emit({ t: "v", n: r.rotulo, s: r.texto.slice(0, 1500) }), conselho.debate ? 45_000 : 65_000, 10_000, (v, ok, ms, e) => emit({ t: "m", k: chaveMetrica(v.cfg.base, v.cfg.model), ok, ms, ...(ok ? {} : { status: e instanceof ErroProvedor ? e.status : 0, ...(e instanceof Error && e.message === "vazio" ? { vazio: true } : {}) }) }));
             const erros = r1.erros;
             let respostas = r1.respostas;
             if (!respostas.length) return fimLocal(avisoDoErro(erros[0]));
@@ -108,17 +145,25 @@ export async function POST(req: Request) {
           emit({ t: "e", n: "rascunho" });
           let rascunho = "";
           let pensouAntes = false;
-          for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(1000), cfg)) {
-            if (p.k === "r") {
-              pensouAntes = true;
-              emit({ t: "r", s: p.s.slice(0, 600) });
-            } else if (rascunho.length < MAX_RASCUNHO) {
-              const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
-              rascunho += s;
-              emit({ t: "d", s });
+          const t0 = Date.now();
+          const km = chaveMetrica(cfg.base, cfg.model);
+          try {
+            for await (const p of conversarEmFluxo(key, base, ctrl.signal, teto(1000), cfg)) {
+              if (p.k === "r") {
+                pensouAntes = true;
+                emit({ t: "r", s: p.s.slice(0, 600) });
+              } else if (rascunho.length < MAX_RASCUNHO) {
+                const s = p.s.slice(0, MAX_RASCUNHO - rascunho.length);
+                rascunho += s;
+                emit({ t: "d", s });
+              }
             }
+          } catch (e) {
+            if (proprio && !ctrl.signal.aborted) emit({ t: "m", k: km, ok: false, ms: Date.now() - t0, status: e instanceof ErroProvedor ? e.status : 0 });
+            throw e;
           }
           rascunho = rascunho.trim();
+          if (proprio) emit({ t: "m", k: km, ok: rascunho.length > 0, ms: Date.now() - t0, ...(rascunho ? {} : { vazio: true }) });
           if (!rascunho) return fimLocal(proprio ? "O modelo respondeu vazio. Tente outro modelo em Conexões → Conselho de IAs." : undefined);
 
           // Rascunho curto, ou de um modelo que já raciocinou antes de responder: é a resposta, sem segunda chamada

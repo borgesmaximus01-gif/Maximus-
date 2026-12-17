@@ -1,6 +1,7 @@
 import { z } from "./zod";
 import { PROVEDORES, cabecalhosCerebro, cerebroDosCabecalhos, extraRaciocinio, lerCerebro, type ProvedorId } from "./cerebroia";
 import { conversarEmFluxo, llmConfig, type Cfg } from "./llmstream";
+import { desresumir, lerMetricas, resumir, chaveMetrica, type Metricas, type Resumo } from "./nucleo/metricas";
 
 /**
  * Conselho de IAs: vários modelos (Nemotron, Kimi, Ling, GPT-OSS, Gemini…) respondem à mesma pergunta ao mesmo tempo
@@ -24,7 +25,7 @@ export const Conselho = z.object({ chaves: Chaves, membros: z.array(Membro).min(
 export type Conselho = z.infer<typeof Conselho>;
 
 /** O que viaja no cabeçalho (nomes curtos para caber). */
-const Corpo = z.object({ k: Chaves, m: z.array(z.tuple([z.enum(PROVS), z.string().regex(modeloRe)])).min(1).max(MAX_MEMBROS), j: z.tuple([z.enum(PROVS), z.string().regex(modeloRe)]).optional(), s: z.union([z.literal(0), z.literal(1)]), d: z.union([z.literal(0), z.literal(1)]).optional() }).strict();
+const Corpo = z.object({ k: Chaves, m: z.array(z.tuple([z.enum(PROVS), z.string().regex(modeloRe)])).min(1).max(MAX_MEMBROS), j: z.tuple([z.enum(PROVS), z.string().regex(modeloRe)]).optional(), s: z.union([z.literal(0), z.literal(1)]), d: z.union([z.literal(0), z.literal(1)]).optional(), q: z.record(z.string().max(100), z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()])).refine((r) => Object.keys(r).length <= 8).optional() }).strict();
 
 /** Ordem de preferência para "montar o conselho completo": o principal primeiro, depois os maiores e os mais rápidos. */
 export const PREFERIDOS: Membro[] = [
@@ -109,7 +110,7 @@ export function cabecalhoDoConselho(c: Conselho, so?: { membros?: Membro[]; juiz
   const juiz = alvo && ms.some((m) => m.p === alvo.p && m.m === alvo.m) ? alvo : ms[0];
   const k: Chaves = {};
   for (const m of ms) k[m.p] = c.chaves[m.p];
-  const corpo = { k, m: ms.map((m) => [m.p, m.m]), j: [juiz.p, juiz.m], s: (so?.sempre ?? c.sempre) ? 1 : 0, d: (so?.debate ?? c.debate) ? 1 : 0 };
+  const corpo = { k, m: ms.map((m) => [m.p, m.m]), j: [juiz.p, juiz.m], s: (so?.sempre ?? c.sempre) ? 1 : 0, d: (so?.debate ?? c.debate) ? 1 : 0, q: resumir(lerMetricas(), ms.map((m) => chaveMetrica(PROVEDORES[m.p].base, m.m))) };
   return { [H_CONSELHO]: JSON.stringify(corpo) };
 }
 
@@ -122,16 +123,16 @@ export function cabecalhosIA(): Record<string, string> {
 export const temIA = () => lerConselho() !== null || lerCerebro() !== null;
 
 /* ------------------------------------------------------------ servidor */
-export type Voz = { rotulo: string; cfg: Cfg; key: string };
-export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean; /** segunda rodada: cada modelo lê os outros e revisa */ debate: boolean };
+export type Voz = { rotulo: string; cfg: Cfg; key: string; membro: Membro };
+export type ConselhoServidor = { vozes: Voz[]; juiz: Voz; sempre: boolean; /** métricas medidas que o navegador enviou */ metricas: Metricas; /** segunda rodada: cada modelo lê os outros e revisa */ debate: boolean };
 
-const voz = (p: ProvedorId, m: string, key: string): Voz => ({ rotulo: rotuloDe(p, m), key, cfg: { base: PROVEDORES[p].base, model: m, extra: extraRaciocinio(p, m) } });
+const voz = (p: ProvedorId, m: string, key: string): Voz => ({ rotulo: rotuloDe(p, m), key, membro: { p, m }, cfg: { base: PROVEDORES[p].base, model: m, extra: extraRaciocinio(p, m) } });
 
 /** `null`: sem cabeçalho. `"invalido"`: fora do formato. Cada voz só recebe a chave do próprio provedor. */
 export function conselhoDosCabecalhos(h: Headers): ConselhoServidor | null | "invalido" {
   const bruto = h.get(H_CONSELHO);
   if (bruto === null) return null;
-  if (bruto.length > 3000) return "invalido";
+  if (bruto.length > 4500) return "invalido";
   let j: unknown;
   try {
     j = JSON.parse(bruto);
@@ -153,18 +154,18 @@ export function conselhoDosCabecalhos(h: Headers): ConselhoServidor | null | "in
     if (p.data.j && p.data.j[0] === prov && p.data.j[1] === m) juiz = v;
   }
   juiz ??= vozes[0];
-  return { vozes, juiz, sempre: p.data.s === 1, debate: p.data.d === 1 };
+  return { vozes, juiz, sempre: p.data.s === 1, metricas: desresumir((p.data.q ?? {}) as Resumo), debate: p.data.d === 1 };
 }
 
-export type CerebroUnico = { key: string; cfg: Cfg; proprio: boolean };
+export type CerebroUnico = { key: string; cfg: Cfg; proprio: boolean; membro?: Membro };
 /** O modelo único que atende as ferramentas que não precisam de conselho (Estúdio 3D…): o juiz, o cérebro simples ou a chave do servidor. */
 export function cerebroUnico(h: Headers): CerebroUnico | null | "invalido" {
   const c = conselhoDosCabecalhos(h);
   if (c === "invalido") return "invalido";
-  if (c) return { key: c.juiz.key, cfg: c.juiz.cfg, proprio: true };
+  if (c) return { key: c.juiz.key, cfg: c.juiz.cfg, proprio: true, membro: c.juiz.membro };
   const u = cerebroDosCabecalhos(h);
   if (u === "invalido") return "invalido";
-  if (u) return { key: u.key, cfg: { base: u.base, model: u.model, extra: u.extra }, proprio: true };
+  if (u) return { key: u.key, cfg: { base: u.base, model: u.model, extra: u.extra }, proprio: true, membro: { p: u.prov, m: u.model } };
   const env = process.env.AI_GATEWAY_API_KEY;
   return env ? { key: env, cfg: llmConfig(), proprio: false } : null;
 }
@@ -181,7 +182,7 @@ type Msg = { role: "system" | "user" | "assistant"; content: string };
 export type Resposta = { rotulo: string; texto: string; juiz: boolean; /** posição da voz no conselho */ idx: number };
 
 /** Uma voz responde: junta o texto do fluxo (sem o raciocínio), com prazo próprio. Lança em caso de erro ou resposta vazia. */
-async function coletar(v: Voz, mensagens: Msg[], signal: AbortSignal, maxTokens: number, prazoMs: number): Promise<string> {
+export async function coletar(v: Voz, mensagens: Msg[], signal: AbortSignal, maxTokens: number, prazoMs: number): Promise<string> {
   const ctrl = new AbortController();
   const parar = () => ctrl.abort();
   if (signal.aborted) parar();
@@ -203,7 +204,7 @@ async function coletar(v: Voz, mensagens: Msg[], signal: AbortSignal, maxTokens:
  * Todas as vozes respondem ao mesmo tempo. Quem falhar ou demorar além do prazo é deixado de fora; o conselho segue com o resto.
  * `aoResponder` é chamado quando cada voz termina (para mostrar no painel "Como pensei").
  */
-export async function reunirVozes(c: ConselhoServidor, mensagens: Msg[], signal: AbortSignal, maxTokens: number, aoResponder?: (r: Resposta) => void, prazoMs = 65_000, gracaMs = 10_000): Promise<{ respostas: Resposta[]; erros: unknown[] }> {
+export async function reunirVozes(c: ConselhoServidor, mensagens: Msg[], signal: AbortSignal, maxTokens: number, aoResponder?: (r: Resposta) => void, prazoMs = 65_000, gracaMs = 10_000, aoMedir?: (v: Voz, ok: boolean, ms: number, erro?: unknown) => void): Promise<{ respostas: Resposta[]; erros: unknown[] }> {
   const respostas: Resposta[] = [];
   const erros: unknown[] = [];
   // Quando metade do conselho (no mínimo 2) já respondeu, quem ainda não respondeu tem só mais `gracaMs`:
@@ -217,13 +218,17 @@ export async function reunirVozes(c: ConselhoServidor, mensagens: Msg[], signal:
   try {
     await Promise.all(
       c.vozes.map(async (v, idx) => {
+        const t0 = Date.now();
         try {
           const r: Resposta = { rotulo: v.rotulo, texto: await coletar(v, mensagens, grupo.signal, maxTokens, prazoMs), juiz: v === c.juiz, idx };
+          aoMedir?.(v, true, Date.now() - t0);
           respostas.push(r);
           aoResponder?.(r);
           if (respostas.length === quorum && respostas.length < c.vozes.length) tGraca = setTimeout(ligar, gracaMs);
         } catch (e) {
           erros.push(e);
+          // quem foi cortado pelo quórum ou pelo cancelamento não falhou por culpa própria: não entra na medição
+          if (!grupo.signal.aborted && !signal.aborted) aoMedir?.(v, false, Date.now() - t0, e);
         }
       }),
     );

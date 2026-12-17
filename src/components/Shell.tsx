@@ -38,7 +38,7 @@ import {
   type State,
 } from "@/lib/store";
 import { LIMITS, type ModeId, type Profile } from "@/lib/security";
-import { useSpeech } from "@/lib/useSpeech";
+import { interromperFala, useSpeech } from "@/lib/useSpeech";
 import { TOOLS, isTool, type SceneId } from "@/lib/scenes";
 import { nomeDaAba } from "@/lib/menu";
 import { CODIGO, METODOS } from "@/lib/codigo";
@@ -69,8 +69,10 @@ import StageBoundary from "./StageBoundary";
 import { Emblema } from "./Emblema";
 import { conversarEmFluxo } from "@/lib/chatclient";
 import { cabecalhosIA } from "@/lib/conselho";
+import { lembrarAgente, notasParaEnvio } from "@/lib/nucleo/memoriaAgente";
 import { estilo } from "@/lib/estilo";
 import Chamada from "./Chamada";
+import { ciclo as cicloRotinas } from "@/lib/rotinas";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
 
 const Stage = dynamic(() => import("./Stage"), {
@@ -225,6 +227,18 @@ export default function Shell() {
     }, 500);
     return () => clearInterval(id);
   }, [timer]);
+  // Rotinas dos agentes: só ações internas, só com o app aberto (ver lib/rotinas.ts)
+  const estadoRef = useRef(state);
+  estadoRef.current = state;
+  useEffect(() => {
+    const roda = () => {
+      const novas = cicloRotinas(localStorage, estadoRef.current);
+      if (novas.length) setToast({ msg: novas[0].resultado.slice(0, 200) });
+    };
+    roda();
+    const id = setInterval(roda, 30_000);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 9000);
@@ -304,6 +318,7 @@ export default function Shell() {
   const send = useCallback(
     async (text: string, forceMode?: ModeId, calado = false, memoriaExtra?: TrechoChat[]): Promise<string | undefined> => {
       const content = text.trim().slice(0, LIMITS.messageChars);
+      if (content && !calado) interromperFala(); // nova mensagem interrompe a fala anterior do Max
       if (!content || busy) return undefined;
       const mode = forceMode ?? modeNow;
       const current = chats[mode].filter((x) => !x.intro);
@@ -323,6 +338,7 @@ export default function Shell() {
       // Memória do usuário (documentos e páginas lidas): só segue se ele ligou a opção ou pediu "perguntar com isso".
       const trechos = memoriaExtra ?? memoriaParaChat(content);
       if (trechos.length) setToast({ msg: `Memória: enviei ${trechos.length} trecho${trechos.length > 1 ? "s" : ""} seu${trechos.length > 1 ? "s" : ""} junto com esta pergunta.` });
+      const notas = notasParaEnvio(content);
       const payload = {
         mode,
         messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
@@ -331,6 +347,7 @@ export default function Shell() {
         agente: Object.hasOwn(AGENTS, state.agente) ? state.agente : "max",
         agenda,
         ...(trechos.length ? { memoria: trechos } : {}),
+        ...(Object.keys(notas).length ? { notas } : {}),
         ...(fuso && /^[A-Za-z_/+\-0-9]{1,40}$/.test(fuso) ? { agora: { data: day, hora: hhmm(now), fuso } } : {}),
       };
       let reply: Msg;
@@ -366,16 +383,22 @@ export default function Shell() {
             rascunho: (t) => ((rasc += t), mostra()),
             voz: (n, t) => ((conselho += `**${n}:** ${t.slice(0, 600)}\n\n`), (vozes += 1), setToast({ msg: `Conselho de IAs: ${vozes} ${vozes === 1 ? "respondeu" : "responderam"}…` }), mostra()),
             etapa: (e) => {
-              if (e === "debate") setToast({ msg: "Os modelos estão lendo uns aos outros e revisando…" });
+              if (e === "plano") setToast({ msg: "O Max está entendendo o pedido e montando o plano…" });
+              else if (e === "delegacao") setToast({ msg: "Os agentes estão trabalhando…" });
+              else if (e === "auditoria") setToast({ msg: "O Honor está auditando o trabalho…" });
+              else if (e === "verificacao") setToast({ msg: "Conferindo a resposta final…" });
+              else if (e === "debate") setToast({ msg: "Os modelos estão lendo uns aos outros e revisando…" });
               else if (e === "sintese") setToast({ msg: "O juiz está escrevendo a resposta final…" });
               else if (e === "conselho") setToast({ msg: "Consultando o conselho de IAs…" });
             },
+            plano: (t) => ((conselho += `**Plano do Max:** ${t}\n\n`), mostra()),
             resposta: (t) => ((resp += t), mostra()),
             carregando: (f, t) => setToast({ msg: f < 1 ? `Carregando a IA do navegador… ${Math.round(f * 100)}%${/baix|fetch|download/i.test(t) ? " (baixando, só na primeira vez)" : ""}` : "IA do navegador pronta." }),
           },
         );
         reply = { role: "assistant", content: data.text, tag: data.flag ? "alerta" : data.source, ...(data.source === "llm" && pensou() ? { pensamento: pensou() } : {}) };
         setLink(data.source);
+        for (const n of data.notas ?? []) lembrarAgente(n.agente, n.texto);
         if (data.aviso) setToast({ msg: data.aviso });
         if (data.profilePatch) setState((s) => ({ ...s, profile: mergeProfile(s.profile, data.profilePatch!) }));
       } catch {
@@ -549,6 +572,11 @@ export default function Shell() {
         setState((s) => ({ ...s, estudio: casa() }));
         setTab("estudio");
         return ok("Estúdio 3D: casinha montada.");
+      case "pc":
+        setTab("conexoes");
+        // só PROPÕE: o motor valida o escopo e o painel mostra o resultado; escrever/executar sempre pedem o seu Aprovar
+        setTimeout(() => window.dispatchEvent(new CustomEvent("maximus:pc", { detail: { tipo: a.tipo, caminho: a.caminho } })), 400);
+        return ok("Pedi ao motor local; veja o resultado em Conexões → Max no seu computador.", false);
       case "jarvis":
         setVoz(true);
         return ok("Modo voz ligado.", false);
@@ -867,6 +895,8 @@ export default function Shell() {
               onChange={(fn) => setState(fn)}
               hojeIso={day}
               agoraMin={new Date().getHours() * 60 + new Date().getMinutes()}
+              onAgente={(id) => void run({ kind: "agente", id })}
+              onAbrir={(t) => setTab(t)}
               extra={
                 <MissionsPanel
                   missions={missions}

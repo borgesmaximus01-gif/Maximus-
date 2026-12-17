@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AGENTS } from "@/lib/agents";
 import { addTask } from "@/lib/agenda";
@@ -8,6 +9,8 @@ import { somaDias } from "@/lib/calc";
 import { concluirAula, type State } from "@/lib/store";
 import type { ModeId } from "@/lib/security";
 import { estilo } from "@/lib/estilo";
+
+const ProfessorAvatar = dynamic(() => import("./ProfessorAvatar"), { ssr: false, loading: () => null });
 
 type Props = {
   state: State;
@@ -149,6 +152,8 @@ function Lesson({ curso, state, onChange, onAsk, hojeIso, onExit, speak }: { cur
           <i ref={estilo({ width: `${((i + (resp !== null ? 1 : 0)) / total) * 100}%` })} />
         </span>
       </div>
+
+      <ProfessorAvatar id={curso.professor} nome={prof} falando={!falou} reduzido={reduzido()} />
 
       <section className="prof" aria-live="polite">
         <header>

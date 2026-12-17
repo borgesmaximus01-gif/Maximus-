@@ -54,17 +54,17 @@ const NOVA = "outra senha bem comprida 2";
 
 describe("cofre v2 — fluxo completo", () => {
   it("cria, mostra a frase, guarda no servidor só texto cifrado e abre em outro aparelho", async () => {
-    const { frase } = await cli.criarCofre("Ana", SENHA, '{"meta":"ler"}', true);
+    const { frase } = await cli.criarCofre("Ana", SENHA, '{"meta":"valor-secreto-9f3k2x"}', true);
     expect(frase.split(" ")).toHaveLength(24);
     expect(conf.lerConexoes().cofre).toMatchObject({ nome: "Ana", auto: true, versao: 1 });
     // nada do que foi guardado no servidor revela a senha, a frase ou os dados
     const guardado = [...blob.values()].join("\n");
     expect(blob.size).toBe(2); // índice + cofre
-    for (const segredo of [SENHA, frase, "ler", "meta"]) expect(guardado).not.toContain(segredo);
+    for (const segredo of [SENHA, frase, "valor-secreto-9f3k2x", "meta"]) expect(guardado).not.toContain(segredo);
     // "outro aparelho": mesmo nome e senha, sem nada local
     memoria.clear();
     const r = await cli.entrarCofre("  ana ", SENHA, false);
-    expect(r.texto).toBe('{"meta":"ler"}');
+    expect(r.texto).toBe('{"meta":"valor-secreto-9f3k2x"}');
     expect(r.fraseNova).toBeUndefined();
     expect(conf.lerConexoes().cofre?.versao).toBe(1);
   });

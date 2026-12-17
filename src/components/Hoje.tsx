@@ -5,6 +5,7 @@ import { addTask, atrasadas, conflitos, dataBR, doDia, horarioLivre, moveTask, P
 import { somaDias } from "@/lib/calc";
 import type { State } from "@/lib/store";
 import { estilo } from "@/lib/estilo";
+import Widgets from "./Widgets";
 
 const DIA = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const diaSemana = (iso: string) => DIA[new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10))).getDay()];
@@ -16,9 +17,11 @@ type Props = {
   agoraMin: number;
   /** painéis de missões e metas, mostrados abaixo da agenda */
   extra: ReactNode;
+  onAgente: (id: string) => void;
+  onAbrir: (tab: "conexoes" | "chat") => void;
 };
 
-export default function Hoje({ state, onChange, hojeIso, agoraMin, extra }: Props) {
+export default function Hoje({ state, onChange, hojeIso, agoraMin, extra, onAgente, onAbrir }: Props) {
   const [dia, setDia] = useState(hojeIso);
   const [texto, setTexto] = useState("");
   const [hora, setHora] = useState("");
@@ -36,6 +39,7 @@ export default function Hoje({ state, onChange, hojeIso, agoraMin, extra }: Prop
 
   return (
     <div className="panel hoje" role="tabpanel">
+      <Widgets state={state} hojeIso={hojeIso} onAgente={onAgente} onAbrir={onAbrir} />
       <div className="agora" role="status">
         {prox ? (
           <>

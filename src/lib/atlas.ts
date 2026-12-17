@@ -89,6 +89,25 @@ function benzeno(): Corpo {
   for (let i = 0; i < 6; i++) ligacoes.push({ a: i, b: (i + 1) % 6, ordem: i % 2 ? 1 : 2 });
   return mol(atomos, ligacoes);
 }
+function etileno(): Corpo {
+  // C=C 1,339 Å, C–H 1,087 Å, H–C–H 117,4° (plano), logo H–C=C = (360° − 117,4°)/2 = 121,3°
+  const dCC = 1.339, dCH = 1.087;
+  const x = dCC / 2;
+  const th = rad((360 - 117.4) / 2);
+  const dx = -Math.cos(th) * dCH, dy = Math.sin(th) * dCH;
+  return mol(
+    [{ el: "C", p: [-x, 0, 0] }, { el: "C", p: [x, 0, 0] }, { el: "H", p: [x + dx, dy, 0] }, { el: "H", p: [x + dx, -dy, 0] }, { el: "H", p: [-x - dx, dy, 0] }, { el: "H", p: [-x - dx, -dy, 0] }],
+    [{ a: 0, b: 1, ordem: 2 }, { a: 1, b: 2, ordem: 1 }, { a: 1, b: 3, ordem: 1 }, { a: 0, b: 4, ordem: 1 }, { a: 0, b: 5, ordem: 1 }],
+  );
+}
+function acetileno(): Corpo {
+  // C≡C 1,203 Å, C–H 1,063 Å, linear
+  const x = 1.203 / 2, h = x + 1.063;
+  return mol(
+    [{ el: "C", p: [-x, 0, 0] }, { el: "C", p: [x, 0, 0] }, { el: "H", p: [-h, 0, 0] }, { el: "H", p: [h, 0, 0] }],
+    [{ a: 0, b: 1, ordem: 3 }, { a: 0, b: 2, ordem: 1 }, { a: 1, b: 3, ordem: 1 }],
+  );
+}
 function dna(): Corpo {
   const R = 10, rise = 3.4, porVolta = 10.5, n = 24, desloc = rad(144);
   const fita = (fase: number): V3[] =>
@@ -127,6 +146,12 @@ export const ATLAS: ModeloAtlas[] = [
   { id: "benzeno", titulo: "Benzeno (C₆H₆)", area: "Química", dist: 5, corpo: benzeno(),
     fatos: ["Ligações C–C: 1,39 Å, todas iguais (ressonância)", "Ligação C–H: 1,09 Å", "Anel plano hexagonal, ângulos de 120°.", "As ligações alternadas mostradas são uma das estruturas de ressonância."],
     pergunta: "Explique a ressonância do benzeno e por que todas as ligações C–C têm o mesmo comprimento." },
+  { id: "etileno", titulo: "Etileno (C₂H₄)", area: "Química", dist: 4, corpo: etileno(),
+    fatos: ["Ligação C=C: 1,339 Å", "Ligação C–H: 1,087 Å", "Ângulo H–C–H: 117,4° (molécula plana)", "Hibridização sp² nos dois carbonos; a ligação π impede a rotação em torno da C=C."],
+    pergunta: "Explique a hibridização sp² do etileno e por que a molécula é plana." },
+  { id: "acetileno", titulo: "Acetileno (C₂H₂)", area: "Química", dist: 4, corpo: acetileno(),
+    fatos: ["Ligação C≡C: 1,203 Å", "Ligação C–H: 1,063 Å", "Molécula linear (180°), hibridização sp.", "Uma ligação σ e duas π na tripla."],
+    pergunta: "Por que o acetileno é linear e qual a diferença entre ligações σ e π na tripla?" },
   { id: "dna", titulo: "DNA (dupla hélice B)", area: "Biologia", dist: 60, corpo: dna(),
     fatos: ["Modelo esquemático, não atômico.", "Diâmetro: cerca de 20 Å", "Subida por par de bases: 3,4 Å", "Cerca de 10,5 pares de bases por volta (≈ 35,7 Å)", "Pares: A–T (2 pontes de hidrogênio) e G–C (3 pontes)."],
     pergunta: "Explique a estrutura da dupla hélice do DNA: pares de bases, sulcos maior e menor e por que A pareia com T." },

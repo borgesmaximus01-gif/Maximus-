@@ -1,10 +1,28 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE, caminhoLivre, modo, sessaoValida } from "./lib/acesso";
 
 /**
  * Proxy (antigo middleware): gera um nonce por requisição e aplica a CSP.
  * Os demais cabeçalhos de segurança estão em next.config.ts.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  const m = modo();
+  if (m !== "aberto" && !caminhoLivre(request.nextUrl.pathname)) {
+    const api = request.nextUrl.pathname.startsWith("/api/");
+    if (m === "mal-configurado") return new NextResponse("Acesso privado ligado sem segredo configurado.", { status: 503, headers: { "Cache-Control": "no-store" } });
+    if (!(await sessaoValida(request.cookies.get(COOKIE)?.value, process.env.MAXIMUS_SESSAO_SEGREDO ?? ""))) {
+      if (api) return NextResponse.json({ error: "Acesso restrito ao dono." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+      return NextResponse.redirect(new URL("/acesso", request.url), 307);
+    }
+  }
+  // Arquivos do OCR (/ocr/*) rodam dentro de um Web Worker, onde não existe a política "default" de Trusted Types do layout e o
+  // programa do tesseract usa importScripts() com texto puro. Só para esses arquivos estáticos do próprio site (nunca HTML nem entrada
+  // do usuário) o worker recebe uma CSP própria: tudo bloqueado, exceto código do próprio site e WebAssembly.
+  if (request.nextUrl.pathname.startsWith("/ocr/")) {
+    const r = NextResponse.next();
+    r.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
+    return r;
+  }
   const nonce = btoa(crypto.randomUUID());
   const isDev = process.env.NODE_ENV === "development";
 
@@ -21,7 +39,7 @@ export function proxy(request: NextRequest) {
     "font-src 'self'",
     // Spotify (login PKCE e API), YouTube Data API e a Ponte do PC, que só escuta em 127.0.0.1:47800 no computador do usuário.
     // huggingface.co/hf.co e raw.githubusercontent.com: só para baixar o modelo da "IA no seu aparelho" (pesos e programa da GPU).
-    "connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://www.googleapis.com http://127.0.0.1:47800 https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com" + (isDev ? " ws: wss:" : ""),
+    "connect-src 'self' https://accounts.spotify.com https://api.spotify.com https://www.googleapis.com http://127.0.0.1:47800 http://127.0.0.1:47810 https://huggingface.co https://*.huggingface.co https://*.hf.co https://raw.githubusercontent.com" + (isDev ? " ws: wss:" : ""),
     "frame-src https://www.youtube-nocookie.com",
     "worker-src 'self' blob:",
     "media-src 'self' blob:",
