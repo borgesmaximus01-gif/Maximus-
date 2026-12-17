@@ -1314,3 +1314,13 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .widget p, .widget li { margin: 0; overflow-wrap: anywhere; }
 .widget ul { margin: 0; padding-left: 16px; }
 .widget .atalhos { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Cérebro conectado (grafo de notas) */
+.grafo-cerebro { width: 100%; max-height: 420px; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line); border-radius: 12px; }
+.grafo-cerebro .aresta { stroke: color-mix(in srgb, var(--gold) 45%, transparent); stroke-width: 1; }
+.grafo-cerebro .aresta.tag { stroke-dasharray: 3 3; opacity: 0.6; }
+.grafo-cerebro .no circle { fill: var(--gold); cursor: pointer; }
+.grafo-cerebro .no.doc circle { fill: #e8e6e1; }
+.grafo-cerebro .no.tag circle { fill: #8a8f98; }
+.grafo-cerebro .no.sel circle { stroke: #fff; stroke-width: 2; }
+.grafo-cerebro .no text { fill: #e8e6e1; font-size: 11px; pointer-events: none; }

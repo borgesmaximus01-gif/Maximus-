@@ -297,3 +297,35 @@ test("OCR em PDF escaneado: página só com imagem vira texto pesquisável", asy
   await expect(page.locator(".classicos")).toContainText(/CONTRATO/i);
   await expect(page.locator(".classicos")).toContainText(/OCR/);
 });
+
+test("cérebro conectado: notas com [[link]] formam grafo e backlink", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Aprendizado/ }).first().click();
+  await page.getByRole("button", { name: /Biblioteca/ }).first().click();
+  await page.getByRole("button", { name: "Cérebro", exact: true }).click();
+  const c = page.getByLabel("Cérebro conectado");
+  await c.getByLabel("Título da nova nota").fill("Prudência");
+  await c.getByRole("button", { name: "Criar nota" }).click();
+  await c.getByLabel("Título da nova nota").fill("Decisão");
+  await c.getByRole("button", { name: "Criar nota" }).click();
+  await c.getByLabel("Texto da nota").fill("Decidir com [[Prudência]] #virtude");
+  await expect(c.getByRole("img", { name: /Grafo com 3 itens e 2 ligações/ })).toBeVisible();
+  await c.getByRole("button", { name: "Prudência", exact: true }).click();
+  await expect(c.locator("p:has(strong:text-is(\"Backlinks:\"))")).toContainText("Decisão");
+  await c.getByLabel("Buscar no cérebro").fill("virtude");
+  await expect(c.getByRole("list", { name: "Resultados da busca" })).toContainText("tag");
+});
+
+test("skills nativas: anota e depois recupera a nota pelo pedido em linguagem natural", async ({ page }) => {
+  await abrirConexoes(page);
+  const s = page.getByLabel("Skills nativas");
+  await s.getByLabel("Pedido para as skills").fill("anote: ideia de estudo sobre jejum e disciplina");
+  await s.getByRole("button", { name: "Executar" }).click();
+  await expect(s.getByLabel("Resultado das skills")).toContainText("Nota");
+  await s.getByLabel("Pedido para as skills").fill("o que anotei sobre jejum");
+  await s.getByRole("button", { name: "Executar" }).click();
+  await expect(s.getByLabel("Resultado das skills")).toContainText("jejum");
+  await s.getByLabel("Pedido para as skills").fill("gere uma imagem de um leão");
+  await s.getByRole("button", { name: "Executar" }).click();
+  await expect(s.getByLabel("Resultado das skills")).toContainText(/indisponível/i);
+});
