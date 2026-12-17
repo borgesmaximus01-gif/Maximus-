@@ -1,10 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { COOKIE, caminhoLivre, modo, sessaoValida } from "./lib/acesso";
 
 /**
  * Proxy (antigo middleware): gera um nonce por requisição e aplica a CSP.
  * Os demais cabeçalhos de segurança estão em next.config.ts.
  */
-export function proxy(request: NextRequest) {
+export async function proxy(request: NextRequest) {
+  const m = modo();
+  if (m !== "aberto" && !caminhoLivre(request.nextUrl.pathname)) {
+    const api = request.nextUrl.pathname.startsWith("/api/");
+    if (m === "mal-configurado") return new NextResponse("Acesso privado ligado sem segredo configurado.", { status: 503, headers: { "Cache-Control": "no-store" } });
+    if (!(await sessaoValida(request.cookies.get(COOKIE)?.value, process.env.MAXIMUS_SESSAO_SEGREDO ?? ""))) {
+      if (api) return NextResponse.json({ error: "Acesso restrito ao dono." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+      return NextResponse.redirect(new URL("/acesso", request.url), 307);
+    }
+  }
   const nonce = btoa(crypto.randomUUID());
   const isDev = process.env.NODE_ENV === "development";
 

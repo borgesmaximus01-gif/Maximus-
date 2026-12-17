@@ -94,3 +94,14 @@ Escopo: o que foi implementado e testado **neste repositório, em ambiente de de
 - `src/lib/chatmotor.ts`: com o motor local pareado, o chat tenta `127.0.0.1:47810/inferir` primeiro (destino escolhido só entre o que `/saude` confirma). Crise e contas exatas continuam no cérebro local. Se o motor não tiver destino ou falhar, o chat segue pelo caminho anterior e mostra o aviso "Motor local indisponível (motivo)". Teste: `tests/chatmotor.test.ts` (fetch simulado: prova a lógica de caminho, não inferência real).
 - Conexões agora mostra: Estado real do sistema (medido/palpite/parcial/bloqueado), Ecossistema (modelos) e Os 53 agentes (ficha, permissões, memória isolada com apagar).
 - Continua bloqueado: inferência real (sem chave/Ollama neste ambiente; depende do PC do dono), Composio ausente, Google Calendar não autorizado, produção/Access não validados, qualificação de 31.800 avaliações não executada.
+
+## Rodada 3 — itens fechados sem depender do PC
+| Item | Status | Evidência |
+|---|---|---|
+| Harness de qualificação (31.800 avaliações; 199/200 e zero críticas por rodada; treino/avaliação/regressão sem sobreposição; gabarito fora das questões e do relatório) | **parcial**: harness pronto e testado; **nenhum agente qualificado** | `tests/nucleo-qualificacao.test.ts` (7 testes, respondedores de teste); execução real: `npm run qualificar:real` (exige chave; amostra < 200 só dá "parcial") |
+| Acesso privado no servidor (cookie HMAC HttpOnly/Secure/Strict, 12 h, falha fechada, 5 tentativas/min) | **concluído em local**, desligado por padrão | `tests/acesso.test.ts` (6) + servidor real: página 307→/acesso, API 401, login 200, com sessão 200, cookie adulterado 307. Produção: não ativado; Cloudflare Access não configurado |
+| Cowork (salas privadas, tarefas, decisões, importação como dado) | **parcial**: guarda e organiza; agentes ainda não respondem na sala | `tests/cowork.test.ts` (5) |
+| Sonda de segurança | 173 defesas / 0 falhas (confiável) e 40 / 0 (não confiável) | `npm run security:probe` como no CI |
+
+Limitações da qualificação: banco gerado por máquina (conta, lógica, unidades, permissões da ficha, injeção); não mede profundidade de domínio, que pede avaliador independente.
+Ainda não feitos por falta de implementação (não por bloqueio): importação de PDF/DOCX/EPUB com OCR na Biblioteca Império, voz bidirecional de baixa latência, backups cifrados no servidor, rotina automática dos agentes.
