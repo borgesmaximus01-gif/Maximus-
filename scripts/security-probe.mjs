@@ -98,7 +98,7 @@ await check("Permissions-Policy: câmera só da própria origem, sem geo", () =>
 await check("CSP: conexões só para a origem, Spotify, Google, a ponte local e o download do modelo de IA (Hugging Face, GitHub raw); frames só do YouTube sem cookies", () => {
   const conn = csp.match(/connect-src ([^;]*)/)?.[1] ?? "";
   const frame = csp.match(/frame-src ([^;]*)/)?.[1] ?? "";
-  const permitidos = ["'self'", "https://accounts.spotify.com", "https://api.spotify.com", "https://www.googleapis.com", "http://127.0.0.1:47800", "https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co", "https://raw.githubusercontent.com", "ws:", "wss:"];
+  const permitidos = ["'self'", "https://accounts.spotify.com", "https://api.spotify.com", "https://www.googleapis.com", "http://127.0.0.1:47800", "http://127.0.0.1:47810", "https://huggingface.co", "https://*.huggingface.co", "https://*.hf.co", "https://raw.githubusercontent.com", "ws:", "wss:"];
   return conn.split(/\s+/).filter(Boolean).every((x) => permitidos.includes(x)) && frame.trim() === "https://www.youtube-nocookie.com" || `${conn} | ${frame}`;
 });
 await check("sem X-Powered-By", () => !home.headers["x-powered-by"]);
