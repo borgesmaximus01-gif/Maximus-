@@ -115,7 +115,7 @@ export function cabecalhosCerebro(): Record<string, string> {
 }
 
 /* ------------------------------------------------------------ servidor */
-export type CerebroServidor = { base: string; model: string; key: string; proprio: boolean; extra: Record<string, unknown> };
+export type CerebroServidor = { prov: ProvedorId; base: string; model: string; key: string; proprio: boolean; extra: Record<string, unknown> };
 
 /**
  * Lê o cérebro do usuário dos cabeçalhos. `null`: não enviou. `"invalido"`: enviou algo fora do formato.
@@ -128,7 +128,7 @@ export function cerebroDosCabecalhos(h: Headers): CerebroServidor | null | "inva
   if (prov === null && mod === null && key === null) return null;
   const p = Cerebro.safeParse({ provedor: prov, modelo: mod, chave: key });
   if (!p.success) return "invalido";
-  return { base: PROVEDORES[p.data.provedor].base, model: p.data.modelo, key: p.data.chave, proprio: true, extra: extraRaciocinio(p.data.provedor, p.data.modelo) };
+  return { prov: p.data.provedor, base: PROVEDORES[p.data.provedor].base, model: p.data.modelo, key: p.data.chave, proprio: true, extra: extraRaciocinio(p.data.provedor, p.data.modelo) };
 }
 
 /** Erro do provedor, com o status HTTP, para a resposta poder explicar o que houve. */

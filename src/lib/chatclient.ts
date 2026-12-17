@@ -1,11 +1,14 @@
 import type { Profile } from "./security";
 import { cabecalhosIA, temIA } from "./conselho";
 import { lerLocal } from "./llmlocal";
+import { gravarEvento } from "./nucleo/metricas";
 
-export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; profilePatch?: Partial<Profile> };
+export type RespostaChat = { text: string; source: "llm" | "local"; flag?: string; aviso?: string; profilePatch?: Partial<Profile>; /** notas por agente que participou (memória isolada) */ notas?: { agente: string; texto: string }[]; max?: { complexidade: string; chamadas: number; estrategia: string; agentes: string[] } };
 export type Ouvintes = {
   /** rascunho ou revisão começou */
-  etapa?: (n: "rascunho" | "revisao" | "conselho" | "debate" | "sintese") => void;
+  etapa?: (n: "rascunho" | "revisao" | "conselho" | "debate" | "sintese" | "plano" | "delegacao" | "auditoria" | "verificacao") => void;
+  /** o Max entendeu o pedido e traçou o plano (intenção → agentes) */
+  plano?: (s: string) => void;
   /** conselho de IAs: um modelo terminou a sua resposta */
   voz?: (nome: string, texto: string) => void;
   /** raciocínio enviado pelo provedor (pode nunca vir) */
@@ -52,7 +55,14 @@ export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: 
     }
     switch (e.t) {
       case "e":
-        if (e.n === "rascunho" || e.n === "revisao" || e.n === "conselho" || e.n === "debate" || e.n === "sintese") on.etapa?.(e.n);
+        if (e.n === "rascunho" || e.n === "revisao" || e.n === "conselho" || e.n === "debate" || e.n === "sintese" || e.n === "plano" || e.n === "delegacao" || e.n === "auditoria" || e.n === "verificacao") on.etapa?.(e.n);
+        break;
+      case "p":
+        if (typeof e.s === "string") on.plano?.(e.s.slice(0, 300));
+        break;
+      case "m":
+        // métrica de uma inferência REAL feita pelo servidor: alimenta o roteador (latência, disponibilidade, erros)
+        if (typeof e.k === "string" && e.k.length <= 160 && typeof e.ok === "boolean" && typeof e.ms === "number" && Number.isFinite(e.ms)) gravarEvento({ k: e.k, ok: e.ok, ms: Math.max(0, Math.min(e.ms, 600_000)), ...(typeof e.status === "number" ? { status: e.status } : {}), ...(e.vazio === true ? { vazio: true } : {}) });
         break;
       case "v":
         if (typeof e.n === "string" && typeof e.s === "string") on.voz?.(e.n.slice(0, 40), e.s.slice(0, 1500));
@@ -68,7 +78,7 @@ export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: 
         break;
       case "fim":
         if (typeof e.text === "string" && (e.source === "llm" || e.source === "local")) {
-          fim = { text: e.text.slice(0, 4000), source: e.source, ...(typeof e.flag === "string" ? { flag: e.flag } : {}), ...(typeof e.aviso === "string" ? { aviso: e.aviso.slice(0, 200) } : {}), ...(e.profilePatch && typeof e.profilePatch === "object" ? { profilePatch: e.profilePatch as Partial<Profile> } : {}) };
+          fim = { text: e.text.slice(0, 4000), source: e.source, ...(typeof e.flag === "string" ? { flag: e.flag } : {}), ...(typeof e.aviso === "string" ? { aviso: e.aviso.slice(0, 200) } : {}), ...(e.profilePatch && typeof e.profilePatch === "object" ? { profilePatch: e.profilePatch as Partial<Profile> } : {}), ...(Array.isArray(e.notas) ? { notas: e.notas.filter((n): n is { agente: string; texto: string } => !!n && typeof (n as { agente?: unknown }).agente === "string" && typeof (n as { texto?: unknown }).texto === "string").slice(0, 8) } : {}) };
         }
         break;
     }

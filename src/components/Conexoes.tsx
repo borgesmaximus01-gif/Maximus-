@@ -8,6 +8,7 @@ import * as sp from "@/lib/spotify";
 import * as yt from "@/lib/google";
 import { MODELOS_LOCAIS, MODELO_LOCAL_PADRAO, apagarModelo, descarregarLocal, gerarLocal, lerLocal, modeloBaixado, removerLocal, salvarLocal, webgpuSuportado, type ModeloLocalId } from "@/lib/llmlocal";
 import ConselhoIA from "./ConselhoIA";
+import Ecossistema from "./Ecossistema";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
 import { cofreParaZip, montarCofre } from "@/lib/obsidian/cofre";
 import { lerCofrePasta } from "@/lib/obsidian/importar";
@@ -37,6 +38,7 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
       <p className="lead">Ligue o MAXIMUS ao que você usa. As chaves ficam só neste aparelho; o cofre leva os seus dados ao celular cifrados.</p>
       <IANavegador onToast={onToast} />
       <ConselhoIA onToast={onToast} />
+      <Ecossistema />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />
       <YouTube c={c} retorno={retorno} mudou={recarregar} />
