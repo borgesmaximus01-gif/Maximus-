@@ -1,0 +1,227 @@
+"""Testes do motor local (motor/maximus_motor.py).
+Servidor, segurança e cliente de provedor são testados contra um servidor HTTP local que fala o formato OpenAI
+(um DUPLO de teste, dito aqui): isso prova o cliente e a segurança, NÃO a qualidade de modelos reais.
+Os testes de DSPy e OpenJarvis usam os pacotes REAIS quando instalados (senão são pulados, com o motivo)."""
+import importlib.util
+import json
+import re
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+RAIZ = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("maximus_motor", RAIZ / "motor" / "maximus_motor.py")
+motor = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(motor)
+ORIGEM = "https://maximus-virtus-honor.vercel.app"
+
+
+class Falso(BaseHTTPRequestHandler):
+    modo = "ok"
+    visto = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        corpo = json.dumps({"data": [{"id": "llama-local"}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length"))
+        Falso.visto.append((self.headers.get("Authorization"), json.loads(self.rfile.read(n))))
+        if Falso.modo == "429":
+            self.send_response(429)
+            self.end_headers()
+            return
+        texto = {"ok": "Conta: 5 centavos.\nRESPOSTA: 5", "errado": "RESPOSTA: 10", "vazio": "", "think": "<think>pensando</think>RESPOSTA: 5"}[Falso.modo]
+        corpo = json.dumps({"choices": [{"message": {"content": texto}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+
+
+class TestProvedor(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.f = HTTPServer(("127.0.0.1", 0), Falso)
+        threading.Thread(target=cls.f.serve_forever, daemon=True).start()
+        motor.PROVEDORES["ollama"]["base"] = f"http://127.0.0.1:{cls.f.server_port}/v1"
+        motor.PROVEDORES["groq"]["base"] = f"http://127.0.0.1:{cls.f.server_port}/v1"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.f.shutdown()
+
+    def test_inferencia_mede_tempo_e_confere_resposta(self):
+        Falso.modo = "ok"
+        r = motor.testar_modelo("ollama", "llama-local")
+        self.assertEqual(r["estado"], "ok")
+        self.assertTrue(r["acertou"])
+        self.assertGreaterEqual(r["ms"], 0)
+
+    def test_modelo_que_erra_a_conta_responde_mas_nao_acerta(self):
+        Falso.modo = "errado"
+        self.assertFalse(motor.testar_modelo("ollama", "m")["acertou"])
+
+    def test_erros_reais_do_provedor_viram_status(self):
+        Falso.modo = "429"
+        self.assertEqual(motor.testar_modelo("ollama", "m")["status"], 429)
+        Falso.modo = "vazio"
+        self.assertEqual(motor.testar_modelo("ollama", "m")["status"], 502)
+
+    def test_pensamento_nao_vaza(self):
+        Falso.modo = "think"
+        self.assertNotIn("pensando", motor.chamar_provedor("ollama", "m", [{"role": "user", "content": "x"}])["texto"])
+
+    def test_chave_so_de_variavel_de_ambiente_e_vai_so_ao_proprio_provedor(self):
+        import os
+        Falso.modo = "ok"
+        with self.assertRaises(motor.MotorErro) as c:
+            os.environ.pop("GROQ_API_KEY", None)
+            motor.chamar_provedor("groq", "m", [{"role": "user", "content": "x"}])
+        self.assertEqual(c.exception.status, 401)
+        os.environ["GROQ_API_KEY"] = "gsk_chave_de_teste_0123456789"
+        try:
+            Falso.visto.clear()
+            motor.chamar_provedor("groq", "m", [{"role": "user", "content": "x"}])
+            self.assertEqual(Falso.visto[0][0], "Bearer gsk_chave_de_teste_0123456789")
+            motor.chamar_provedor("ollama", "m", [{"role": "user", "content": "x"}])
+            self.assertIsNone(Falso.visto[1][0])  # motor local não recebe chave nenhuma
+        finally:
+            os.environ.pop("GROQ_API_KEY")
+
+    def test_modelo_invalido_e_provedor_desconhecido(self):
+        for prov, mod in (("x", "m"), ("ollama", "../etc"), ("ollama", "")):
+            with self.assertRaises(motor.MotorErro):
+                motor.chamar_provedor(prov, mod, [{"role": "user", "content": "x"}])
+
+    def test_conferencia_da_bateria(self):
+        q = motor.BATERIA[0]
+        self.assertTrue(motor.acertou(q, "pensei\nRESPOSTA: 215 minutos"))
+        self.assertFalse(motor.acertou(q, "RESPOSTA: 214"))
+        self.assertFalse(motor.acertou(q, "sem número"))
+
+    def test_bateria_tem_paridade_com_o_site(self):
+        ts = (RAIZ / "src" / "lib" / "bateria.ts").read_text(encoding="utf-8")
+        for q in motor.BATERIA:
+            self.assertIn(f'id: "{q["id"]}"', ts)
+            self.assertIn(q["texto"], ts)
+
+
+class TestServidor(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.cfg = motor.carregar_config(Path(cls.tmp.name) / "c.json")
+        cls.srv = motor.criar_servidor(cls.cfg, porta=0)
+        cls.porta = cls.srv.server_address[1]
+        threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.srv.shutdown()
+        cls.tmp.cleanup()
+
+    def pedir(self, caminho, corpo=None, cab=None):
+        h = {"x-maximus-motor": self.cfg["token"], **(cab or {})}
+        req = urllib.request.Request(f"http://127.0.0.1:{self.porta}{caminho}", data=json.dumps(corpo).encode() if corpo is not None else None, headers=h, method="POST" if corpo is not None else "GET")
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read()), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}"), e.headers
+
+    def test_sem_token_ou_token_errado_401(self):
+        self.assertEqual(self.pedir("/saude", cab={"x-maximus-motor": "errado"})[0], 401)
+
+    def test_origem_de_fora_403_e_origem_permitida_recebe_cors(self):
+        self.assertEqual(self.pedir("/saude", cab={"Origin": "https://evil.test"})[0], 403)
+        s, _, h = self.pedir("/saude", cab={"Origin": ORIGEM})
+        self.assertEqual((s, h["Access-Control-Allow-Origin"]), (200, ORIGEM))
+
+    def test_host_estranho_e_recusado_contra_dns_rebinding(self):
+        self.assertEqual(self.pedir("/saude", cab={"Host": "evil.test"})[0], 403)
+
+    def test_saude_diz_o_que_existe_sem_inventar(self):
+        s, d, _ = self.pedir("/saude")
+        self.assertEqual(s, 200)
+        for p in ("openrouter", "nvidia", "groq", "gemini"):
+            self.assertIn("chave", d["provedores"][p])
+        self.assertIn("instalado", d["openjarvis"])
+        self.assertIn("instalado", d["dspy"])
+        self.assertNotRegex(json.dumps(d), r"(sk-|gsk_|nvapi-|AIza)[A-Za-z0-9_-]{8,}")
+
+    def test_corpo_grande_e_json_invalido(self):
+        self.assertEqual(self.pedir("/inferir", {"mensagens": [], "prov": "ollama", "modelo": "m"})[0], 400)
+        self.assertEqual(self.pedir("/inferir", {"x": "a" * 70_000})[0], 413)
+
+    def test_rota_inexistente_404(self):
+        self.assertEqual(self.pedir("/nada", {"a": 1})[0], 404)
+
+    def test_token_gerado_forte_e_arquivo_reutilizado(self):
+        self.assertRegex(self.cfg["token"], r"^[A-Za-z0-9_-]{32,128}$")
+        again = motor.carregar_config(Path(self.tmp.name) / "c.json")
+        self.assertEqual(again["token"], self.cfg["token"])
+
+
+try:
+    import dspy  # noqa: F401
+    TEM_DSPY = True
+except Exception:
+    TEM_DSPY = False
+try:
+    import openjarvis  # noqa: F401
+    TEM_OJ = True
+except Exception:
+    TEM_OJ = False
+
+
+@unittest.skipUnless(TEM_DSPY, "DSPy não instalado neste Python (pip install dspy, Python 3.11+)")
+class TestDspy(unittest.TestCase):
+    def test_programas_sao_modulos_dspy_reais_com_assinaturas_tipadas(self):
+        import dspy
+        p = motor.dspy_programas()
+        self.assertIsInstance(p["planejar"], dspy.Module)
+        self.assertEqual(set(p["Planejar"].output_fields), {"intencao", "subtarefas_json"})
+        self.assertEqual(set(p["Auditar"].input_fields), {"pedido", "entregas"})
+
+    def test_lm_exige_chave_e_modelo_valido(self):
+        import os
+        os.environ.pop("GROQ_API_KEY", None)
+        with self.assertRaises(motor.MotorErro):
+            motor.dspy_lm("groq", "openai/gpt-oss-120b")
+        with self.assertRaises(motor.MotorErro):
+            motor.dspy_lm("ollama", "../x")
+
+    def test_planejar_sem_motor_alcancavel_falha_com_erro_claro_e_nao_inventa_plano(self):
+        motor.PROVEDORES["ollama"]["base"] = "http://127.0.0.1:9/v1"
+        with self.assertRaises(motor.MotorErro) as c:
+            motor.dspy_planejar("ollama", "nenhum", "monte meu treino", "rocky: Rocky — treino")
+        self.assertEqual(c.exception.status, 503)
+
+
+@unittest.skipUnless(TEM_OJ, "OpenJarvis não instalado neste Python (pip install OpenJarvis, Python 3.11+)")
+class TestOpenJarvis(unittest.TestCase):
+    def test_info_usa_o_pacote_real_e_confirma_a_licenca(self):
+        i = motor.openjarvis_info()
+        self.assertTrue(i["instalado"])
+        self.assertRegex(i["versao"], r"^\d+\.\d+")
+        self.assertIn("Apache", i["licenca"])
+
+    def test_sem_motor_de_modelo_alcancavel_diz_indisponivel(self):
+        with self.assertRaises(motor.MotorErro) as c:
+            motor.openjarvis_perguntar("oi")
+        self.assertEqual(c.exception.status, 503)
+
+
+if __name__ == "__main__":
+    unittest.main()

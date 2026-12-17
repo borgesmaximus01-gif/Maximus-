@@ -1,0 +1,4 @@
+# Opcional. O servidor básico só usa a biblioteca padrão do Python (3.9+).
+# Para o DSPy e o OpenJarvis (Python 3.11+), instale num venv:
+dspy>=3.0,<4        # MIT, Stanford (stanfordnlp/dspy)
+OpenJarvis>=1.0     # Apache-2.0, Stanford (open-jarvis/OpenJarvis)

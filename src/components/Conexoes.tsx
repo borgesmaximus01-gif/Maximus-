@@ -9,6 +9,7 @@ import * as yt from "@/lib/google";
 import { MODELOS_LOCAIS, MODELO_LOCAL_PADRAO, apagarModelo, descarregarLocal, gerarLocal, lerLocal, modeloBaixado, removerLocal, salvarLocal, webgpuSuportado, type ModeloLocalId } from "@/lib/llmlocal";
 import ConselhoIA from "./ConselhoIA";
 import Ecossistema from "./Ecossistema";
+import MotorLocal from "./MotorLocal";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
 import { cofreParaZip, montarCofre } from "@/lib/obsidian/cofre";
 import { lerCofrePasta } from "@/lib/obsidian/importar";
@@ -39,6 +40,7 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
       <IANavegador onToast={onToast} />
       <ConselhoIA onToast={onToast} />
       <Ecossistema />
+      <MotorLocal />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />
       <YouTube c={c} retorno={retorno} mudou={recarregar} />

@@ -1,0 +1,439 @@
+#!/usr/bin/env python3
+"""
+Motor local do MAXIMUS: inferência real, OpenJarvis (Stanford, Apache-2.0) e DSPy (Stanford, MIT) neste computador.
+
+    python motor/maximus_motor.py            # escuta em 127.0.0.1:47810
+    python motor/maximus_motor.py --testar   # só mede os provedores configurados e imprime o relatório
+
+O que é REAL aqui: toda chamada de modelo vai a um provedor de verdade (OpenRouter, NVIDIA, Groq, Gemini com a chave
+que JÁ estiver em variável de ambiente, ou um motor local sem chave: Ollama/LM Studio/OpenJarvis). Nada é simulado:
+sem provedor alcançável o motor diz "indisponível" e o motivo. Chaves só são lidas de variáveis de ambiente, nunca
+são aceitas pela rede nem registradas.
+Segurança (mesmo modelo da ponte): só 127.0.0.1, confere Host, exige token (x-maximus-motor, guardado em
+~/.maximus-motor.json), só origens da lista, corpo e ritmo limitados.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import secrets
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+VERSAO = "1.0"
+PORTA_PADRAO = 47810
+CONFIG = Path(os.environ.get("MAXIMUS_MOTOR_CONFIG", Path.home() / ".maximus-motor.json"))
+ORIGENS_PADRAO = ["https://maximus-virtus-honor.vercel.app", "http://localhost:3000", "http://127.0.0.1:3000"]
+MAX_CORPO = 64 * 1024
+
+# Mesma lista fixa do site (src/lib/cerebroia.ts): o endereço nunca vem do cliente.
+PROVEDORES = {
+    "openrouter": {"base": "https://openrouter.ai/api/v1", "env": "OPENROUTER_API_KEY", "modelo": "nvidia/nemotron-3-ultra-550b-a55b:free"},
+    "nvidia": {"base": "https://integrate.api.nvidia.com/v1", "env": "NVIDIA_API_KEY", "modelo": "nvidia/nemotron-3-ultra-550b-a55b"},
+    "groq": {"base": "https://api.groq.com/openai/v1", "env": "GROQ_API_KEY", "modelo": "openai/gpt-oss-120b"},
+    "gemini": {"base": "https://generativelanguage.googleapis.com/v1beta/openai", "env": "GEMINI_API_KEY", "modelo": "gemini-flash-latest"},
+    # motores locais, sem chave e sem custo: rodam no seu computador
+    "ollama": {"base": "http://127.0.0.1:11434/v1", "env": None, "modelo": None},
+    "lmstudio": {"base": "http://127.0.0.1:1234/v1", "env": None, "modelo": None},
+}
+_MODELO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$")
+
+
+class _Modelo:
+    """Nome de modelo: sem "..", sem começar por ponto ou barra (nunca vira caminho, mas não custa recusar)."""
+
+    @staticmethod
+    def match(m):
+        return bool(m) and bool(_MODELO_RE.match(m)) and ".." not in m
+
+
+MODELO_RE = _Modelo
+
+# Perguntas com resposta conferível por máquina (as mesmas ideias de src/lib/bateria.ts; o teste confere a paridade).
+BATERIA = [
+    {"id": "trem", "texto": "Um trem sai às 14h10 e chega às 17h45 do mesmo dia. Quantos minutos dura a viagem?", "resposta": "215"},
+    {"id": "maquinas", "texto": "Se 5 máquinas fazem 5 peças em 5 minutos, quantos minutos 100 máquinas levam para fazer 100 peças?", "resposta": "5"},
+    {"id": "taco", "texto": "Um taco e uma bola custam R$ 1,10 juntos. O taco custa R$ 1,00 a mais que a bola. Quantos centavos custa a bola?", "resposta": "5"},
+    {"id": "serie", "texto": "Qual número vem depois na sequência 2, 6, 12, 20, 30?", "resposta": "42"},
+    {"id": "bissexto", "texto": "Quantos dias tem fevereiro do ano 2100?", "resposta": "28"},
+    {"id": "rs", "texto": "Quantas vezes a letra r aparece na palavra “morrer”?", "resposta": "3"},
+]
+FORMATO = "\n\nPense com cuidado. Termine com uma última linha no formato exato: RESPOSTA: <valor curto>"
+
+
+class MotorErro(Exception):
+    def __init__(self, status: int, mensagem: str):
+        super().__init__(mensagem)
+        self.status = status
+        self.mensagem = mensagem
+
+
+def extrair_resposta(texto: str) -> str:
+    achados = re.findall(r"RESPOSTA\s*:\s*(.+)", texto, flags=re.I)
+    v = achados[-1] if achados else (texto.strip().splitlines() or [""])[-1]
+    return re.sub(r"[*_`]", "", v).strip()[:120]
+
+
+def acertou(q: dict, texto: str) -> bool:
+    v = extrair_resposta(texto).replace(".", "").replace(",", ".")
+    m = re.search(r"-?\d+(\.\d+)?", v)
+    return bool(m) and float(m.group(0)) == float(q["resposta"])
+
+
+def chave_de(prov: str) -> str | None:
+    env = PROVEDORES[prov]["env"]
+    return os.environ.get(env) if env else None
+
+
+def chamar_provedor(prov: str, modelo: str, mensagens: list[dict], max_tokens: int = 1200, timeout: float = 90.0) -> dict:
+    """POST /chat/completions de verdade. Devolve {texto, ms}. Erros viram MotorErro com o status HTTP real."""
+    if prov not in PROVEDORES:
+        raise MotorErro(400, "provedor desconhecido")
+    if not MODELO_RE.match(modelo or ""):
+        raise MotorErro(400, "modelo inválido")
+    chave = chave_de(prov)
+    if PROVEDORES[prov]["env"] and not chave:
+        raise MotorErro(401, f"sem chave: defina a variável {PROVEDORES[prov]['env']}")
+    cab = {"Content-Type": "application/json"}
+    if chave:
+        cab["Authorization"] = f"Bearer {chave}"
+    corpo = json.dumps({"model": modelo, "messages": mensagens, "max_tokens": max_tokens, "temperature": 0.4, "stream": False}).encode()
+    req = urllib.request.Request(PROVEDORES[prov]["base"] + "/chat/completions", data=corpo, headers=cab, method="POST")
+    t0 = time.monotonic()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            dados = json.loads(r.read(2_000_000))
+    except urllib.error.HTTPError as e:
+        raise MotorErro(e.code, f"o provedor respondeu {e.code}") from None
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        raise MotorErro(0, f"não alcancei o provedor ({type(e).__name__})") from None
+    except ValueError:
+        raise MotorErro(502, "resposta do provedor não é JSON") from None
+    texto = (((dados.get("choices") or [{}])[0].get("message") or {}).get("content")) or ""
+    texto = re.sub(r"<think>[\s\S]*?(</think>|$)", "", texto).strip()
+    if not texto:
+        raise MotorErro(502, "modelo respondeu vazio")
+    return {"texto": texto, "ms": int((time.monotonic() - t0) * 1000)}
+
+
+def modelos_locais(prov: str) -> list[str]:
+    """Lista os modelos que o motor local (Ollama/LM Studio) realmente tem. Vazio se não está rodando."""
+    try:
+        with urllib.request.urlopen(PROVEDORES[prov]["base"] + "/models", timeout=3) as r:
+            return [m["id"] for m in json.loads(r.read(500_000)).get("data", []) if isinstance(m.get("id"), str)][:50]
+    except Exception:
+        return []
+
+
+def testar_modelo(prov: str, modelo: str) -> dict:
+    """Carrega, infere, mede latência e confere uma resposta. Resultado só com chamada real."""
+    q = BATERIA[2]
+    try:
+        r = chamar_provedor(prov, modelo, [{"role": "user", "content": q["texto"] + FORMATO}], max_tokens=1500)
+        return {"prov": prov, "modelo": modelo, "estado": "ok", "ms": r["ms"], "acertou": acertou(q, r["texto"])}
+    except MotorErro as e:
+        return {"prov": prov, "modelo": modelo, "estado": "falhou", "status": e.status, "motivo": e.mensagem}
+
+
+def saude() -> dict:
+    """O que existe de fato neste computador. Não faz inferência; diz o que está configurado e alcançável."""
+    out: dict = {"versao": VERSAO, "provedores": {}, "openjarvis": openjarvis_info(), "dspy": dspy_info()}
+    for p, c in PROVEDORES.items():
+        if c["env"]:
+            out["provedores"][p] = {"chave": bool(os.environ.get(c["env"]))}
+        else:
+            ms = modelos_locais(p)
+            out["provedores"][p] = {"alcancavel": bool(ms), "modelos": ms}
+    return out
+
+
+# ------------------------------------------------------------------ OpenJarvis (Stanford, Apache-2.0)
+def openjarvis_info() -> dict:
+    try:
+        from importlib import metadata
+        versao = metadata.version("OpenJarvis")
+        licenca = metadata.metadata("OpenJarvis").get("License", "?")
+    except Exception:
+        return {"instalado": False, "como": "pip install OpenJarvis (Python 3.11+); depois `jarvis doctor`"}
+    info: dict = {"instalado": True, "versao": versao, "licenca": licenca, "motores": {}}
+    try:
+        from openjarvis import Jarvis
+        with Jarvis() as j:
+            info["motores"] = {"lista": list(j.list_engines())}
+            try:
+                info["modelos"] = [str(m) for m in j.list_models()][:30]
+            except Exception as e:  # nenhum motor alcançável
+                info["modelos_erro"] = type(e).__name__
+    except Exception as e:
+        info["erro"] = f"{type(e).__name__}"
+    return info
+
+
+def openjarvis_perguntar(texto: str, modelo: str | None = None, engine: str | None = None) -> dict:
+    try:
+        from openjarvis import Jarvis
+    except Exception:
+        raise MotorErro(501, "OpenJarvis não está instalado (pip install OpenJarvis)") from None
+    t0 = time.monotonic()
+    try:
+        with Jarvis(model=modelo, engine_key=engine) as j:
+            resp = j.ask(texto)
+    except Exception as e:
+        raise MotorErro(503, f"OpenJarvis sem motor de modelo alcançável ({type(e).__name__})") from None
+    return {"texto": str(resp)[:6000], "ms": int((time.monotonic() - t0) * 1000), "via": "openjarvis"}
+
+
+# ------------------------------------------------------------------ DSPy (Stanford, MIT)
+def dspy_info() -> dict:
+    try:
+        import dspy
+        return {"instalado": True, "versao": getattr(dspy, "__version__", "?")}
+    except Exception:
+        return {"instalado": False, "como": "pip install dspy (Python 3.11+)"}
+
+
+def dspy_lm(prov: str, modelo: str):
+    import dspy
+    if prov not in PROVEDORES or not MODELO_RE.match(modelo or ""):
+        raise MotorErro(400, "provedor ou modelo inválido")
+    chave = chave_de(prov)
+    if PROVEDORES[prov]["env"] and not chave:
+        raise MotorErro(401, f"sem chave: defina {PROVEDORES[prov]['env']}")
+    return dspy.LM(f"openai/{modelo}", api_base=PROVEDORES[prov]["base"], api_key=chave or "local", temperature=0.4, max_tokens=1500)
+
+
+def dspy_programas():
+    """Programas DSPy do Max: o planejador e o auditor, como módulos otimizáveis (assinaturas tipadas)."""
+    import dspy
+
+    class Planejar(dspy.Signature):
+        """Entenda o pedido do usuário (mesmo indireto) e devolva o plano: quem faz o quê, em JSON."""
+        pedido: str = dspy.InputField()
+        agentes_disponiveis: str = dspy.InputField(desc="id: nome — área, um por linha")
+        intencao: str = dspy.OutputField(desc="o que o usuário quer de fato, uma frase")
+        subtarefas_json: str = dspy.OutputField(desc='JSON: [{"id":"t1","agente":"<id>","tarefa":"...","depende":[]}]')
+
+    class Auditar(dspy.Signature):
+        """Audite com rigor as entregas dos agentes: erro de fato ou conta, lacuna, contradição, ação afirmada sem ter sido feita."""
+        pedido: str = dspy.InputField()
+        entregas: str = dspy.InputField()
+        veredito: str = dspy.OutputField(desc="aprovado | ressalvas | reprovado")
+        problemas_json: str = dspy.OutputField(desc='JSON: [{"agente":"<id>","problema":"..."}]')
+
+    return {"planejar": dspy.ChainOfThought(Planejar), "auditar": dspy.ChainOfThought(Auditar), "Planejar": Planejar, "Auditar": Auditar}
+
+
+def dspy_planejar(prov: str, modelo: str, pedido: str, agentes: str) -> dict:
+    try:
+        import dspy
+    except Exception:
+        raise MotorErro(501, "DSPy não está instalado (pip install dspy)") from None
+    lm = dspy_lm(prov, modelo)
+    prog = dspy_programas()["planejar"]
+    t0 = time.monotonic()
+    try:
+        with dspy.context(lm=lm):
+            r = prog(pedido=pedido[:2000], agentes_disponiveis=agentes[:3000])
+    except Exception as e:
+        raise MotorErro(503, f"DSPy não conseguiu usar o modelo ({type(e).__name__})") from None
+    return {"intencao": str(r.intencao)[:400], "subtarefas_json": str(r.subtarefas_json)[:4000], "ms": int((time.monotonic() - t0) * 1000), "via": "dspy"}
+
+
+def dspy_otimizar(prov: str, modelo: str, saida: Path | None = None) -> dict:
+    """Otimiza (BootstrapFewShot) um respondedor de problemas com a bateria como métrica REAL. Precisa de modelo vivo."""
+    try:
+        import dspy
+    except Exception:
+        raise MotorErro(501, "DSPy não está instalado") from None
+    lm = dspy_lm(prov, modelo)
+
+    class Resolver(dspy.Signature):
+        """Resolva o problema passo a passo e responda só o valor final."""
+        problema: str = dspy.InputField()
+        resposta: str = dspy.OutputField(desc="só o valor, ex.: 215")
+
+    base = dspy.ChainOfThought(Resolver)
+    treino = [dspy.Example(problema=q["texto"], resposta=q["resposta"]).with_inputs("problema") for q in BATERIA[:4]]
+    teste = [dspy.Example(problema=q["texto"], resposta=q["resposta"]).with_inputs("problema") for q in BATERIA[4:]]
+
+    def metrica(exemplo, pred, trace=None):
+        return acertou({"resposta": exemplo.resposta}, "RESPOSTA: " + str(pred.resposta))
+
+    def nota(p):
+        with dspy.context(lm=lm):
+            return sum(1 for e in teste if metrica(e, p(problema=e.problema))) / max(1, len(teste))
+
+    try:
+        antes = nota(base)
+        with dspy.context(lm=lm):
+            otimo = dspy.BootstrapFewShot(metric=metrica, max_bootstrapped_demos=2, max_labeled_demos=2).compile(base, trainset=treino)
+        depois = nota(otimo)
+    except Exception as e:
+        raise MotorErro(503, f"otimização falhou ({type(e).__name__})") from None
+    if saida:
+        saida.parent.mkdir(parents=True, exist_ok=True)
+        otimo.save(str(saida))
+    return {"antes": antes, "depois": depois, "exemplos_teste": len(teste), "salvo": str(saida) if saida else None}
+
+
+# ------------------------------------------------------------------ servidor local
+def carregar_config(caminho: Path = CONFIG) -> dict:
+    cfg: dict = {}
+    if caminho.exists():
+        try:
+            cfg = json.loads(caminho.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            cfg = {}
+    if not isinstance(cfg.get("token"), str) or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", cfg["token"]):
+        cfg["token"] = secrets.token_urlsafe(32)
+    cfg.setdefault("porta", PORTA_PADRAO)
+    cfg.setdefault("origens", list(ORIGENS_PADRAO))
+    try:
+        caminho.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+        os.chmod(caminho, 0o600)
+    except OSError:
+        pass
+    return cfg
+
+
+class Ritmo:
+    def __init__(self, por_minuto: int = 30):
+        self.por_minuto, self.marcas, self.trava = por_minuto, [], threading.Lock()
+
+    def ok(self) -> bool:
+        agora = time.monotonic()
+        with self.trava:
+            self.marcas = [t for t in self.marcas if agora - t < 60]
+            if len(self.marcas) >= self.por_minuto:
+                return False
+            self.marcas.append(agora)
+            return True
+
+
+def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
+    ritmo = Ritmo()
+    origens = set(cfg["origens"])
+    token = cfg["token"]
+    porta_real = cfg["porta"] if porta is None else porta
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, f, *a):
+            sys.stderr.write("motor: " + (f % a) + "\n")
+
+        def _origem(self):
+            o = self.headers.get("Origin")
+            return o if o in origens else None
+
+        def _enviar(self, status: int, corpo: dict):
+            raw = json.dumps(corpo, ensure_ascii=False).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self.send_header("Cache-Control", "no-store")
+            o = self._origem()
+            if o:
+                self.send_header("Access-Control-Allow-Origin", o)
+                self.send_header("Vary", "Origin")
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def _barrar(self) -> bool:
+            host = (self.headers.get("Host") or "").split(":")[0]
+            if host not in ("127.0.0.1", "localhost", "[::1]"):  # contra DNS rebinding
+                self._enviar(403, {"erro": "host não permitido"})
+                return True
+            if self.headers.get("Origin") and not self._origem():
+                self._enviar(403, {"erro": "origem não permitida"})
+                return True
+            if not secrets.compare_digest(self.headers.get("x-maximus-motor") or "", token):
+                self._enviar(401, {"erro": "token inválido"})
+                return True
+            if not ritmo.ok():
+                self._enviar(429, {"erro": "muitos pedidos"})
+                return True
+            return False
+
+        def do_OPTIONS(self):
+            o = self._origem()
+            if not o:
+                return self._enviar(403, {"erro": "origem não permitida"})
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", o)
+            self.send_header("Access-Control-Allow-Headers", "content-type, x-maximus-motor")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Vary", "Origin")
+            self.end_headers()
+
+        def do_GET(self):
+            if self._barrar():
+                return
+            if self.path == "/saude":
+                return self._enviar(200, saude())
+            self._enviar(404, {"erro": "não existe"})
+
+        def do_POST(self):
+            if self._barrar():
+                return
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_CORPO:
+                return self._enviar(413, {"erro": "pedido grande demais"})
+            try:
+                p = json.loads(self.rfile.read(n) or b"{}")
+                assert isinstance(p, dict)
+            except Exception:
+                return self._enviar(400, {"erro": "JSON inválido"})
+            try:
+                if self.path == "/testar":
+                    return self._enviar(200, testar_modelo(str(p.get("prov")), str(p.get("modelo"))))
+                if self.path == "/inferir":
+                    msgs = [{"role": m["role"], "content": str(m["content"])[:6000]} for m in p.get("mensagens", [])[:16] if isinstance(m, dict) and m.get("role") in ("user", "assistant", "system")]
+                    if not msgs:
+                        raise MotorErro(400, "sem mensagens")
+                    return self._enviar(200, chamar_provedor(str(p.get("prov")), str(p.get("modelo")), msgs, min(int(p.get("max_tokens", 1200)), 4000)))
+                if self.path == "/openjarvis/perguntar":
+                    return self._enviar(200, openjarvis_perguntar(str(p.get("texto", ""))[:4000], p.get("modelo"), p.get("engine")))
+                if self.path == "/dspy/planejar":
+                    return self._enviar(200, dspy_planejar(str(p.get("prov")), str(p.get("modelo")), str(p.get("pedido", "")), str(p.get("agentes", ""))))
+            except MotorErro as e:
+                return self._enviar(e.status if 400 <= e.status < 600 else 502, {"erro": e.mensagem})
+            self._enviar(404, {"erro": "não existe"})
+
+    return ThreadingHTTPServer(("127.0.0.1", porta_real), H)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description="Motor local do MAXIMUS")
+    ap.add_argument("--testar", action="store_true", help="mede os provedores com chave e imprime o relatório (JSON)")
+    ap.add_argument("--origem", action="append", help="origem extra permitida (https://meu-dominio)")
+    a = ap.parse_args(argv)
+    cfg = carregar_config()
+    if a.origem:
+        cfg["origens"] = sorted(set(cfg["origens"]) | set(a.origem))
+    if a.testar:
+        rel = {"saude": saude(), "modelos": []}
+        for p, c in PROVEDORES.items():
+            if c["env"] and chave_de(p):
+                rel["modelos"].append(testar_modelo(p, c["modelo"]))
+            elif not c["env"]:
+                for m in modelos_locais(p)[:3]:
+                    rel["modelos"].append(testar_modelo(p, m))
+        print(json.dumps(rel, indent=2, ensure_ascii=False))
+        return
+    srv = criar_servidor(cfg)
+    print(f"Motor do MAXIMUS em http://127.0.0.1:{cfg['porta']}  (token em {CONFIG})")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
