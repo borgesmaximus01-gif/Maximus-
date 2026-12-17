@@ -9,6 +9,7 @@
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "validar:real": "vitest run -c vitest.real.config.mts",
     "security:audit": "npm audit --omit=dev --audit-level=high",
     "security:probe": "node scripts/security-probe.mjs",
     "predev": "node scripts/copiar-mediapipe.mjs && node scripts/copiar-ponte.mjs",
