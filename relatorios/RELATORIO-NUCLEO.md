@@ -89,3 +89,8 @@ Escopo: o que foi implementado e testado **neste repositório, em ambiente de de
 - O uso único do bilhete de aprovação vale por instância do servidor.
 - O site publicado é público e sem login; Cloudflare Access (ou equivalente) continua necessário e não foi configurado aqui.
 - Kimi K3 e DeepSeek V4 Pro são pagos no OpenRouter e ficam fora da seleção automática.
+
+## Rodada 2 — motor no chat e painéis no site
+- `src/lib/chatmotor.ts`: com o motor local pareado, o chat tenta `127.0.0.1:47810/inferir` primeiro (destino escolhido só entre o que `/saude` confirma). Crise e contas exatas continuam no cérebro local. Se o motor não tiver destino ou falhar, o chat segue pelo caminho anterior e mostra o aviso "Motor local indisponível (motivo)". Teste: `tests/chatmotor.test.ts` (fetch simulado: prova a lógica de caminho, não inferência real).
+- Conexões agora mostra: Estado real do sistema (medido/palpite/parcial/bloqueado), Ecossistema (modelos) e Os 53 agentes (ficha, permissões, memória isolada com apagar).
+- Continua bloqueado: inferência real (sem chave/Ollama neste ambiente; depende do PC do dono), Composio ausente, Google Calendar não autorizado, produção/Access não validados, qualificação de 31.800 avaliações não executada.

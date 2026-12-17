@@ -59,3 +59,38 @@ export async function testarNoMotor(c: CredMotor, prov: string, modelo: string):
   if (!p.success) throw new Error("Resposta do motor fora do formato.");
   return p.data;
 }
+
+const Inferencia = z.object({ texto: z.string().min(1), ms: z.number().optional() });
+/** Inferência real no motor: o motor chama o provedor/modelo com as chaves do SEU computador. */
+export async function inferirNoMotor(c: CredMotor, prov: string, modelo: string, mensagens: { role: "system" | "user" | "assistant"; content: string }[], signal?: AbortSignal): Promise<{ texto: string; ms?: number }> {
+  const r = await fetch(`http://127.0.0.1:${c.porta}/inferir`, {
+    method: "POST",
+    headers: { "x-maximus-motor": c.token, "Content-Type": "application/json" },
+    body: JSON.stringify({ prov, modelo, mensagens, max_tokens: 1500 }),
+    signal: signal ?? AbortSignal.timeout(120_000),
+  });
+  if (!r.ok) {
+    let motivo = "";
+    try {
+      motivo = String(((await r.json()) as { erro?: string }).erro ?? "").slice(0, 120);
+    } catch {}
+    throw new Error(r.status === 401 && !motivo ? "Token do motor recusado." : motivo || `O motor respondeu ${r.status}.`);
+  }
+  const p = Inferencia.safeParse(await r.json());
+  if (!p.success) throw new Error("Resposta do motor fora do formato.");
+  return p.data;
+}
+
+/** Escolhe, entre o que o motor realmente tem (chave presente ou motor local alcançável), o melhor destino. Nada é presumido. */
+export function escolherDestino(s: SaudeMotor): { prov: string; modelo: string } | null {
+  const ordem = ["groq", "nvidia", "openrouter", "gemini", "ollama", "lmstudio"];
+  const padrao: Record<string, string> = { groq: "openai/gpt-oss-120b", nvidia: "nvidia/nemotron-3-ultra-550b-a55b", openrouter: "nvidia/nemotron-3-ultra-550b-a55b:free", gemini: "gemini-flash-latest" };
+  for (const p of ordem) {
+    const i = s.provedores[p];
+    if (!i) continue;
+    if (p === "ollama" || p === "lmstudio") {
+      if (i.alcancavel && i.modelos?.[0]) return { prov: p, modelo: i.modelos[0] };
+    } else if (i.chave) return { prov: p, modelo: padrao[p] };
+  }
+  return null;
+}

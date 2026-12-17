@@ -26,6 +26,19 @@ export type Ouvintes = {
  * quem chama usa então o cérebro local, no navegador.
  */
 export async function conversarEmFluxo(payload: unknown, on: Ouvintes, signal?: AbortSignal, cabecalhos?: Record<string, string>): Promise<RespostaChat> {
+  // Motor local pareado: tenta primeiro. Se não der, segue pelo caminho normal e AVISA por que caiu.
+  let avisoMotor = "";
+  if (!cabecalhos) {
+    const { tentarMotor } = await import("./chatmotor");
+    const t = await tentarMotor(payload, on, signal);
+    if (t && "resposta" in t) return t.resposta;
+    if (t) avisoMotor = `Motor local indisponível (${t.motivo}). Usei o caminho normal.`;
+  }
+  const r = await conversarSemMotor(payload, on, signal, cabecalhos);
+  return avisoMotor && !r.aviso ? { ...r, aviso: avisoMotor } : avisoMotor ? { ...r, aviso: `${avisoMotor} ${r.aviso}` } : r;
+}
+
+async function conversarSemMotor(payload: unknown, on: Ouvintes, signal?: AbortSignal, cabecalhos?: Record<string, string>): Promise<RespostaChat> {
   // Sem chave de provedor, mas com o modelo do navegador ligado: a conversa nem sai do aparelho.
   const noNavegador = !cabecalhos && !temIA() ? lerLocal() : null;
   if (noNavegador) {
