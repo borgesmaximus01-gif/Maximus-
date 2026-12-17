@@ -6,6 +6,7 @@
  * Skills que dependem de um programa que ainda não está ligado dizem isso (`disponivel: false` + causa), sem simular resultado.
  */
 import { resolverMatematica } from "./matematica";
+import { calcularAvancado } from "./matematicaAvancada";
 import { buscarTrechos, type Doc } from "./docs";
 import { buscarHibrido, criar as criarNota, type Nota } from "./notasCerebro";
 import { criar as criarRotina, type Armazem } from "./rotinas";
@@ -37,6 +38,16 @@ export const SKILLS: Skill[] = [
     executar: (p) => {
       const r = resolverMatematica(p.expressao);
       return r ? { ok: true, texto: r, dados: r } : { ok: false, texto: "Não consegui resolver essa conta com exatidão; mande-a com os números e a operação." };
+    },
+  },
+  {
+    id: "calcular_avancado", nome: "Calcular (unidades, matrizes, trigonometria)", agente: "max", descricao: "Math.js: converte unidades, faz matrizes (determinante, inversa), trigonometria, números complexos e estatística, com exatidão.",
+    gatilhos: [/\b(converta|converter)\s.+\b(para|em|pra)\s/iu, /\b(determinante|inversa|transposta)(?![\p{L}])/iu, /\b(sin|cos|tan|sqrt|mean|median|std|det|inv|transpose)\s*\(/i, /\[[^\]]*[;,][^\]]*\]/],
+    parametros: [{ nome: "expressao", obrigatorio: true, descricao: "a expressão com unidades, matriz ou função" }],
+    disponivel: tudoOk, extrair: (t) => ({ expressao: t }),
+    executar: async (p) => {
+      const r = await calcularAvancado(p.expressao);
+      return r.ok ? { ok: true, texto: `${r.expressao} = **${r.resultado}**`, dados: r.resultado } : { ok: false, texto: `Não consegui calcular: ${r.motivo}.` };
     },
   },
   {

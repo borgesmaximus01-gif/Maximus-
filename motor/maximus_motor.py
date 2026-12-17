@@ -88,9 +88,44 @@ def acertou(q: dict, texto: str) -> bool:
     return bool(m) and float(m.group(0)) == float(q["resposta"])
 
 
+def arquivo_chaves() -> Path:
+    return CONFIG.with_name(CONFIG.stem + "-chaves.json")
+
+
+def _chaves_guardadas() -> dict:
+    try:
+        d = json.loads(arquivo_chaves().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def guardar_chave(env: str, valor: str) -> None:
+    """Guarda a chave num arquivo SÓ deste computador (permissão 600), ao lado da config do motor. Nunca vai ao site, ao Git nem aos logs."""
+    if env not in {c["env"] for c in PROVEDORES.values() if c["env"]}:
+        raise MotorErro(400, "variável de chave desconhecida")
+    valor = valor.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_.\-]{16,300}", valor):
+        raise MotorErro(400, "a chave parece inválida (16 a 300 caracteres, sem espaços)")
+    d = _chaves_guardadas()
+    d[env] = valor
+    arq = arquivo_chaves()
+    arq.write_text(json.dumps(d), encoding="utf-8")
+    try:
+        os.chmod(arq, 0o600)
+    except OSError:
+        pass
+
+
+def valor_chave(env: str | None) -> str | None:
+    """Variável de ambiente primeiro; senão o arquivo local de chaves."""
+    if not env:
+        return None
+    return os.environ.get(env) or _chaves_guardadas().get(env) or None
+
+
 def chave_de(prov: str) -> str | None:
-    env = PROVEDORES[prov]["env"]
-    return os.environ.get(env) if env else None
+    return valor_chave(PROVEDORES[prov]["env"])
 
 
 def chamar_provedor(prov: str, modelo: str, mensagens: list[dict], max_tokens: int = 1200, timeout: float = 90.0) -> dict:
@@ -182,7 +217,7 @@ def saude() -> dict:
     out: dict = {"versao": VERSAO, "provedores": {}, "openjarvis": openjarvis_info(), "dspy": dspy_info()}
     for p, c in PROVEDORES.items():
         if c["env"]:
-            out["provedores"][p] = {"chave": bool(os.environ.get(c["env"]))}
+            out["provedores"][p] = {"chave": bool(valor_chave(c["env"]))}
         else:
             ms = modelos_locais(p)
             out["provedores"][p] = {"alcancavel": bool(ms), "modelos": ms}
@@ -609,7 +644,7 @@ class Nos:
     """Roteia inferência para máquinas externas. O dono declara os nós em config["nos"]; o cliente só escolhe entre eles.
     Fallback é sempre EXPLÍCITO (a resposta lista cada tentativa e a causa); chaves só em variáveis de ambiente do PC."""
 
-    def __init__(self, cfg_nos: list | None = None, getenv=os.environ.get):
+    def __init__(self, cfg_nos: list | None = None, getenv=valor_chave):
         self.getenv, self.nos, self.cancelados, self.trava = getenv, {}, set(), threading.Lock()
         for pid in NOS_PADRAO:
             c = PROVEDORES[pid]
@@ -1137,8 +1172,20 @@ def algebra_simbolica(operacao: str, expressao: str, variavel: str = "x") -> dic
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="Motor local do MAXIMUS")
     ap.add_argument("--testar", action="store_true", help="mede os provedores com chave e imprime o relatório (JSON)")
+    ap.add_argument("--guardar-chave", metavar="PROVEDOR", help="pede a chave (não aparece na tela) e guarda só neste computador: groq, gemini, nvidia ou openrouter")
     ap.add_argument("--origem", action="append", help="origem extra permitida (https://meu-dominio)")
     a = ap.parse_args(argv)
+    if a.guardar_chave:
+        import getpass
+        prov = a.guardar_chave.lower()
+        if prov not in PROVEDORES or not PROVEDORES[prov]["env"]:
+            raise SystemExit("provedor inválido. Use: groq, gemini, nvidia ou openrouter")
+        try:
+            guardar_chave(PROVEDORES[prov]["env"], getpass.getpass(f"Cole a chave do {prov} e tecle Enter (não aparece na tela): "))
+        except MotorErro as e:
+            raise SystemExit(e.mensagem)
+        print(f"Chave do {prov} guardada em {arquivo_chaves()} (só neste computador). Reinicie o motor.")
+        return
     cfg = carregar_config()
     if a.origem:
         cfg["origens"] = sorted(set(cfg["origens"]) | set(a.origem))

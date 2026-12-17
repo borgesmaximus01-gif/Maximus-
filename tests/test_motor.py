@@ -525,6 +525,29 @@ class TestNosRemotos(unittest.TestCase):
                 motor.Nos([ruim])
 
 
+class TestChaveLocal(unittest.TestCase):
+    def test_chave_guardada_so_em_arquivo_local_e_usada_pelos_nos(self):
+        import os
+        with tempfile.TemporaryDirectory() as d:
+            antigo = motor.CONFIG
+            motor.CONFIG = Path(d) / "m.json"
+            try:
+                self.assertIsNone(motor.valor_chave("GROQ_API_KEY") if "GROQ_API_KEY" not in os.environ else None)
+                motor.guardar_chave("GROQ_API_KEY", "gsk_" + "a" * 30)
+                self.assertEqual(motor.valor_chave("GROQ_API_KEY"), "gsk_" + "a" * 30)
+                if os.name == "posix":
+                    self.assertEqual(oct(motor.arquivo_chaves().stat().st_mode)[-3:], "600")
+                lst = {n["id"]: n for n in motor.Nos().listar()}
+                self.assertTrue(lst["groq"]["chave"])
+                self.assertNotIn("gsk_", json.dumps(lst))  # a lista nunca devolve o valor
+                with self.assertRaises(motor.MotorErro):
+                    motor.guardar_chave("OUTRA_VARIAVEL", "x" * 30)
+                with self.assertRaises(motor.MotorErro):
+                    motor.guardar_chave("GROQ_API_KEY", "curta")
+            finally:
+                motor.CONFIG = antigo
+
+
 if __name__ == "__main__":
     unittest.main()
 

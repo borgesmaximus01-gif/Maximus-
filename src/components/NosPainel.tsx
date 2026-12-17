@@ -26,7 +26,7 @@ export default function NosPainel() {
     const c = lerCredMotor();
     if (!c || !nos || !pergunta.trim()) return;
     const prefs = nos.filter((n) => n.chave !== false).map((n) => ({ no: n.id, modelo: n.modelos[0] }));
-    if (!prefs.length) return setErro("Nenhum nó tem chave configurada no PC. Defina a variável indicada no motor e reinicie.");
+    if (!prefs.length) return setErro("Nenhum nó tem chave configurada no PC. No PC, rode: python motor\\maximus_motor.py --guardar-chave groq (ou gemini, nvidia, openrouter) e reinicie o motor.");
     const id = crypto.randomUUID();
     setOcupado(id); setErro(""); setRes(null);
     try { setRes(await rotearNos(c, prefs, [{ role: "user", content: pergunta.trim() }], id)); } catch (e) { setErro((e as Error).message); }
@@ -40,7 +40,7 @@ export default function NosPainel() {
         <p className="note">Motor local não pareado: sem nós externos. Pareie em Conexões &gt; Motor local.</p>
       ) : (
         <>
-          <p className="lead">As chaves ficam só no PC (variáveis de ambiente do motor). Aqui só aparece se existe chave, nunca o valor. Custo: R$ 0, dentro das cotas gratuitas de cada provedor.</p>
+          <p className="lead">As chaves ficam só no PC (arquivo local do motor, permissão só do seu usuário). Aqui só aparece se existe chave, nunca o valor. Custo: R$ 0, dentro das cotas gratuitas de cada provedor.</p>
           <ul>
             {nos.map((n) => (
               <li key={n.id}><strong>{n.id}</strong> ({n.tipo}, {n.host}) — {n.chave === null ? "sem chave necessária" : n.chave ? "chave presente" : `sem chave (defina ${n.variavel})`}<br /><small>{n.cota || "sem cota documentada"}</small></li>

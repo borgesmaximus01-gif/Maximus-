@@ -348,6 +348,9 @@ test("cérebro conectado: notas com [[link]] formam grafo e backlink", async ({ 
 });
 
 test("skills nativas: anota e depois recupera a nota pelo pedido em linguagem natural", async ({ page }) => {
+  const erros: string[] = [];
+  page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+  page.on("pageerror", (e) => erros.push(e.message));
   await abrirConexoes(page);
   const s = page.getByLabel("Skills nativas");
   await s.getByLabel("Pedido para as skills").fill("anote: ideia de estudo sobre jejum e disciplina");
@@ -359,4 +362,25 @@ test("skills nativas: anota e depois recupera a nota pelo pedido em linguagem na
   await s.getByLabel("Pedido para as skills").fill("gere uma imagem de um leão");
   await s.getByRole("button", { name: "Executar" }).click();
   await expect(s.getByLabel("Resultado das skills")).toContainText(/indisponível/i);
+  // Math.js no navegador real (CSP + Trusted Types): carrega sob demanda e calcula
+  await s.getByLabel("Pedido para as skills").fill("converta 5 km para m");
+  await s.getByRole("button", { name: "Executar" }).click();
+  await expect(s.getByLabel("Resultado das skills")).toContainText("5000 m", { timeout: 20_000 });
+  expect(erros).toEqual([]);
+});
+
+test("professor 3D: aparece na aula, renderiza o canvas e não gera erro de console nem de CSP", async ({ page }) => {
+  const erros: string[] = [];
+  page.on("console", (m) => m.type() === "error" && erros.push(m.text()));
+  page.on("pageerror", (e) => erros.push(e.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Aprendizado/ }).first().click();
+  await page.getByRole("button", { name: "Aula", exact: true }).first().click();
+  await page.getByRole("button", { name: "Entrar na aula" }).first().click();
+  const prof = page.getByRole("img", { name: /^Professor / });
+  await expect(prof).toBeVisible({ timeout: 20_000 });
+  await expect(prof.locator("canvas")).toBeVisible();
+  await page.waitForTimeout(1500);
+  await prof.screenshot({ path: "test-results/professor-3d.png" });
+  expect(erros).toEqual([]);
 });

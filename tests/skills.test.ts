@@ -57,4 +57,13 @@ describe("skills nativas", () => {
     expect(rotear("bom dia, tudo bem?")).toEqual([]);
     void (criar as unknown as (n: Nota[]) => void);
   });
+  it("Math.js entra pelo pedido em linguagem natural: unidade, matriz e trigonometria", async () => {
+    const ctx = { notas: [], docs: [] };
+    const u = await executarPlano("converta 5 km para m", ctx);
+    expect(u.passos.find((x) => x.skill === "calcular_avancado")?.texto).toContain("5000 m");
+    const d = await executarPlano("determinante de [1,2;3,4]", ctx);
+    expect(d.passos.find((x) => x.skill === "calcular_avancado")?.texto).toContain("-2");
+    const ruim = await executarPlano("converta import({a:1}) para m", ctx);
+    expect(ruim.passos.find((x) => x.skill === "calcular_avancado")?.ok).toBe(false);
+  });
 });

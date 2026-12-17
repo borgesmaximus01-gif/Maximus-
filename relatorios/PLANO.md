@@ -46,3 +46,9 @@ Não aplicado ainda: análise estrutural de código (CodeGraph/Graphify) como re
 - Feito e testado: SymPy no motor, Pyright sobre o motor (0 erros com dependências), limite de pedidos do motor 30→120/min (bug real achado pelo E2E completo).
 - Verificação: vitest 944, tsc limpo, E2E 25/25, sonda 173/0 e 40/0, pytest 49.
 - Só o Borges destrava: push dos 9 commits do PC; chave de provedor gratuito só no motor do PC (qualificação 199/200); qual é o "MUSE"; teste de voz com Piper compatível; autorização do executor Cloudflare (24h com PC desligado); URLs de 8 repositórios; GPU/RAM maior para GPT-OSS 20B/120B e geração de imagem/vídeo.
+
+## Rodada 2026-12-17 (noite): nós externos, professor 3D, Math.js
+- Nós externos no motor (`relatorios/NOS-EXTERNOS.md`), chave local via `--guardar-chave` (arquivo 600 no PC), guia de 3 minutos para o Borges.
+- Professor 3D (Three.js/R3F) na aula: luz de 3 pontos, materiais físicos, piscar, respiração, olhar, boca em movimento; aparência por professor. Estilizado, NÃO realismo de jogo; teste visual real por captura.
+- Math.js integrado (skill `calcular_avancado`).
+- Não feito por falta de viabilidade grátis/licença/rede: Transformers.js (baixa modelos do Hugging Face, host bloqueado aqui), FFmpeg.wasm (precisa de isolamento cross-origin que quebra a CSP atual), PaddleOCR (pesado; Tesseract já cobre OCR).

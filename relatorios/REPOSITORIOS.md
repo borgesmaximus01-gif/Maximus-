@@ -48,7 +48,7 @@ Classes: **integração/operacional** = código do Maximus usa e há teste; **ad
 | 40 | LightEval | huggingface/lighteval | MIT License | v0.13.0 | candidato de avaliação | não integrado | MIT; mesma classe do Harness |
 | 41 | Transformers.js | huggingface/transformers.js | Apache License | 4.3.2 | candidato | não integrado | Apache-2.0; embeddings no navegador; hoje usa embeddings treinados no próprio site (`neural/embeddings.ts`) e web-llm |
 | 42 | RAGFlow | infiniflow/ragflow | Apache License | v1.1.0 | referência | não integrado | Serviço pesado (Docker); RAG próprio em `neural/memoria.ts` + busca híbrida em `notasCerebro.ts` |
-| 43 | Math.js | josdejong/mathjs | Apache License | v15.3.0 | candidato | não integrado | Apache-2.0; cálculo exato já feito por `matematica.ts`/`calc.ts` |
+| 43 | Math.js | josdejong/mathjs | Apache License | v15.3.0 | integrado | operacional local | mathjs 15.3.0 fixado, carregado sob demanda em `src/lib/matematicaAvancada.ts` e ligado à skill `calcular_avancado` (unidades, matrizes, trigonometria, complexos, estatística); funções import/createUnit/evaluate/parse/simplify desligadas; 6 testes vitest + 1 de skill + E2E no navegador real com CSP, sem erro de console |
 | 44 | Kiwix | kiwix/kiwix-tools | GNU GENERAL PUBLIC | r0.1 | referência | não integrado | GPL; conteúdo offline grande |
 | 45 | LangGraph | langchain-ai/langgraph | MIT License | v0.0.8 | adaptador (conceito) | parcial | Fila com checkpoints e retomada implementada em `motor` (tarefas persistentes), sem usar a biblioteca |
 | 46 | LiveKit Agents | livekit/agents | Apache License | topher/markdown-docs@1.4.4 | referência | não integrado | Voz em tempo real exige servidor LiveKit |
