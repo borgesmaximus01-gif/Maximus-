@@ -1324,3 +1324,4 @@ body::after { content: ""; position: fixed; inset: 0; z-index: 60; pointer-event
 .grafo-cerebro .no.tag circle { fill: #8a8f98; }
 .grafo-cerebro .no.sel circle { stroke: #fff; stroke-width: 2; }
 .grafo-cerebro .no text { fill: #e8e6e1; font-size: 11px; pointer-events: none; }
+.captura-pc { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; }

@@ -133,12 +133,13 @@ export function escolherDestino(s: SaudeMotor, pref: Preferencia = "local"): { p
 
 /* ---------------------------------------------------------------- controle do computador (escopo e aprovação ficam no motor) */
 const Estado = z.object({
-  pastas: z.array(z.string()), comandos: z.array(z.array(z.string())), parado: z.boolean(), ocupado: z.boolean(),
+  pastas: z.array(z.string()), comandos: z.array(z.array(z.string())), tela: z.boolean().default(false), parado: z.boolean(), ocupado: z.boolean(),
   pendentes: z.array(z.object({ id: z.string(), tipo: z.string(), resumo: z.string(), aprovado: z.boolean() })),
 });
 export type EstadoPc = z.infer<typeof Estado>;
 export type ItemAuditoria = { em: number; tipo: string; alvo: string; decisao: string };
-export type PropostaPc = { tipo: "listar" | "ler"; caminho: string } | { tipo: "escrever"; caminho: string; conteudo: string } | { tipo: "executar"; comando: string[] };
+export type PropostaPc = { tipo: "listar" | "ler"; caminho: string } | { tipo: "escrever"; caminho: string; conteudo: string } | { tipo: "executar"; comando: string[] }
+  | { tipo: "tela_ver" } | { tipo: "tela_clicar"; x: number; y: number; botao?: "left" | "right"; duplo?: boolean } | { tipo: "tela_digitar"; texto: string } | { tipo: "tela_tecla"; teclas: string } | { tipo: "tela_rolar"; passos: number };
 
 async function pcChamar(c: CredMotor, caminho: string, corpo?: unknown): Promise<unknown> {
   const r = await fetch(`http://127.0.0.1:${c.porta}/computador/${caminho}`, {
@@ -163,6 +164,6 @@ export const auditoriaPc = async (c: CredMotor): Promise<ItemAuditoria[]> => {
 export const proporPc = (c: CredMotor, p: PropostaPc) => pcChamar(c, "propor", p) as Promise<{ livre: boolean; id?: string; resumo?: string; itens?: string[]; texto?: string }>;
 export const aprovarPc = (c: CredMotor, id: string) => pcChamar(c, "aprovar", { id });
 export const recusarPc = (c: CredMotor, id: string) => pcChamar(c, "recusar", { id });
-export const executarPc = (c: CredMotor, id: string) => pcChamar(c, "executar", { id }) as Promise<{ feito?: boolean; codigo?: number; saida?: string; interrompido?: boolean; copia?: string | null }>;
+export const executarPc = (c: CredMotor, id: string) => pcChamar(c, "executar", { id }) as Promise<{ feito?: boolean; codigo?: number; saida?: string; interrompido?: boolean; copia?: string | null; png_base64?: string; largura?: number; altura?: number }>;
 export const pararPc = (c: CredMotor) => pcChamar(c, "parar", {});
 export const retomarPc = (c: CredMotor) => pcChamar(c, "retomar", {});

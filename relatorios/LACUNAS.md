@@ -52,3 +52,15 @@ Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estado
 
 ## Verificação desta rodada
 `npx vitest run`, `npx tsc --noEmit`, `next build`, `npm run e2e` (12), `security:probe` (173/0 e 40/0), `tests/test_motor.py` (23). Pendências abertas listadas acima; nenhum item foi declarado funcional sem teste.
+
+
+## Diretriz mestra (2026-12-17)
+| Item | Status | Evidência / causa |
+|---|---|---|
+| Matriz dos repositórios | parcial | `relatorios/REPOSITORIOS.md`: 19 citados avaliados. ~60 restantes não enumeráveis daqui: Borges precisa colar a lista de URLs |
+| Computer Use: tela, mouse, teclado | parcial (local, backend simulado nos testes) | `TestTela` (6) com tela falsa; real exige `pip install pyautogui pillow` no PC e `"tela": true` no arquivo do motor. Nunca exercitado numa tela real |
+| Skills nativas executáveis | concluído (local) | `tests/skills.test.ts` (9), E2E "skills nativas"; `gerar_imagem` indisponível por falta de gerador local |
+| Cérebro (notas, backlinks, grafo, busca híbrida) | concluído (local) | `tests/notasCerebro.test.ts` (6), E2E "cérebro conectado". Embeddings neurais da Biblioteca ainda separados desta busca |
+| Geração de imagens (ComfyUI/InvokeAI) | bloqueado | Precisa GPU e modelos no PC |
+| Design premium (Motion, Theatre, React Bits) | pendente | Motion/Tailwind conflitam com a CSP atual; ver REPOSITORIOS.md |
+| Evolução 24 h dos agentes (Vulcanus) | pendente | Exige executor persistente (Cloudflare Cron/Queues) |

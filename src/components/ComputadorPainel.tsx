@@ -14,8 +14,9 @@ export default function ComputadorPainel() {
   const [est, setEst] = useState<EstadoPc | null>(null);
   const [aud, setAud] = useState<ItemAuditoria[]>([]);
   const [saida, setSaida] = useState("");
+  const [imagem, setImagem] = useState("");
   const [msg, setMsg] = useState("");
-  const [tipo, setTipo] = useState<"listar" | "ler" | "escrever" | "executar">("listar");
+  const [tipo, setTipo] = useState<"listar" | "ler" | "escrever" | "executar" | "tela_ver" | "tela_clicar" | "tela_digitar" | "tela_tecla">("listar");
   const [indice, setIndice] = useState(0);
 
   const atualizar = useCallback(async () => {
@@ -85,7 +86,11 @@ export default function ComputadorPainel() {
             e.preventDefault();
             const f = new FormData(e.currentTarget);
             const caminho = String(f.get("caminho") ?? "").trim();
-            if (tipo === "executar") void propor({ tipo, comando: est.comandos[indice] ?? [] });
+            if (tipo === "tela_ver") void propor({ tipo });
+            else if (tipo === "tela_clicar") void propor({ tipo, x: Number(f.get("x")), y: Number(f.get("y")) });
+            else if (tipo === "tela_digitar") void propor({ tipo, texto: String(f.get("texto") ?? "") });
+            else if (tipo === "tela_tecla") void propor({ tipo, teclas: String(f.get("teclas") ?? "") });
+            else if (tipo === "executar") void propor({ tipo, comando: est.comandos[indice] ?? [] });
             else if (tipo === "escrever") void propor({ tipo, caminho, conteudo: String(f.get("conteudo") ?? "") });
             else void propor({ tipo, caminho: caminho || "." });
           }}>
@@ -95,8 +100,21 @@ export default function ComputadorPainel() {
               <option value="ler">ler arquivo</option>
               <option value="escrever">escrever arquivo (pede aprovação)</option>
               <option value="executar">executar comando liberado (pede aprovação)</option>
+              {est.tela && <option value="tela_ver">ver a tela (pede aprovação)</option>}
+              {est.tela && <option value="tela_clicar">clicar na tela (pede aprovação)</option>}
+              {est.tela && <option value="tela_digitar">digitar na janela em foco (pede aprovação)</option>}
+              {est.tela && <option value="tela_tecla">pressionar teclas (pede aprovação)</option>}
             </select>
-            {tipo === "executar" ? (
+            {tipo === "tela_clicar" ? (
+              <>
+                <input name="x" type="number" aria-label="Posição X" min={0} required />
+                <input name="y" type="number" aria-label="Posição Y" min={0} required />
+              </>
+            ) : tipo === "tela_digitar" ? (
+              <input name="texto" aria-label="Texto a digitar" maxLength={500} required />
+            ) : tipo === "tela_tecla" ? (
+              <input name="teclas" aria-label="Teclas (ex.: ctrl+s)" maxLength={20} required />
+            ) : tipo === "tela_ver" ? null : tipo === "executar" ? (
               <select aria-label="Comando liberado" value={indice} onChange={(e) => setIndice(Number(e.target.value))}>
                 {est.comandos.map((c, i) => <option key={c.join(" ")} value={i}>{c.join(" ")}</option>)}
               </select>
@@ -109,11 +127,12 @@ export default function ComputadorPainel() {
           {est.pendentes.map((p) => (
             <div key={p.id} className="linha-form" role="group" aria-label={`Pedido: ${p.resumo}`}>
               <span>{p.resumo}</span>
-              {!p.aprovado ? <button type="button" className="ask" onClick={() => void rodar((c) => aprovarPc(c, p.id))}>Aprovar</button> : <button type="button" className="ask" onClick={() => void rodar(async (c) => { const r = await executarPc(c, p.id); setSaida(r.saida ?? (r.feito ? `Gravado.${r.copia ? ` Cópia: ${r.copia}` : ""}` : "")); })}>Executar</button>}
+              {!p.aprovado ? <button type="button" className="ask" onClick={() => void rodar((c) => aprovarPc(c, p.id))}>Aprovar</button> : <button type="button" className="ask" onClick={() => void rodar(async (c) => { const r = await executarPc(c, p.id); setImagem(r.png_base64 ? `data:image/png;base64,${r.png_base64}` : ""); setSaida(r.saida ?? (r.png_base64 ? `Captura ${r.largura}x${r.altura} (só neste navegador).` : r.feito ? `Gravado.${r.copia ? ` Cópia: ${r.copia}` : ""}` : "")); })}>Executar</button>}
               <button type="button" className="ask" onClick={() => void rodar((c) => recusarPc(c, p.id))}>Recusar</button>
             </div>
           ))}
           {saida && <pre aria-label="Resultado">{saida}</pre>}
+          {imagem && /* eslint-disable-next-line @next/next/no-img-element */ <img src={imagem} alt="Captura da tela" className="captura-pc" />}
           <h4>Auditoria (últimas)</h4>
           <ul className="ledger">{aud.map((a, i) => <li key={`${a.em}-${i}`}>{new Date(a.em * 1000).toLocaleTimeString("pt-BR")} · {a.tipo} · {a.decisao}</li>)}{!aud.length && <li>sem registros</li>}</ul>
         </>

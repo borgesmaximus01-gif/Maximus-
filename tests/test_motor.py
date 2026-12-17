@@ -382,3 +382,113 @@ class TestComputador(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FalsaTela:
+    """Substituto de pyautogui só nos testes: registra o que o Computador mandaria fazer. Não é uma tela real."""
+
+    def __init__(self):
+        self.chamadas = []
+
+    def size(self):
+        return (1920, 1080)
+
+    def click(self, x, y, button="left", clicks=1):
+        self.chamadas.append(("click", x, y, button, clicks))
+
+    def write(self, texto, interval=0):
+        self.chamadas.append(("write", texto))
+
+    def hotkey(self, *t):
+        self.chamadas.append(("hotkey", t))
+
+    def scroll(self, n):
+        self.chamadas.append(("scroll", n))
+
+    def screenshot(self):
+        class Img:
+            size = (4, 4)
+
+            def save(self, buf, format="PNG"):
+                buf.write(b"\x89PNG-teste")
+
+        return Img()
+
+
+class TestTela(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.aud = Path(self.tmp.name) / "aud.jsonl"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def pc(self, ligada=True):
+        pc = motor.Computador({"computador": {"pastas": [self.tmp.name], "tela": ligada}}, self.aud)
+        pc._tela_backend = FalsaTela()
+        return pc
+
+    def erro(self, f, *a):
+        with self.assertRaises(motor.MotorErro) as c:
+            f(*a)
+        return c.exception.status
+
+    def test_desligado_por_padrao_mesmo_com_pastas(self):
+        pc = self.pc(ligada=False)
+        self.assertEqual(self.erro(pc.propor, {"tipo": "tela_clicar", "x": 1, "y": 1}), 403)
+
+    def test_clique_so_executa_depois_de_aprovado_e_uma_vez(self):
+        pc = self.pc()
+        r = pc.propor({"tipo": "tela_clicar", "x": 100, "y": 200})
+        self.assertFalse(r["livre"])
+        self.assertEqual(self.erro(pc.executar, r["id"]), 403)
+        pc.aprovar(r["id"])
+        self.assertTrue(pc.executar(r["id"])["feito"])
+        self.assertEqual(pc._tela_backend.chamadas, [("click", 100, 200, "left", 1)])
+        self.assertEqual(self.erro(pc.executar, r["id"]), 403)
+
+    def test_limites_de_tela_teclas_e_texto(self):
+        pc = self.pc()
+        self.assertEqual(self.erro(pc.propor, {"tipo": "tela_clicar", "x": 5000, "y": 1}), 400)
+        self.assertEqual(self.erro(pc.propor, {"tipo": "tela_tecla", "teclas": "ctrl+alt+delete"}), 403)
+        self.assertEqual(self.erro(pc.propor, {"tipo": "tela_tecla", "teclas": "alt+f4"}), 403)
+        self.assertEqual(self.erro(pc.propor, {"tipo": "tela_digitar", "texto": "x" * 501}), 400)
+        self.assertEqual(self.erro(pc.propor, {"tipo": "tela_rolar", "passos": 99}), 400)
+
+    def test_parar_trava_tela_e_pedidos_pendentes(self):
+        pc = self.pc()
+        r = pc.propor({"tipo": "tela_digitar", "texto": "olá"})
+        pc.aprovar(r["id"])
+        pc.parar()
+        self.assertEqual(self.erro(pc.executar, r["id"]), 423)
+        self.assertEqual(self.erro(pc.propor, {"tipo": "tela_ver"}), 423)
+        pc.retomar()
+        self.assertEqual(pc._tela_backend.chamadas, [])
+
+    def test_texto_digitado_nao_vai_para_a_auditoria_e_captura_devolve_png(self):
+        pc = self.pc()
+        r = pc.propor({"tipo": "tela_digitar", "texto": "SENHA-SECRETA-123"})
+        pc.aprovar(r["id"])
+        pc.executar(r["id"])
+        self.assertNotIn("SENHA-SECRETA-123", self.aud.read_text(encoding="utf-8"))
+        v = pc.propor({"tipo": "tela_ver"})
+        pc.aprovar(v["id"])
+        out = pc.executar(v["id"])
+        self.assertEqual(out["largura"], 4)
+        self.assertTrue(out["png_base64"])
+
+    def test_sem_pyautogui_diz_como_instalar(self):
+        pc = motor.Computador({"computador": {"pastas": [self.tmp.name], "tela": True}}, self.aud)
+        import builtins
+        real = builtins.__import__
+
+        def sem(nome, *a, **k):
+            if nome == "pyautogui":
+                raise ImportError("sem")
+            return real(nome, *a, **k)
+
+        builtins.__import__ = sem
+        try:
+            self.assertEqual(self.erro(pc.propor, {"tipo": "tela_ver"}), 501)
+        finally:
+            builtins.__import__ = real

@@ -335,6 +335,8 @@ class Computador:
         self.pastas = [Path(x).resolve() for x in c.get("pastas", []) if isinstance(x, str) and x]
         self.comandos = [list(x) for x in c.get("comandos", []) if isinstance(x, list) and x and all(isinstance(a, str) and a for a in x)]
         self.auditoria = auditoria
+        self.tela_ligada = bool(c.get("tela") is True)  # controle de tela/teclado/mouse só existe se o dono escrever "tela": true no arquivo
+        self._tela_backend = None  # injetável em testes; em uso real carrega pyautogui sob demanda
         self.parado = False
         self.pendentes: dict[str, dict] = {}
         self.proc: subprocess.Popen | None = None
@@ -359,7 +361,7 @@ class Computador:
 
     def estado(self) -> dict:
         self._limpar()
-        return {"pastas": [str(p) for p in self.pastas], "comandos": self.comandos, "parado": self.parado, "ocupado": self.proc is not None and self.proc.poll() is None,
+        return {"pastas": [str(p) for p in self.pastas], "comandos": self.comandos, "tela": self.tela_ligada, "parado": self.parado, "ocupado": self.proc is not None and self.proc.poll() is None,
                 "pendentes": [{"id": i, "tipo": v["tipo"], "resumo": v["resumo"], "aprovado": v["aprovado"]} for i, v in self.pendentes.items()]}
 
     def _limpar(self):
@@ -419,12 +421,91 @@ class Computador:
                 self._log(tipo, str(argv)[:120], "negado: fora da lista")
                 raise MotorErro(403, "comando fora da lista liberada na configuração do motor")
             dados = {"tipo": tipo, "argv": argv, "resumo": "executar: " + " ".join(argv)}
+        elif tipo.startswith("tela_"):
+            dados = self._propor_tela(tipo, p)
         else:
             raise MotorErro(400, "tipo desconhecido")
         pid = secrets.token_urlsafe(9)
         self.pendentes[pid] = {**dados, "criado": time.time(), "aprovado": False}
         self._log(tipo, dados["resumo"], "aguardando aprovação")
         return {"livre": False, "id": pid, "resumo": dados["resumo"], "validadeSegundos": self.VALIDADE}
+
+    # -- controle de tela (mouse, teclado, captura): sempre com aprovação por ação
+    TECLAS_OK = {"enter", "tab", "esc", "space", "backspace", "delete", "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+                 "ctrl+a", "ctrl+c", "ctrl+v", "ctrl+x", "ctrl+z", "ctrl+y", "ctrl+s", "ctrl+f", "ctrl+n", "ctrl+o", "ctrl+t", "ctrl+w", "ctrl+l", "ctrl+p", "win", "f5", "f11"}
+
+    def _tela(self):
+        if not self.tela_ligada:
+            raise MotorErro(403, 'controle de tela desligado: o dono precisa escrever "tela": true em "computador" no arquivo do motor')
+        if self._tela_backend is None:
+            try:
+                import pyautogui  # type: ignore
+
+                pyautogui.FAILSAFE = True  # mouse no canto superior esquerdo aborta qualquer ação
+                pyautogui.PAUSE = 0.15
+                self._tela_backend = pyautogui
+            except Exception:
+                raise MotorErro(501, "controle de tela indisponível: instale com  pip install pyautogui pillow  (gratuito) neste computador") from None
+        return self._tela_backend
+
+    def _propor_tela(self, tipo: str, p: dict) -> dict:
+        b = self._tela()
+        if tipo == "tela_ver":
+            return {"tipo": tipo, "resumo": "capturar a tela inteira (a imagem fica só no seu computador)"}
+        if tipo == "tela_clicar":
+            try:
+                x, y = int(p.get("x")), int(p.get("y"))
+            except (TypeError, ValueError):
+                raise MotorErro(400, "x e y precisam ser inteiros") from None
+            larg, alt = b.size()
+            if not (0 <= x < larg and 0 <= y < alt):
+                raise MotorErro(400, f"fora da tela ({larg}x{alt})")
+            botao = p.get("botao", "left")
+            if botao not in ("left", "right"):
+                raise MotorErro(400, "botão inválido")
+            return {"tipo": tipo, "x": x, "y": y, "botao": botao, "duplo": bool(p.get("duplo")), "resumo": f"clicar ({x},{y}) botão {botao}" + (" duas vezes" if p.get("duplo") else "")}
+        if tipo == "tela_digitar":
+            texto = str(p.get("texto", ""))
+            if not texto or len(texto) > 500 or any(ord(c) < 32 and c not in "\n\t" for c in texto):
+                raise MotorErro(400, "texto vazio, maior que 500 caracteres ou com caracteres de controle")
+            return {"tipo": tipo, "texto": texto, "resumo": f"digitar {len(texto)} caracteres na janela em foco"}
+        if tipo == "tela_tecla":
+            t = str(p.get("teclas", "")).lower().strip()
+            if t not in self.TECLAS_OK:
+                self._log(tipo, t[:40], "negado: tecla fora da lista")
+                raise MotorErro(403, "combinação de teclas fora da lista liberada")
+            return {"tipo": tipo, "teclas": t, "resumo": f"pressionar {t}"}
+        if tipo == "tela_rolar":
+            try:
+                n = int(p.get("passos"))
+            except (TypeError, ValueError):
+                raise MotorErro(400, "passos inválido") from None
+            if not -20 <= n <= 20 or n == 0:
+                raise MotorErro(400, "passos entre -20 e 20")
+            return {"tipo": tipo, "passos": n, "resumo": f"rolar {n} passos"}
+        raise MotorErro(400, "tipo de tela desconhecido")
+
+    def _executar_tela(self, v: dict) -> dict:
+        b = self._tela()
+        t = v["tipo"]
+        if t == "tela_ver":
+            import base64, io
+
+            img = b.screenshot()
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            self._log(t, "captura", "executado", {"bytes": buf.tell()})
+            return {"feito": True, "png_base64": base64.b64encode(buf.getvalue()).decode(), "largura": img.size[0], "altura": img.size[1]}
+        if t == "tela_clicar":
+            b.click(v["x"], v["y"], button=v["botao"], clicks=2 if v["duplo"] else 1)
+        elif t == "tela_digitar":
+            b.write(v["texto"], interval=0.02)
+        elif t == "tela_tecla":
+            b.hotkey(*v["teclas"].split("+"))
+        elif t == "tela_rolar":
+            b.scroll(v["passos"] * 100)
+        self._log(t, v["resumo"], "executado")  # o texto digitado nunca vai para a auditoria, só o tamanho
+        return {"feito": True}
 
     def aprovar(self, pid: str) -> dict:
         self._livre()
@@ -450,6 +531,10 @@ class Computador:
             if not v or not v["aprovado"]:
                 raise MotorErro(403, "sem aprovação válida para este pedido")
             del self.pendentes[pid]  # uso único
+        if v["tipo"].startswith("tela_"):
+            if self.parado:
+                raise MotorErro(423, "o controle está parado; use retomar")
+            return self._executar_tela(v)
         if v["tipo"] == "escrever":
             alvo: Path = v["alvo"]
             try:
