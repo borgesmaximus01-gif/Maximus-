@@ -58,7 +58,7 @@ test.describe("motor local (processo Python real)", () => {
     mkdirSync(proj);
     writeFileSync(join(proj, "a.txt"), "olá do projeto");
     writeFileSync(join(proj, ".env"), "SEGREDO=1");
-    writeFileSync(cfg, JSON.stringify({ token: "a".repeat(43), porta: 47810, origens: ["http://localhost:3100"], computador: { pastas: [proj], comandos: [["python3", "-c", "print(6*7)"]] } }));
+    writeFileSync(cfg, JSON.stringify({ token: "a".repeat(43), porta: 47810, origens: ["http://localhost:3100"], computador: { pastas: [proj], comandos: [["python3", "-c", "print(6*7)"]] }, tarefas: { ligado: true } }));
     proc = spawn(process.env.PYTHON_MOTOR || "python3", ["motor/maximus_motor.py"], { env: { ...process.env, MAXIMUS_MOTOR_CONFIG: cfg }, stdio: "ignore" });
     token = JSON.parse(readFileSync(cfg, "utf8")).token;
     for (let i = 0; i < 30; i++) {
@@ -86,6 +86,22 @@ test.describe("motor local (processo Python real)", () => {
     // sem Ollama nem chave aqui, o teste não inventa modelo: diz que não há
     await card.getByRole("button", { name: "Testar modelos locais" }).click();
     await expect(card.getByRole("status")).toContainText(/Nenhum modelo local/, { timeout: 15_000 });
+  });
+
+  test("tarefas persistentes: o trabalhador executa em segundo plano e, sem modelo local, falha com a causa real", async ({ page }) => {
+    await abrirConexoes(page);
+    const motor = page.locator("article:has(h3:text('Motor local'))");
+    await motor.getByLabel("Token do motor").fill(token);
+    await motor.getByRole("button", { name: "Conectar" }).click();
+    await expect(motor.getByText("Conectado", { exact: true })).toBeVisible({ timeout: 15_000 });
+    const t = page.getByLabel("Tarefas persistentes");
+    await expect(t).toContainText("Trabalhador em segundo plano ligado", { timeout: 15_000 });
+    await t.getByLabel("Objetivo da tarefa").fill("Resumo de teste");
+    await t.getByLabel("Passos (um por linha)").fill("Escreva uma frase\nResuma a frase");
+    await t.getByRole("button", { name: "Criar tarefa" }).click();
+    const g = t.getByRole("group", { name: "Tarefa Resumo de teste" });
+    await expect(g).toContainText(/falhou/, { timeout: 30_000 });
+    await expect(g).toContainText("nenhum modelo local disponível");
   });
 
   test("Max no computador: lista (sem segredos), executa só com aprovação e PARAR trava tudo", async ({ page }) => {

@@ -167,3 +167,33 @@ export const recusarPc = (c: CredMotor, id: string) => pcChamar(c, "recusar", { 
 export const executarPc = (c: CredMotor, id: string) => pcChamar(c, "executar", { id }) as Promise<{ feito?: boolean; codigo?: number; saida?: string; interrompido?: boolean; copia?: string | null; png_base64?: string; largura?: number; altura?: number }>;
 export const pararPc = (c: CredMotor) => pcChamar(c, "parar", {});
 export const retomarPc = (c: CredMotor) => pcChamar(c, "retomar", {});
+
+/* ---------------------------------------------------------------- tarefas persistentes (fila com checkpoints no motor) */
+export type PassoTarefa = { id: string; tipo: "inferir" | "ler" | "esperar" | "aprovar"; estado: "pendente" | "rodando" | "ok" | "falhou" | "aguardando" | "cancelado"; saida: string; tentativas: number };
+export type TarefaMotor = { id: string; objetivo: string; estado: string; criado: number; checkpoint: number; passos: PassoTarefa[] };
+async function tarChamar(c: CredMotor, caminho: string, corpo?: unknown): Promise<unknown> {
+  const r = await fetch(`http://127.0.0.1:${c.porta}/tarefas/${caminho}`, {
+    method: corpo === undefined ? "GET" : "POST",
+    headers: { "x-maximus-motor": c.token, ...(corpo === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
+    signal: AbortSignal.timeout(30_000),
+  });
+  const j = (await r.json().catch(() => ({}))) as { erro?: string };
+  if (!r.ok) throw new Error(String(j.erro ?? `O motor respondeu ${r.status}.`).slice(0, 160));
+  return j;
+}
+export const listarTarefas = async (c: CredMotor) => {
+  const j = (await tarChamar(c, "listar")) as { tarefas?: TarefaMotor[]; trabalhador?: boolean };
+  return { tarefas: Array.isArray(j.tarefas) ? j.tarefas.slice(0, 50) : [], trabalhador: j.trabalhador === true };
+};
+export const criarTarefa = (c: CredMotor, objetivo: string, prompts: string[], aprovarAntesDoUltimo = false) => {
+  const passos: Record<string, unknown>[] = [];
+  prompts.slice(0, 18).forEach((prompt, i) => {
+    const ant = passos.length ? [String(passos[passos.length - 1].id)] : [];
+    if (aprovarAntesDoUltimo && i === prompts.length - 1 && i > 0) passos.push({ id: "aprova", tipo: "aprovar", motivo: "Liberar o último passo?", depende: ant });
+    passos.push({ id: `p${i + 1}`, tipo: "inferir", prompt, depende: passos.length ? [String(passos[passos.length - 1].id)] : [] });
+  });
+  return tarChamar(c, "criar", { objetivo, passos });
+};
+export const cancelarTarefa = (c: CredMotor, id: string) => tarChamar(c, "cancelar", { id });
+export const aprovarPassoTarefa = (c: CredMotor, id: string, passo: string) => tarChamar(c, "aprovar", { id, passo });

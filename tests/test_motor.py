@@ -492,3 +492,96 @@ class TestTela(unittest.TestCase):
             self.assertEqual(self.erro(pc.propor, {"tipo": "tela_ver"}), 501)
         finally:
             builtins.__import__ = real
+
+
+class TestTarefas(unittest.TestCase):
+    """Fila persistente: executa de verdade em arquivo temporário; o modelo é substituído por uma função de teste (não é inferência real)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.arq = Path(self.tmp.name) / "t.json"
+        self.chamadas = []
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def fila(self, inferir=None, pc=None):
+        def f(prompt, modelo):
+            self.chamadas.append(prompt)
+            return f"resposta {len(self.chamadas)}"
+
+        return motor.Tarefas(self.arq, inferir or f, pc)
+
+    def drenar(self, t, n=30):
+        for _ in range(n):
+            if not t.passo():
+                break
+
+    def test_dependencias_ordem_e_contexto_dos_passos_anteriores(self):
+        t = self.fila()
+        r = t.criar("pesquisar e resumir", [{"id": "a", "tipo": "inferir", "prompt": "pesquise"}, {"id": "b", "tipo": "inferir", "prompt": "resuma", "depende": ["a"]}])
+        self.drenar(t)
+        self.assertEqual(t.tarefas[r["id"]]["estado"], "concluida")
+        self.assertIn("resposta 1", self.chamadas[1])  # o passo b recebeu a saída do a como dado
+
+    def test_validacao_recusa_ciclo_tipo_e_passo_vazio(self):
+        t = self.fila()
+        for passos in ([], [{"tipo": "formatar_disco"}], [{"id": "a", "tipo": "inferir", "prompt": "x", "depende": ["b"]}], [{"id": "a", "tipo": "inferir", "prompt": " "}]):
+            with self.assertRaises(motor.MotorErro):
+                t.criar("x", passos)
+
+    def test_falha_tenta_duas_vezes_e_marca_falhou(self):
+        def ruim(p, m):
+            raise motor.MotorErro(503, "modelo fora do ar")
+
+        t = self.fila(ruim)
+        r = t.criar("x", [{"id": "a", "tipo": "inferir", "prompt": "oi"}, {"id": "b", "tipo": "inferir", "prompt": "depois", "depende": ["a"]}])
+        self.drenar(t)
+        tt = t.tarefas[r["id"]]
+        self.assertEqual((tt["estado"], tt["passos"][0]["tentativas"], tt["passos"][1]["estado"]), ("falhou", 2, "pendente"))
+
+    def test_passo_de_aprovacao_pausa_ate_o_dono_liberar(self):
+        t = self.fila()
+        r = t.criar("x", [{"id": "a", "tipo": "inferir", "prompt": "rascunho"}, {"id": "ok", "tipo": "aprovar", "motivo": "enviar o e-mail?", "depende": ["a"]}, {"id": "c", "tipo": "inferir", "prompt": "final", "depende": ["ok"]}])
+        self.drenar(t)
+        self.assertEqual(t.tarefas[r["id"]]["estado"], "aguardando_aprovacao")
+        self.assertEqual(len(self.chamadas), 1)
+        t.aprovar(r["id"], "ok")
+        self.drenar(t)
+        self.assertEqual((t.tarefas[r["id"]]["estado"], len(self.chamadas)), ("concluida", 2))
+
+    def test_reinicio_retoma_do_ultimo_checkpoint_sem_refazer(self):
+        t = self.fila()
+        r = t.criar("x", [{"id": "a", "tipo": "inferir", "prompt": "um"}, {"id": "b", "tipo": "inferir", "prompt": "dois", "depende": ["a"]}])
+        t.passo()  # conclui só o a
+        t.tarefas[r["id"]]["passos"][1]["estado"] = "rodando"  # simula queda no meio do passo b
+        t._gravar()
+        n = self.fila()  # processo novo lendo o mesmo arquivo
+        self.chamadas.clear()
+        self.drenar(n)
+        self.assertEqual((n.tarefas[r["id"]]["estado"], len(self.chamadas)), ("concluida", 1))  # só o b rodou
+
+    def test_cancelar_e_parar_bloqueiam(self):
+        pc = motor.Computador({}, Path(self.tmp.name) / "a.jsonl")
+        t = self.fila(pc=pc)
+        r = t.criar("x", [{"id": "a", "tipo": "inferir", "prompt": "um"}])
+        pc.parar()
+        self.assertFalse(t.passo())
+        self.assertEqual(self.chamadas, [])
+        pc.retomar()
+        t.cancelar(r["id"])
+        self.assertFalse(t.passo())
+        self.assertEqual(t.tarefas[r["id"]]["estado"], "cancelada")
+
+    def test_trabalhador_em_segundo_plano_conclui_sozinho(self):
+        import time as _t
+
+        t = self.fila()
+        r = t.criar("x", [{"id": "a", "tipo": "inferir", "prompt": "um"}, {"id": "e", "tipo": "esperar", "segundos": 0, "depende": ["a"]}])
+        t.iniciar(intervalo=0.05)
+        for _ in range(100):
+            if t.tarefas[r["id"]]["estado"] == "concluida":
+                break
+            _t.sleep(0.05)
+        t.encerrar()
+        self.assertEqual(t.tarefas[r["id"]]["estado"], "concluida")

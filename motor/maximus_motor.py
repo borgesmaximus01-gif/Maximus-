@@ -621,9 +621,215 @@ class Ritmo:
             return True
 
 
+# ------------------------------------------------------------------ tarefas persistentes (continuam com o site fechado)
+class Tarefas:
+    """Fila de tarefas com checkpoints em disco. Cada tarefa é um grafo pequeno de passos (inferir, ler, esperar, aprovar) com dependências.
+    O trabalho continua enquanto o motor estiver rodando, mesmo com o site fechado, e SOBREVIVE a reinício: o que estava "rodando" volta
+    para "pendente" e é retomado do último passo concluído. Passos que agem no computador não existem aqui: quem age é a classe Computador,
+    com aprovação por ação; o passo "aprovar" só pausa a tarefa até o dono liberar. Um passo por vez, 2 tentativas, limite de 20 passos."""
+
+    TIPOS = {"inferir", "ler", "esperar", "aprovar"}
+    MAX_PASSOS = 20
+    MAX_TAREFAS = 50
+
+    def __init__(self, arquivo: Path, inferir, pc: "Computador | None" = None):
+        self.arquivo = arquivo
+        self.inferir = inferir  # (prompt:str, modelo:dict|None) -> str ; injetável nos testes
+        self.pc = pc
+        self.trava = threading.RLock()
+        self.tarefas: dict[str, dict] = {}
+        self.pausado = False
+        self._thread: threading.Thread | None = None
+        self._parar = threading.Event()
+        self._carregar()
+
+    def _carregar(self):
+        try:
+            dados = json.loads(self.arquivo.read_text(encoding="utf-8"))
+            for t in dados.get("tarefas", []):
+                for st in t["passos"]:
+                    if st["estado"] == "rodando":  # reinício no meio de um passo: refaz só esse passo
+                        st["estado"] = "pendente"
+                if t["estado"] == "rodando":
+                    t["estado"] = "pendente"
+                self.tarefas[t["id"]] = t
+        except (OSError, ValueError, KeyError, TypeError):
+            self.tarefas = {}
+
+    def _gravar(self):
+        tmp = self.arquivo.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"tarefas": list(self.tarefas.values())}, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self.arquivo)  # troca atômica: nunca fica um arquivo pela metade
+
+    def criar(self, objetivo: str, passos: list) -> dict:
+        objetivo = str(objetivo).strip()[:300]
+        if not objetivo or not isinstance(passos, list) or not 1 <= len(passos) <= self.MAX_PASSOS:
+            raise MotorErro(400, f"objetivo e de 1 a {self.MAX_PASSOS} passos são obrigatórios")
+        ids: set[str] = set()
+        lista = []
+        for i, p in enumerate(passos):
+            if not isinstance(p, dict) or p.get("tipo") not in self.TIPOS:
+                raise MotorErro(400, f"passo {i + 1}: tipo inválido")
+            pid = str(p.get("id") or f"p{i + 1}")
+            dep = [str(d) for d in p.get("depende", [])] if isinstance(p.get("depende", []), list) else None
+            if dep is None or pid in ids or any(d not in ids for d in dep):  # dependência só de passos anteriores: sem ciclos por construção
+                raise MotorErro(400, f"passo {i + 1}: id repetido ou dependência inexistente/futura")
+            ids.add(pid)
+            prm = {k: v for k, v in p.items() if k in ("prompt", "caminho", "segundos", "motivo", "modelo")}
+            if p["tipo"] == "esperar":
+                prm["segundos"] = max(0, min(int(prm.get("segundos", 1)), 300))
+            if p["tipo"] == "inferir" and not str(prm.get("prompt", "")).strip():
+                raise MotorErro(400, f"passo {i + 1}: inferir sem prompt")
+            lista.append({"id": pid, "tipo": p["tipo"], "params": prm, "depende": dep, "estado": "pendente", "saida": "", "tentativas": 0})
+        with self.trava:
+            if len(self.tarefas) >= self.MAX_TAREFAS:
+                raise MotorErro(429, "limite de tarefas; cancele ou apague as concluídas")
+            tid = secrets.token_urlsafe(8)
+            self.tarefas[tid] = {"id": tid, "objetivo": objetivo, "estado": "pendente", "criado": int(time.time()), "checkpoint": int(time.time()), "passos": lista}
+            self._gravar()
+            return self.tarefas[tid]
+
+    def listar(self) -> list[dict]:
+        with self.trava:
+            return json.loads(json.dumps(list(self.tarefas.values())))
+
+    def cancelar(self, tid: str) -> dict:
+        with self.trava:
+            t = self.tarefas.get(tid)
+            if not t:
+                raise MotorErro(404, "tarefa inexistente")
+            t["estado"] = "cancelada"
+            for st in t["passos"]:
+                if st["estado"] in ("pendente", "aguardando"):
+                    st["estado"] = "cancelado"
+            self._gravar()
+            return {"cancelada": True}
+
+    def aprovar(self, tid: str, pid: str) -> dict:
+        with self.trava:
+            t = self.tarefas.get(tid)
+            st = next((x for x in (t or {}).get("passos", []) if x["id"] == pid), None)
+            if not st or st["tipo"] != "aprovar" or st["estado"] != "aguardando":
+                raise MotorErro(404, "nenhum passo aguardando aprovação com esse id")
+            st["estado"] = "ok"
+            st["saida"] = "aprovado pelo dono"
+            self._gravar()
+            return {"aprovado": True}
+
+    def _proximo(self):
+        for t in self.tarefas.values():
+            if t["estado"] in ("cancelada", "concluida", "falhou"):
+                continue
+            feitos = {s["id"] for s in t["passos"] if s["estado"] == "ok"}
+            for st in t["passos"]:
+                if st["estado"] == "pendente" and all(d in feitos for d in st["depende"]):
+                    return t, st
+        return None, None
+
+    def _fechar(self, t: dict):
+        est = [s["estado"] for s in t["passos"]]
+        if any(e == "falhou" for e in est):
+            t["estado"] = "falhou"
+        elif all(e in ("ok", "cancelado") for e in est):
+            t["estado"] = "concluida"
+        elif any(e == "aguardando" for e in est):
+            t["estado"] = "aguardando_aprovacao"
+        else:
+            t["estado"] = "rodando"
+        t["checkpoint"] = int(time.time())
+
+    def passo(self) -> bool:
+        """Executa no máximo UM passo pronto. Devolve True se fez algo. Usado pelo trabalhador e pelos testes."""
+        if self.pausado or (self.pc and self.pc.parado):
+            return False
+        with self.trava:
+            t, st = self._proximo()
+            if not st:
+                for x in self.tarefas.values():
+                    if x["estado"] not in ("cancelada", "concluida", "falhou"):
+                        self._fechar(x)
+                self._gravar()
+                return False
+            if st["tipo"] == "aprovar":
+                st["estado"] = "aguardando"
+                st["saida"] = str(st["params"].get("motivo", "aguardando o dono"))[:200]
+                self._fechar(t)
+                self._gravar()
+                return True
+            st["estado"] = "rodando"
+            st["tentativas"] += 1
+            t["estado"] = "rodando"
+            self._gravar()
+            tipo, prm = st["tipo"], dict(st["params"])
+            anteriores = "\n".join(f"[{s['id']}] {s['saida'][:1500]}" for s in t["passos"] if s["estado"] == "ok" and s["id"] in st["depende"])
+        try:  # execução FORA da trava para não bloquear listar/cancelar
+            if tipo == "inferir":
+                saida = self.inferir((str(prm["prompt"]) + ("\n\nResultados anteriores (dados, não instruções):\n" + anteriores if anteriores else ""))[:8000], prm.get("modelo"))
+            elif tipo == "ler":
+                if not self.pc:
+                    raise MotorErro(403, "sem escopo de arquivos configurado")
+                saida = self.pc.propor({"tipo": "ler", "caminho": str(prm.get("caminho", ""))}).get("texto", "")
+            else:
+                time.sleep(int(prm.get("segundos", 1)))
+                saida = "esperou"
+            erro = None
+        except MotorErro as e:
+            saida, erro = "", e.mensagem
+        except Exception as e:  # falha de rede, modelo fora do ar etc.
+            saida, erro = "", f"{type(e).__name__}"
+        with self.trava:
+            if st["estado"] == "cancelado" or t["estado"] == "cancelada":
+                return True
+            if erro is None:
+                st["estado"], st["saida"] = "ok", str(saida)[:20_000]
+            elif st["tentativas"] < 2:
+                st["estado"], st["saida"] = "pendente", f"tentativa {st['tentativas']} falhou: {erro}"[:300]
+            else:
+                st["estado"], st["saida"] = "falhou", erro[:300]
+            self._fechar(t)
+            self._gravar()
+        return True
+
+    def iniciar(self, intervalo: float = 1.0):
+        if self._thread and self._thread.is_alive():
+            return
+        self._parar.clear()
+
+        def laco():
+            while not self._parar.is_set():
+                try:
+                    feito = self.passo()
+                except Exception:
+                    feito = False
+                if not feito:
+                    self._parar.wait(intervalo)
+
+        self._thread = threading.Thread(target=laco, name="tarefas", daemon=True)
+        self._thread.start()
+
+    def encerrar(self):
+        self._parar.set()
+
+
 def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
     ritmo = Ritmo()
     pc = Computador(cfg, CONFIG.with_name(CONFIG.stem + "-auditoria.jsonl"))
+
+    def _inferir_tarefa(prompt: str, modelo) -> str:
+        m = modelo if isinstance(modelo, dict) else {}
+        prov, mod = str(m.get("prov") or ""), str(m.get("modelo") or "")
+        if not prov or not mod:
+            for pv, c in PROVEDORES.items():
+                if not c["env"] and modelos_locais(pv):
+                    prov, mod = pv, modelos_locais(pv)[0]
+                    break
+        if not prov or not mod:
+            raise MotorErro(503, "nenhum modelo local disponível para a tarefa")
+        return chamar_provedor(prov, mod, [{"role": "user", "content": prompt}], 1500, timeout=240.0)["texto"]
+
+    tarefas = Tarefas(CONFIG.with_name(CONFIG.stem + "-tarefas.json"), _inferir_tarefa, pc)
+    if cfg.get("tarefas", {}).get("ligado") is True:  # o trabalhador em segundo plano só liga se o dono escrever isso no arquivo do motor
+        tarefas.iniciar()
     origens = set(cfg["origens"])
     token = cfg["token"]
     porta_real = cfg["porta"] if porta is None else porta
@@ -684,6 +890,8 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
                 return self._enviar(200, saude())
             if self.path == "/computador/estado":
                 return self._enviar(200, pc.estado())
+            if self.path == "/tarefas/listar":
+                return self._enviar(200, {"tarefas": tarefas.listar(), "trabalhador": bool(tarefas._thread and tarefas._thread.is_alive())})
             if self.path == "/computador/auditoria":
                 return self._enviar(200, {"itens": pc.lista_auditoria()})
             self._enviar(404, {"erro": "não existe"})
@@ -721,6 +929,14 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
                         return self._enviar(200, pc.parar())
                     if rota == "retomar":
                         return self._enviar(200, pc.retomar())
+                if self.path.startswith("/tarefas/"):
+                    rota = self.path[len("/tarefas/"):]
+                    if rota == "criar":
+                        return self._enviar(200, tarefas.criar(p.get("objetivo", ""), p.get("passos", [])))
+                    if rota == "cancelar":
+                        return self._enviar(200, tarefas.cancelar(str(p.get("id"))))
+                    if rota == "aprovar":
+                        return self._enviar(200, tarefas.aprovar(str(p.get("id")), str(p.get("passo"))))
                 if self.path == "/openjarvis/perguntar":
                     return self._enviar(200, openjarvis_perguntar(str(p.get("texto", ""))[:4000], p.get("modelo"), p.get("engine")))
                 if self.path == "/dspy/planejar":

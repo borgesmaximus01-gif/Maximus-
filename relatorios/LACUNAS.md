@@ -64,3 +64,12 @@ Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estado
 | Geração de imagens (ComfyUI/InvokeAI) | bloqueado | Precisa GPU e modelos no PC |
 | Design premium (Motion, Theatre, React Bits) | pendente | Motion/Tailwind conflitam com a CSP atual; ver REPOSITORIOS.md |
 | Evolução 24 h dos agentes (Vulcanus) | pendente | Exige executor persistente (Cloudflare Cron/Queues) |
+
+## Diretriz dos 79 repositórios (2026-12-17)
+| Item | Status | Evidência / causa |
+|---|---|---|
+| Auditoria dos 79 | concluído | `relatorios/REPOSITORIOS.md`: 10 operacionais, 4 parciais, 57 ainda não integrados. 8 repositórios não localizados no caminho esperado |
+| Autonomia persistente (fila, checkpoint, retomada, aprovação, com o site fechado) | concluído (local) | `TestTarefas` (7 testes, inclui reinício e trabalhador em segundo plano), E2E "tarefas persistentes". Só roda enquanto o motor e o PC estiverem ligados; 24 h sem o PC exige executor Cloudflare autorizado |
+| Computador virtual na nuvem e navegador próprio com várias abas | bloqueado | Exige infraestrutura de execução isolada (paga ou Cloudflare Browser Rendering/Containers a autorizar) |
+| Modelo principal GPT-OSS 120B/20B | bloqueado | Nunca medido: sem GPU/RAM conhecida e provedores inacessíveis daqui; rodada no PC em andamento |
+| Muse | identificado | Meta Muse (agente) + Muse Spark (API paga): ver REPOSITORIOS.md |
