@@ -18,3 +18,5 @@ __pycache__/
 public/mediapipe/wasm/
 public/ponte/
 public/motor/
+test-results/
+playwright-report/
