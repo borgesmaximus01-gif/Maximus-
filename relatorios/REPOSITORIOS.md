@@ -57,7 +57,7 @@ Classes: **integração/operacional** = código do Maximus usa e há teste; **ad
 | 49 | LLMLingua | microsoft/LLMLingua | MIT License | v0.2.2 | adaptador (equivalente simples) | parcial | `nucleo/compactar.ts` compacta histórico sem modelo; LLMLingua exige modelo |
 | 50 | MarkItDown | microsoft/markitdown | MIT License | v0.1.10 | adaptador (equivalente próprio) | operacional | DOCX/EPUB/PDF/imagem para texto em `docsFormatos.ts`/`docs.ts`; a biblioteca Python não é usada |
 | 51 | Playwright | microsoft/playwright | Apache License | v1.66.0 | integração | operacional | Suíte E2E (24 testes) e a11y |
-| 52 | Pyright | microsoft/pyright | não verificada | 2019.03.23 | candidato | não integrado | MIT (Microsoft); tipos Python do motor; hoje só `pytest` |
+| 52 | Pyright | microsoft/pyright | não verificada | 2019.03.23 | integrado (ferramenta de desenvolvimento) | operacional local | Pyright 1.1.414 rodado sobre `motor/maximus_motor.py` com o venv: 19 erros no 1º passe (7 reais de tipo/None corrigidos; 12 eram imports opcionais sem pacote no ambiente) → 0 erros com openjarvis/dspy/sympy instalados; não há passo de CI para isso ainda |
 | 53 | Motion Canvas | motion-canvas/motion-canvas | MIT License | v3.18.0-alpha.0 | referência | não integrado | Vídeo por código; fora do escopo |
 | 54 | Three.js | mrdoob/three.js | MIT License | r187 | integração | operacional | Cenas 3D e memória neural |
 | 55 | Karpathy Skills | forrestchang/andrej-karpathy-skills | não verificada | - | referência | não integrado | Repositório não localizado neste caminho |
@@ -78,7 +78,7 @@ Classes: **integração/operacional** = código do Maximus usa e há teste; **ad
 | 70 | SearXNG | searxng/searxng | GNU AFFERO | - | serviço externo | não integrado | AGPL; metabusca que precisaria de instância própria |
 | 71 | Bolt.diy | stackblitz-labs/bolt.diy | MIT License | v1.0.3 | referência | não integrado | Construtor de apps no navegador; Maestro cobre parte |
 | 72 | DSPy | stanfordnlp/dspy | MIT License | v2.4.12 | integração | operacional | `/dspy/planejar` no motor, testado |
-| 73 | SymPy | sympy/sympy | outraCopyright (c) 2006-2023 SymPy Devel | sympy-1.15.0rc3 | candidato | não integrado | BSD; álgebra simbólica no motor Python seria viável; hoje `matematica.ts` cobre contas e equações |
+| 73 | SymPy | sympy/sympy | outraCopyright (c) 2006-2023 SymPy Devel | sympy-1.15.0rc3 | integrado | operacional local (motor) | endpoint `/matematica/simbolica` (simplificar, derivar, integrar, resolver, expandir, fatorar) com lista de caracteres/nomes permitidos; 3 testes pytest (resultados reais do SymPy 1.14.0 + recusa de código) e 1 vitest do cliente; exige `pip install sympy` no PC |
 | 74 | Context7 | upstash/context7 | MIT License | @upstash/context7-tools-ai-sdk@1.0.4 | ferramenta de desenvolvimento | operacional (fora do produto) | Conector usado para consultar documentação durante o desenvolvimento |
 | 75 | Semantic Router | aurelio-labs/semantic-router | MIT License | v1.4.0 | adaptador (equivalente próprio) | operacional | Roteamento por intenção (`nucleo/intencao.ts`, `skills.ts`) sem a biblioteca |
 | 76 | vLLM | vllm-project/vllm | Apache License | v0.36.0rc0 | referência | não integrado | Exige GPU; fora do hardware |

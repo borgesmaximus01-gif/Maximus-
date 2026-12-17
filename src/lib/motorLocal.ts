@@ -197,3 +197,9 @@ export const criarTarefa = (c: CredMotor, objetivo: string, prompts: string[], a
 };
 export const cancelarTarefa = (c: CredMotor, id: string) => tarChamar(c, "cancelar", { id });
 export const aprovarPassoTarefa = (c: CredMotor, id: string, passo: string) => tarChamar(c, "aprovar", { id, passo });
+
+const Algebra = z.object({ operacao: z.string(), resultado: z.string(), latex: z.string(), motor: z.string() });
+/** Álgebra simbólica real (SymPy) no motor local; a expressão é validada no motor, nunca executada como código. */
+export async function algebraSimbolica(c: CredMotor, operacao: "simplificar" | "derivar" | "integrar" | "resolver" | "expandir" | "fatorar", expressao: string, variavel = "x") {
+  return Algebra.parse(await chamar(c, "/matematica/simbolica", { operacao, expressao, variavel }));
+}

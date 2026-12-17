@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { saudeMotor, testarNoMotor } from "@/lib/motorLocal";
+import { algebraSimbolica, saudeMotor, testarNoMotor } from "@/lib/motorLocal";
 import { readFileSync } from "node:fs";
 
 const cred = { token: "t".repeat(40), porta: 47810 };
@@ -21,6 +21,15 @@ describe("cliente do motor local (fetch simulado: prova o cliente, não o motor)
     await expect(saudeMotor(cred)).rejects.toThrow(/formato/);
     vi.stubGlobal("fetch", resp({}, 401));
     await expect(testarNoMotor(cred, "ollama", "m")).rejects.toThrow(/Token/);
+  });
+  it("álgebra simbólica: envia ao endereço certo e valida a resposta", async () => {
+    const f = resp({ operacao: "derivar", resultado: "2*x", latex: "2 x", motor: "sympy 1.14.0" });
+    vi.stubGlobal("fetch", f);
+    const r = await algebraSimbolica(cred, "derivar", "x^2");
+    expect(r.resultado).toBe("2*x");
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://127.0.0.1:47810/matematica/simbolica");
+    expect(JSON.parse(String(init.body))).toEqual({ operacao: "derivar", expressao: "x^2", variavel: "x" });
   });
   it("a CSP libera o motor local e nenhum outro endereço novo", () => {
     const csp = readFileSync("src/proxy.ts", "utf8");
