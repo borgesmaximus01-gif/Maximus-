@@ -41,3 +41,8 @@ Não aplicado ainda: análise estrutural de código (CodeGraph/Graphify) como re
 - Feito e testado: F9 local (OCR, backup, notas, análise de repositório, rotinas), cérebro conectado, skills nativas, controle de tela (no motor e numa tela real do PC do Borges), tarefas persistentes (testes e no PC), matriz dos 79 repositórios.
 - Bloqueado, dono da ação: **qualificação 199/200** (nenhum modelo que este PC roda chega perto: melhor 11/20), exige provedor gratuito com chave ou máquina maior; **push** dos 9 commits do PC; voz (reexecutar Piper com a config compatível).
 - Bloqueado por infraestrutura: computador virtual na nuvem e execução 24 h com o PC desligado (Cloudflare a autorizar), geração de imagem/vídeo (GPU).
+
+## Rodada final (2026-12-17, noite)
+- Feito e testado: SymPy no motor, Pyright sobre o motor (0 erros com dependências), limite de pedidos do motor 30→120/min (bug real achado pelo E2E completo).
+- Verificação: vitest 944, tsc limpo, E2E 25/25, sonda 173/0 e 40/0, pytest 49.
+- Só o Borges destrava: push dos 9 commits do PC; chave de provedor gratuito só no motor do PC (qualificação 199/200); qual é o "MUSE"; teste de voz com Piper compatível; autorização do executor Cloudflare (24h com PC desligado); URLs de 8 repositórios; GPU/RAM maior para GPT-OSS 20B/120B e geração de imagem/vídeo.

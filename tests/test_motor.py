@@ -407,6 +407,14 @@ class TestAlgebra(unittest.TestCase):
             motor.algebra_simbolica("derivar", "x", "xx")
 
 
+class TestRitmo(unittest.TestCase):
+    def test_comporta_os_dois_paineis_abertos_e_ainda_limita(self):
+        # painel do computador (3 s) + de tarefas (4 s) = ~35 pedidos/min: não pode estourar o limite
+        r = motor.Ritmo()
+        self.assertTrue(all(r.ok() for _ in range(60)))
+        self.assertFalse(all(r.ok() for _ in range(200)))
+
+
 if __name__ == "__main__":
     unittest.main()
 

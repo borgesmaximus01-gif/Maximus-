@@ -608,7 +608,7 @@ def carregar_config(caminho: Path = CONFIG) -> dict:
 
 
 class Ritmo:
-    def __init__(self, por_minuto: int = 30):
+    def __init__(self, por_minuto: int = 120):
         self.por_minuto, self.marcas, self.trava = por_minuto, [], threading.Lock()
 
     def ok(self) -> bool:
