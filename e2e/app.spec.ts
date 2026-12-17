@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -54,7 +54,11 @@ test.describe("motor local (processo Python real)", () => {
   test.beforeAll(async () => {
     const dir = mkdtempSync(join(tmpdir(), "motor-"));
     const cfg = join(dir, "c.json");
-    writeFileSync(cfg, JSON.stringify({ token: "a".repeat(43), porta: 47810, origens: ["http://localhost:3100"] }));
+    const proj = join(dir, "projeto");
+    mkdirSync(proj);
+    writeFileSync(join(proj, "a.txt"), "olá do projeto");
+    writeFileSync(join(proj, ".env"), "SEGREDO=1");
+    writeFileSync(cfg, JSON.stringify({ token: "a".repeat(43), porta: 47810, origens: ["http://localhost:3100"], computador: { pastas: [proj], comandos: [["python3", "-c", "print(6*7)"]] } }));
     proc = spawn(process.env.PYTHON_MOTOR || "python3", ["motor/maximus_motor.py"], { env: { ...process.env, MAXIMUS_MOTOR_CONFIG: cfg }, stdio: "ignore" });
     token = JSON.parse(readFileSync(cfg, "utf8")).token;
     for (let i = 0; i < 30; i++) {
@@ -84,6 +88,31 @@ test.describe("motor local (processo Python real)", () => {
     await expect(card.getByRole("status")).toContainText(/Nenhum modelo local/, { timeout: 15_000 });
   });
 
+  test("Max no computador: lista (sem segredos), executa só com aprovação e PARAR trava tudo", async ({ page }) => {
+    await abrirConexoes(page);
+    const motor = page.locator("article:has(h3:text('Motor local'))");
+    await motor.getByLabel("Token do motor").fill(token);
+    await motor.getByRole("button", { name: "Conectar" }).click();
+    await expect(motor.getByText("Conectado", { exact: true })).toBeVisible({ timeout: 15_000 });
+    const pc = page.getByLabel("Max no computador");
+    await expect(pc.getByRole("status").first()).toHaveText("Ocioso", { timeout: 15_000 });
+    await pc.getByRole("button", { name: "Propor" }).click(); // listar "."
+    await expect(pc.getByLabel("Resultado")).toContainText("a.txt");
+    await expect(pc.getByLabel("Resultado")).not.toContainText(".env");
+    await pc.getByLabel("Ação").selectOption("executar");
+    await pc.getByRole("button", { name: "Propor" }).click();
+    const pedido = pc.getByRole("group", { name: /Pedido: executar/ });
+    await expect(pedido).toBeVisible();
+    await expect(pedido.getByRole("button", { name: "Executar" })).toHaveCount(0); // sem aprovar, nem aparece
+    await pedido.getByRole("button", { name: "Aprovar" }).click();
+    await pedido.getByRole("button", { name: "Executar" }).click();
+    await expect(pc.getByLabel("Resultado")).toContainText("42");
+    await expect(pc.locator("li", { hasText: "aprovado pelo dono" }).first()).toBeVisible({ timeout: 10_000 });
+    await pc.getByRole("button", { name: "Parar tudo agora" }).click();
+    await expect(pc.getByRole("status").first()).toHaveText("PARADO", { timeout: 10_000 });
+    await expect(pc.getByRole("button", { name: "Propor" })).toBeDisabled();
+  });
+
   test("token errado é recusado pelo motor", async ({ page }) => {
     await abrirConexoes(page);
     const card = page.locator("article:has(h3:text('Motor local'))");
@@ -107,5 +136,32 @@ for (const [nome, w, h] of [["celular", 390, 800], ["tablet", 820, 1100], ["desk
     await expect(page.getByRole("textbox", { name: "Comando ou mensagem" })).toBeVisible();
     const sobra = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(sobra).toBeLessThanOrEqual(1);
+  });
+}
+
+test("widgets do painel inicial mostram dados reais ou dizem que não há", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Rotina/ }).first().click();
+  await page.getByRole("button", { name: "Hoje", exact: true }).click();
+  const w = page.getByLabel("Painel inicial");
+  await expect(w.getByLabel("Tarefas de hoje")).toBeVisible();
+  await expect(w.getByLabel("Estado do ecossistema")).toContainText(/Modelos medidos: 0 de \d+/);
+  await expect(w.getByLabel("Estado do ecossistema")).toContainText(/Motor local: (não pareado|verificando)/);
+  await expect(w.getByLabel("Métricas medidas")).toContainText("Sem medições ainda");
+  await w.getByRole("button", { name: "Rocky" }).click();
+  await expect(page.getByRole("textbox", { name: "Comando ou mensagem" })).toBeVisible();
+});
+
+for (const [nome, w, h] of [["celular", 390, 800], ["tablet", 820, 1100], ["desktop", 1440, 900]] as const) {
+  test(`Conexões e Hoje sem rolagem horizontal no ${nome}`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h });
+    await abrirConexoes(page);
+    await expect(page.getByLabel("Max no computador")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
+    await page.goto("/");
+    await page.getByRole("button", { name: /^Rotina/ }).first().click();
+    await page.getByRole("button", { name: "Hoje", exact: true }).click();
+    await expect(page.getByLabel("Painel inicial")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   });
 }

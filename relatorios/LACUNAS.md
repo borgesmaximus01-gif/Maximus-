@@ -37,7 +37,9 @@ Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estado
 | Rotinas automáticas dos agentes (condição, frequência, limite, log, cancelamento) | pendente / parcial | O app só roda com o navegador aberto; existe "Operação" com autonomia sugerir/agir e log. Rotina em segundo plano exige executor (Cloudflare Cron/Queues) | Autorizar/criar o executor na conta Cloudflare |
 | Imperium (estratégia, funil, CRM) | parcial | Painel Imperium existe; sem dados de mercado reais (não inventados) |
 | Educação e laboratórios 2D/3D | parcial | Lab, Aula, Atlas existem no app (testes `lab.test.ts`, `estudo.test.ts`); validação científica por revisão humana pendente |
-| Vibe Coder / CodeGraph | pendente | Existe editor/Código simples; análise estrutural de repositório (referências, impacto) não implementada; Graphify/Serena disponíveis como conectores mas não integrados ao produto |
+| Controle do computador pelo Max (escopo, aprovação por ação, PARAR, auditoria) | concluído (local) | `tests/test_motor.py::TestComputador` (9) + E2E; ver `relatorios/PLANO.md`. Precisa do PC do dono para uso real |
+| Widgets do painel inicial | concluído (local) | E2E: dados reais ou "sem medição", 3 tamanhos |
+| Vibe Coder / CodeGraph | parcial (método do Maestro atualizado); análise estrutural | Existe editor/Código simples; análise estrutural de repositório (referências, impacto) não implementada; Graphify/Serena disponíveis como conectores mas não integrados ao produto |
 | Avaliação de frameworks de agentes (CrewAI, LangGraph…) | pendente | Sem valor demonstrado; evitar redundância (instrução 11) |
 
 ## P3–P4 — experiência, desempenho, refinamentos

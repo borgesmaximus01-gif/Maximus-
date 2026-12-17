@@ -35,6 +35,7 @@ export type Action =
   | { kind: "cerebro"; tipo: "url" | "busca" | "pensar"; texto: string }
   | { kind: "ligar"; quando: number }
   | { kind: "cancelarLigacao" }
+  | { kind: "pc"; tipo: "listar" | "ler"; caminho: string }
   | { kind: "jarvis" };
 
 export type Interpretation = { action: Action; preview: string };
@@ -359,6 +360,15 @@ export function interpret(texto: string, now: Date = new Date()): Interpretation
   }
   if (/^(?:cancela|cancele|cancelar|apaga|apague|desmarca|desmarque|remove|remova)\s+(?:a\s+|as\s+|minha\s+|minhas\s+|todas\s+as\s+)*(?:ligacao|ligacoes|chamada|chamadas)\b/.test(n)) {
     return { action: { kind: "cancelarLigacao" }, preview: "Cancelar as ligações agendadas" };
+  }
+  /* ---- computador (motor local): só PROPÕE; escopo e aprovação ficam no motor e no painel ---- */
+  if ((m = /^(?:leia|ler|abra|abrir|mostre|mostrar)\s+(?:o\s+)?arquivo\s+(.{1,200})$/.exec(n))) {
+    const c = orig.slice(orig.length - m[1].length).trim().replace(/^["'`]|["'`]$/g, "");
+    if (c && !/[\0]/.test(c)) return { action: { kind: "pc", tipo: "ler", caminho: c }, preview: `Ler o arquivo ${c} no seu computador (só dentro das pastas liberadas)` };
+  }
+  if ((m = /^(?:liste|listar|lista|mostre|mostrar)\s+(?:o\s+conteudo\s+d[ao]\s+|os\s+arquivos\s+d[ao]\s+)?(?:a\s+)?pasta\s+(.{1,200})$/.exec(n))) {
+    const c = orig.slice(orig.length - m[1].length).trim().replace(/^["'`]|["'`]$/g, "");
+    if (c) return { action: { kind: "pc", tipo: "listar", caminho: c }, preview: `Listar a pasta ${c} no seu computador (só dentro das pastas liberadas)` };
   }
   /* ---- parar cronômetro / foco ---- */
   if (/^(?:para|pare|parar|cancela|cancele|cancelar|encerra|encerre)\s+(?:o\s+)?(?:foco|timer|cronometro|pomodoro|temporizador)\b/.test(n)) {

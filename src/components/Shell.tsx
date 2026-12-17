@@ -558,6 +558,11 @@ export default function Shell() {
         setState((s) => ({ ...s, estudio: casa() }));
         setTab("estudio");
         return ok("Estúdio 3D: casinha montada.");
+      case "pc":
+        setTab("conexoes");
+        // só PROPÕE: o motor valida o escopo e o painel mostra o resultado; escrever/executar sempre pedem o seu Aprovar
+        setTimeout(() => window.dispatchEvent(new CustomEvent("maximus:pc", { detail: { tipo: a.tipo, caminho: a.caminho } })), 400);
+        return ok("Pedi ao motor local; veja o resultado em Conexões → Max no seu computador.", false);
       case "jarvis":
         setVoz(true);
         return ok("Modo voz ligado.", false);
@@ -876,6 +881,8 @@ export default function Shell() {
               onChange={(fn) => setState(fn)}
               hojeIso={day}
               agoraMin={new Date().getHours() * 60 + new Date().getMinutes()}
+              onAgente={(id) => void run({ kind: "agente", id })}
+              onAbrir={(t) => setTab(t)}
               extra={
                 <MissionsPanel
                   missions={missions}

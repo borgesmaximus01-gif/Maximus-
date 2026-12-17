@@ -1,0 +1,38 @@
+# Plano estruturado — o que falta, em que ordem, e como saber que está pronto
+
+Base: `relatorios/LACUNAS.md`. Regras fixas: custo R$ 0,00; nada simulado como real; sem segredos em código/log; ações externas e destrutivas só com aprovação; local ≠ homologação ≠ produção. Estado em 2026-12-17.
+
+## Fases (ordem de execução e dependências)
+| # | Fase | Depende de | Critério de pronto | Estado |
+|---|---|---|---|---|
+| F0 | Núcleo do Max, 53 agentes, roteador com métricas, aprovação HMAC | — | testes de unidade/rota passando; painéis no site | **feito (local)** |
+| F1 | Motor local (Ollama, OpenJarvis, DSPy), motor no caminho do chat com fallback explícito | F0 | pytest do motor; E2E com processo Python real | **feito (local)** |
+| F2 | Controle do computador pelo Max (motor): escopo fechado em arquivo, ler/listar livres, escrever/executar com aprovação por ação, PARAR, auditoria, cópia .bak | F1 | 9 testes Python (escopo, link simbólico, segredo, uso único, expiração, parada, auditoria, ambiente sem chaves) + E2E (listar, aprovar, executar, parar) | **feito (local)** |
+| F3 | Max controla o site: comandos em português abrem telas, alteram modo, agenda, agentes, e propõem leitura/listagem no PC | F2 | `tests/commands.test.ts`; nenhuma frase escreve/executa no PC | **feito (local)**; falta ampliar vocabulário de configurações |
+| F4 | Widgets do painel inicial (tarefas, ecossistema, métricas, atalhos de agentes) com dados reais ou "sem medição" | F0 | E2E nos 3 tamanhos, sem rolagem horizontal | **feito (local)** |
+| F5 | Vibe coding aplicado ao Maestro e ao fluxo de trabalho (explorar → planejar → verificação objetiva → passos pequenos → ponto de retorno) | — | método do Maestro atualizado e testado (`agentes.test.ts`) | **feito** |
+| F6 | **Inferência real** e medição (modelos, roteador, 53 agentes, qualificação 31.800) | chave gratuita ou Ollama no PC do dono | relatório `validacao-real-*.json` e `qualificacao-*.json` | **bloqueado** (credencial/rede/aparelho) |
+| F7 | Produção: acesso privado + Cloudflare Access, segredos, URL oficial, rollback | decisões do dono | sonda contra o site publicado com sessão anônima/expirada | **bloqueado** (conta/deploy) |
+| F8 | Integrações: Google Calendar/Gmail no site (leitura), Composio | conectores autorizados | leitura real exibida; envio só com bilhete | **bloqueado** |
+| F9 | Biblioteca Império completa (OCR, anotações, citação de página DOCX/EPUB), voz de duas vias, rotinas em segundo plano, backups agendados, análise estrutural de repositório (Vibe Coder), testes de carga | F6/F7 para parte | cada item com teste e evidência | **pendente** |
+
+## Como o Max controla o computador (decisão de projeto)
+- O escopo (pastas e comandos exatos) é escrito pelo dono em `~/.maximus-motor.json` → `"computador": {"pastas": [...], "comandos": [["python","-m","pytest"]]}`. **Não existe rota que amplie o escopo**; a IA e o site não conseguem escalar privilégio. Sem configuração, tudo é negado.
+- Livre: listar e ler dentro das pastas (nunca `.env`, chaves, `.git/config`, `.npmrc`...).
+- Aprovação por ação: `propor → Aprovar (clique do dono) → Executar`, uso único, 5 min. Escrever faz cópia `.bak-<hora>` (retorno). Comandos rodam sem shell, com ambiente mínimo (sem chaves de provedor), 60 s, saída limitada.
+- Indicador visível (Ocioso / Aguardando aprovação / Executando / PARADO), botão **PARAR TUDO** (mata o processo, descarta pedidos, trava até Retomar) e auditoria (só metadados, nunca conteúdo).
+- Desvio explícito do pedido "bilhete no servidor": o motor é local e o servidor do site não deve guardar credenciais do PC; o bilhete de ação é emitido e verificado pelo próprio motor, com o token de pareamento. Para ações do SITE (ex.: agenda, envio) continua valendo o bilhete HMAC do servidor (`/api/max/aprovar`).
+
+## Vibe coding: o que foi estudado e aplicado (fonte: documentação oficial do Claude Code, boas práticas e custos)
+1. "Dê ao agente algo que rode e volte passa/falha" → Maestro passa a definir a verificação antes de codar; este PR usa testes/E2E como porta de saída.
+2. Plano antes de editar (modo de planejamento) → Maestro explora, diz o que não sabe e propõe plano curto; esta sessão publicou este plano antes de seguir.
+3. Passos pequenos com teste incremental → commits pequenos; cada módulo com testes próprios.
+4. Corrigir cedo e ter ponto de retorno (checkpoints) → escrita no PC cria `.bak`; PARAR imediato; PR em rascunho.
+5. Permissões e sandbox → escopo fechado, comandos exatos, sem shell, sem herdar segredos.
+Não aplicado ainda: análise estrutural de código (CodeGraph/Graphify) como recurso dentro do produto.
+
+## Pedidos do dono que exigem ação dele (mínima)
+1. Parear o motor no PC e rodar `npm run validar:real` / `npm run qualificar:real` com uma chave gratuita ou Ollama.
+2. Escrever o bloco `"computador"` no arquivo do motor (pastas e comandos que aceita liberar).
+3. Definir `MAXIMUS_ACESSO=privado`, `MAXIMUS_DONO_TOKEN`, `MAXIMUS_SESSAO_SEGREDO`, `MAXIMUS_APROVACAO_SEGREDO` na produção; configurar Cloudflare Access; confirmar o deploy oficial.
+4. Concluir a autorização do Google Calendar e adicionar o conector Composio, se quiser essas integrações.

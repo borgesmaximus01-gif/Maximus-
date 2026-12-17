@@ -111,3 +111,7 @@ Ainda não feitos por falta de implementação (não por bloqueio): importação
 - Chat e roteador: o motor escolhe Ollama/LM Studio primeiro (grátis, privado) com opção "provedores com chave primeiro"; testes medem de verdade e alimentam latência/disponibilidade/acerto do roteador; a tabela do Ecossistema mostra os modelos locais confirmados.
 - Site: guia de download de modelos gratuitos (RAM → modelo) e esclarecimento de que `ollama launch claude` abre o Claude Code, não o MAXIMUS.
 - Não verificado: nenhuma inferência com Ollama real (não há Ollama neste ambiente).
+
+## Rodada 5 — plano, controle do computador, widgets
+Ver `relatorios/PLANO.md` (fases, dependências, critérios) e `relatorios/LACUNAS.md`. Novo: `Computador` no motor (escopo fechado, aprovação por ação, PARAR, auditoria), painel "Max no seu computador", comandos "leia o arquivo/liste a pasta" que só propõem, widgets do painel inicial, método do Maestro com verificação objetiva e ponto de retorno. Verificação: 909 vitest, 50 pytest (23+9 do motor), 17 E2E, sonda 173/0.
+Observação: durante o pytest, a biblioteca OpenJarvis tenta alcançar `integrate.api.nvidia.com` ao detectar motores (bloqueado no ambiente; sem credenciais enviadas); não é código do MAXIMUS.

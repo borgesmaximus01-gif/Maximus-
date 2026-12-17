@@ -130,3 +130,39 @@ export function escolherDestino(s: SaudeMotor, pref: Preferencia = "local"): { p
   }
   return null;
 }
+
+/* ---------------------------------------------------------------- controle do computador (escopo e aprovação ficam no motor) */
+const Estado = z.object({
+  pastas: z.array(z.string()), comandos: z.array(z.array(z.string())), parado: z.boolean(), ocupado: z.boolean(),
+  pendentes: z.array(z.object({ id: z.string(), tipo: z.string(), resumo: z.string(), aprovado: z.boolean() })),
+});
+export type EstadoPc = z.infer<typeof Estado>;
+export type ItemAuditoria = { em: number; tipo: string; alvo: string; decisao: string };
+export type PropostaPc = { tipo: "listar" | "ler"; caminho: string } | { tipo: "escrever"; caminho: string; conteudo: string } | { tipo: "executar"; comando: string[] };
+
+async function pcChamar(c: CredMotor, caminho: string, corpo?: unknown): Promise<unknown> {
+  const r = await fetch(`http://127.0.0.1:${c.porta}/computador/${caminho}`, {
+    method: corpo === undefined ? "GET" : "POST",
+    headers: { "x-maximus-motor": c.token, ...(corpo === undefined ? {} : { "Content-Type": "application/json" }) },
+    ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
+    signal: AbortSignal.timeout(90_000),
+  });
+  const j = (await r.json().catch(() => ({}))) as { erro?: string };
+  if (!r.ok) throw new Error(String(j.erro ?? `O motor respondeu ${r.status}.`).slice(0, 160));
+  return j;
+}
+export async function estadoPc(c: CredMotor): Promise<EstadoPc> {
+  const p = Estado.safeParse(await pcChamar(c, "estado"));
+  if (!p.success) throw new Error("Resposta do motor fora do formato.");
+  return p.data;
+}
+export const auditoriaPc = async (c: CredMotor): Promise<ItemAuditoria[]> => {
+  const j = (await pcChamar(c, "auditoria")) as { itens?: ItemAuditoria[] };
+  return Array.isArray(j.itens) ? j.itens.slice(-100) : [];
+};
+export const proporPc = (c: CredMotor, p: PropostaPc) => pcChamar(c, "propor", p) as Promise<{ livre: boolean; id?: string; resumo?: string; itens?: string[]; texto?: string }>;
+export const aprovarPc = (c: CredMotor, id: string) => pcChamar(c, "aprovar", { id });
+export const recusarPc = (c: CredMotor, id: string) => pcChamar(c, "recusar", { id });
+export const executarPc = (c: CredMotor, id: string) => pcChamar(c, "executar", { id }) as Promise<{ feito?: boolean; codigo?: number; saida?: string; interrompido?: boolean; copia?: string | null }>;
+export const pararPc = (c: CredMotor) => pcChamar(c, "parar", {});
+export const retomarPc = (c: CredMotor) => pcChamar(c, "retomar", {});

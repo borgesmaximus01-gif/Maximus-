@@ -273,5 +273,112 @@ class TestOllama(unittest.TestCase):
             self.assertEqual(motor._base_ollama(), "http://127.0.0.1:11434")
 
 
+class TestComputador(unittest.TestCase):
+    """Controle do PC: escopo fechado, aprovação por ação, parada imediata e auditoria. Executa de verdade em pastas temporárias."""
+
+    def setUp(self):
+        import sys
+        self.tmp = tempfile.TemporaryDirectory()
+        self.raiz = Path(self.tmp.name) / "projeto"
+        self.raiz.mkdir()
+        (self.raiz / "a.txt").write_text("olá", encoding="utf-8")
+        (self.raiz / ".env").write_text("SEGREDO=1", encoding="utf-8")
+        self.fora = Path(self.tmp.name) / "fora.txt"
+        self.fora.write_text("não pode", encoding="utf-8")
+        self.py = sys.executable
+        self.pc = motor.Computador({"computador": {"pastas": [str(self.raiz)], "comandos": [[self.py, "-c", "print(6*7)"], [self.py, "-c", "import time; time.sleep(30)"]]}}, Path(self.tmp.name) / "aud.jsonl")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def erro(self, f, *a):
+        with self.assertRaises(motor.MotorErro) as c:
+            f(*a)
+        return c.exception.status
+
+    def test_sem_configuracao_tudo_e_negado(self):
+        vazio = motor.Computador({}, Path(self.tmp.name) / "v.jsonl")
+        self.assertEqual(self.erro(vazio.propor, {"tipo": "listar", "caminho": "."}), 403)
+
+    def test_ler_e_listar_dentro_do_escopo_sao_livres_e_segredos_nunca(self):
+        self.assertEqual(self.pc.propor({"tipo": "ler", "caminho": "a.txt"})["texto"], "olá")
+        self.assertEqual(self.pc.propor({"tipo": "listar", "caminho": "."})["itens"], ["a.txt"])  # .env nem aparece
+        self.assertEqual(self.erro(self.pc.propor, {"tipo": "ler", "caminho": ".env"}), 403)
+
+    def test_fora_do_escopo_traversal_e_link_simbolico_sao_recusados(self):
+        self.assertEqual(self.erro(self.pc.propor, {"tipo": "ler", "caminho": "../fora.txt"}), 403)
+        self.assertEqual(self.erro(self.pc.propor, {"tipo": "ler", "caminho": str(self.fora)}), 403)
+        try:
+            (self.raiz / "atalho.txt").symlink_to(self.fora)
+        except (OSError, NotImplementedError):
+            self.skipTest("sem permissão para criar link simbólico")
+        self.assertEqual(self.erro(self.pc.propor, {"tipo": "ler", "caminho": "atalho.txt"}), 403)
+
+    def test_escrever_exige_aprovacao_uso_unico_e_faz_copia(self):
+        r = self.pc.propor({"tipo": "escrever", "caminho": "a.txt", "conteudo": "novo"})
+        self.assertFalse(r["livre"])
+        self.assertEqual(self.erro(self.pc.executar, r["id"]), 403)  # sem aprovar
+        self.assertEqual((self.raiz / "a.txt").read_text(encoding="utf-8"), "olá")
+        self.pc.aprovar(r["id"])
+        out = self.pc.executar(r["id"])
+        self.assertTrue(out["feito"])
+        self.assertEqual((self.raiz / "a.txt").read_text(encoding="utf-8"), "novo")
+        self.assertEqual(Path(out["copia"]).read_text(encoding="utf-8"), "olá")  # rollback possível
+        self.assertEqual(self.erro(self.pc.executar, r["id"]), 403)  # uso único
+
+    def test_executar_so_comando_da_lista_e_so_aprovado(self):
+        self.assertEqual(self.erro(self.pc.propor, {"tipo": "executar", "comando": ["rm", "-rf", "/"]}), 403)
+        self.assertEqual(self.erro(self.pc.propor, {"tipo": "executar", "comando": [self.py, "-c", "print(1)"]}), 403)  # quase igual, mas fora da lista
+        r = self.pc.propor({"tipo": "executar", "comando": [self.py, "-c", "print(6*7)"]})
+        self.assertEqual(self.erro(self.pc.executar, r["id"]), 403)
+        self.pc.aprovar(r["id"])
+        out = self.pc.executar(r["id"])
+        self.assertEqual((out["codigo"], out["saida"].strip()), (0, "42"))
+
+    def test_comando_nao_herda_chaves_de_provedor(self):
+        import os
+        os.environ["GROQ_API_KEY"] = "segredo-de-teste"
+        try:
+            pc = motor.Computador({"computador": {"pastas": [str(self.raiz)], "comandos": [[self.py, "-c", "import os;print(os.environ.get('GROQ_API_KEY'))"]]}}, Path(self.tmp.name) / "e.jsonl")
+            r = pc.propor({"tipo": "executar", "comando": [self.py, "-c", "import os;print(os.environ.get('GROQ_API_KEY'))"]})
+            pc.aprovar(r["id"])
+            self.assertEqual(pc.executar(r["id"])["saida"].strip(), "None")
+        finally:
+            del os.environ["GROQ_API_KEY"]
+
+    def test_parar_mata_o_processo_trava_tudo_e_so_o_dono_retoma(self):
+        r = self.pc.propor({"tipo": "executar", "comando": [self.py, "-c", "import time; time.sleep(30)"]})
+        self.pc.aprovar(r["id"])
+        resultado = {}
+        t = threading.Thread(target=lambda: resultado.update(self.pc.executar(r["id"])))
+        t.start()
+        import time
+        for _ in range(50):
+            if self.pc.proc is not None:
+                break
+            time.sleep(0.05)
+        self.pc.parar()
+        t.join(10)
+        self.assertFalse(t.is_alive())
+        self.assertTrue(resultado["interrompido"])
+        self.assertEqual(self.erro(self.pc.propor, {"tipo": "ler", "caminho": "a.txt"}), 423)
+        self.pc.retomar()
+        self.assertEqual(self.pc.propor({"tipo": "ler", "caminho": "a.txt"})["texto"], "olá")
+
+    def test_auditoria_registra_decisoes_sem_conteudo(self):
+        self.pc.propor({"tipo": "ler", "caminho": "a.txt"})
+        r = self.pc.propor({"tipo": "escrever", "caminho": "b.txt", "conteudo": "SEGREDO-NO-CONTEUDO"})
+        self.pc.recusar(r["id"])
+        a = self.pc.lista_auditoria()
+        self.assertEqual([x["decisao"] for x in a], ["livre", "aguardando aprovação", "recusado pelo dono"])
+        self.assertNotIn("SEGREDO-NO-CONTEUDO", json.dumps(a))
+
+    def test_pedido_expirado_nao_executa(self):
+        r = self.pc.propor({"tipo": "escrever", "caminho": "c.txt", "conteudo": "x"})
+        self.pc.aprovar(r["id"])
+        self.pc.pendentes[r["id"]]["criado"] -= 400
+        self.assertEqual(self.erro(self.pc.executar, r["id"]), 403)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -116,3 +116,13 @@ describe("Estúdio 3D por IA (comando)", () => {
     expect(interpret("como faço um modelo de negócio")?.action.kind).not.toBe("estIA");
   });
 });
+
+describe("comandos do computador (só propõem)", () => {
+  it("leia o arquivo / liste a pasta viram ações pc com o caminho original", () => {
+    expect(interpret("leia o arquivo src/Main.ts")?.action).toEqual({ kind: "pc", tipo: "ler", caminho: "src/Main.ts" });
+    expect(interpret("liste a pasta Docs/Notas")?.action).toEqual({ kind: "pc", tipo: "listar", caminho: "Docs/Notas" });
+  });
+  it("não existe comando de voz/texto que escreva ou execute no PC", () => {
+    for (const f of ["apague o arquivo x", "execute rm -rf /", "escreva no arquivo a.txt oi", "rode o comando npm test"]) expect(interpret(f)?.action.kind).not.toBe("pc");
+  });
+});

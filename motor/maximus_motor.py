@@ -19,6 +19,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import threading
 import time
@@ -314,6 +315,193 @@ def dspy_otimizar(prov: str, modelo: str, saida: Path | None = None) -> dict:
     return {"antes": antes, "depois": depois, "exemplos_teste": len(teste), "salvo": str(saida) if saida else None}
 
 
+# ------------------------------------------------------------------ controle do computador (escopo fechado, aprovação por ação)
+SEGREDOS = re.compile(r"(^|[\\/])(\.env(\..*)?|id_rsa.*|id_ed25519.*|.*\.(pem|key|p12|pfx)|\.npmrc|\.pypirc|credentials(\.json)?|\.git[\\/]config)$", re.I)
+
+
+class Computador:
+    """O Max age no PC SÓ dentro do que o dono escreveu no arquivo de configuração do motor ("computador": {"pastas": [...], "comandos": [[argv], ...]}).
+    Não existe rota para ampliar o escopo: quem manda é o arquivo, não a IA nem o site. Sem configuração, tudo é negado.
+    Ler/listar dentro das pastas é livre (arquivos de segredo são sempre recusados). Escrever e executar exigem APROVAÇÃO por ação:
+    propor → aprovar (clique do dono) → executar, uso único, 5 minutos. `parar` derruba o processo em curso e trava tudo até `retomar`.
+    Cada decisão vai para a auditoria (só metadados, nunca o conteúdo dos arquivos)."""
+
+    VALIDADE = 300
+    LIMITE_SAIDA = 20_000
+    LIMITE_ESCRITA = 40_000
+
+    def __init__(self, cfg: dict, auditoria: Path):
+        c = cfg.get("computador") or {}
+        self.pastas = [Path(x).resolve() for x in c.get("pastas", []) if isinstance(x, str) and x]
+        self.comandos = [list(x) for x in c.get("comandos", []) if isinstance(x, list) and x and all(isinstance(a, str) and a for a in x)]
+        self.auditoria = auditoria
+        self.parado = False
+        self.pendentes: dict[str, dict] = {}
+        self.proc: subprocess.Popen | None = None
+        self.trava = threading.Lock()
+
+    # -- auditoria
+    def _log(self, tipo: str, alvo: str, decisao: str, extra: dict | None = None):
+        linha = {"em": int(time.time()), "tipo": tipo, "alvo": alvo[:200], "decisao": decisao, **(extra or {})}
+        try:
+            self.auditoria.parent.mkdir(parents=True, exist_ok=True)
+            with open(self.auditoria, "a", encoding="utf-8") as f:
+                f.write(json.dumps(linha, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+    def lista_auditoria(self, n: int = 100) -> list[dict]:
+        try:
+            linhas = self.auditoria.read_text(encoding="utf-8").splitlines()[-n:]
+            return [json.loads(x) for x in linhas]
+        except (OSError, ValueError):
+            return []
+
+    def estado(self) -> dict:
+        self._limpar()
+        return {"pastas": [str(p) for p in self.pastas], "comandos": self.comandos, "parado": self.parado, "ocupado": self.proc is not None and self.proc.poll() is None,
+                "pendentes": [{"id": i, "tipo": v["tipo"], "resumo": v["resumo"], "aprovado": v["aprovado"]} for i, v in self.pendentes.items()]}
+
+    def _limpar(self):
+        agora = time.time()
+        for i in [i for i, v in self.pendentes.items() if agora - v["criado"] > self.VALIDADE]:
+            del self.pendentes[i]
+
+    # -- escopo
+    def _dentro(self, caminho: str) -> Path:
+        if not self.pastas:
+            raise MotorErro(403, "nenhuma pasta liberada na configuração do motor")
+        try:
+            alvo = (self.pastas[0] / caminho).resolve() if not os.path.isabs(caminho) else Path(caminho).resolve()  # resolve() segue links simbólicos
+        except (OSError, ValueError):
+            raise MotorErro(400, "caminho inválido") from None
+        for raiz in self.pastas:
+            if alvo == raiz or raiz in alvo.parents:
+                if SEGREDOS.search(str(alvo)):
+                    raise MotorErro(403, "arquivo de segredo: recusado sempre")
+                return alvo
+        raise MotorErro(403, "fora das pastas liberadas")
+
+    def _livre(self):
+        if self.parado:
+            raise MotorErro(423, "o controle está parado; use retomar")
+
+    # -- ações
+    def propor(self, p: dict) -> dict:
+        self._livre()
+        self._limpar()
+        tipo = str(p.get("tipo"))
+        if tipo in ("listar", "ler"):
+            alvo = self._dentro(str(p.get("caminho", ".")))
+            try:
+                if tipo == "listar":
+                    if not alvo.is_dir():
+                        raise MotorErro(400, "não é pasta")
+                    itens = sorted((x.name + ("/" if x.is_dir() else "")) for x in alvo.iterdir() if not SEGREDOS.search(str(x)))[:300]
+                    self._log(tipo, str(alvo), "livre")
+                    return {"livre": True, "itens": itens}
+                if not alvo.is_file() or alvo.stat().st_size > 200_000:
+                    raise MotorErro(400, "não é arquivo ou é maior que 200 KB")
+                texto = alvo.read_text(encoding="utf-8", errors="replace")[:60_000]
+            except OSError:
+                raise MotorErro(404, "não consegui ler") from None
+            self._log(tipo, str(alvo), "livre", {"bytes": len(texto)})
+            return {"livre": True, "texto": texto}
+        if tipo == "escrever":
+            alvo = self._dentro(str(p.get("caminho", "")))
+            conteudo = str(p.get("conteudo", ""))
+            if not conteudo or len(conteudo.encode()) > self.LIMITE_ESCRITA or alvo.is_dir():
+                raise MotorErro(400, "conteúdo vazio, grande demais (40 KB) ou alvo é pasta")
+            dados = {"tipo": tipo, "alvo": alvo, "conteudo": conteudo, "resumo": f"escrever {len(conteudo.encode())} bytes em {alvo}" + (" (sobrescreve; faz cópia .bak)" if alvo.exists() else " (arquivo novo)")}
+        elif tipo == "executar":
+            argv = p.get("comando")
+            if not isinstance(argv, list) or argv not in self.comandos:
+                self._log(tipo, str(argv)[:120], "negado: fora da lista")
+                raise MotorErro(403, "comando fora da lista liberada na configuração do motor")
+            dados = {"tipo": tipo, "argv": argv, "resumo": "executar: " + " ".join(argv)}
+        else:
+            raise MotorErro(400, "tipo desconhecido")
+        pid = secrets.token_urlsafe(9)
+        self.pendentes[pid] = {**dados, "criado": time.time(), "aprovado": False}
+        self._log(tipo, dados["resumo"], "aguardando aprovação")
+        return {"livre": False, "id": pid, "resumo": dados["resumo"], "validadeSegundos": self.VALIDADE}
+
+    def aprovar(self, pid: str) -> dict:
+        self._livre()
+        self._limpar()
+        v = self.pendentes.get(pid)
+        if not v:
+            raise MotorErro(404, "pedido inexistente ou expirado")
+        v["aprovado"] = True
+        self._log(v["tipo"], v["resumo"], "aprovado pelo dono")
+        return {"aprovado": True}
+
+    def recusar(self, pid: str) -> dict:
+        v = self.pendentes.pop(pid, None)
+        if v:
+            self._log(v["tipo"], v["resumo"], "recusado pelo dono")
+        return {"recusado": bool(v)}
+
+    def executar(self, pid: str) -> dict:
+        self._livre()
+        self._limpar()
+        with self.trava:
+            v = self.pendentes.get(pid)
+            if not v or not v["aprovado"]:
+                raise MotorErro(403, "sem aprovação válida para este pedido")
+            del self.pendentes[pid]  # uso único
+        if v["tipo"] == "escrever":
+            alvo: Path = v["alvo"]
+            try:
+                alvo.parent.mkdir(parents=True, exist_ok=True)
+                bak = None
+                if alvo.exists():
+                    bak = alvo.with_name(alvo.name + f".bak-{int(time.time())}")
+                    bak.write_bytes(alvo.read_bytes())
+                alvo.write_text(v["conteudo"], encoding="utf-8")
+            except OSError:
+                raise MotorErro(500, "não consegui gravar") from None
+            self._log("escrever", str(alvo), "executado", {"bytes": len(v["conteudo"].encode()), "copia": bak.name if bak else None})
+            return {"feito": True, "copia": str(bak) if bak else None}
+        argv = v["argv"]
+        env = {k: os.environ[k] for k in ("PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "LANG") if k in os.environ}  # sem chaves de provedor no processo filho
+        try:
+            self.proc = subprocess.Popen(argv, cwd=str(self.pastas[0]), env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, shell=False)
+            try:
+                saida, _ = self.proc.communicate(timeout=60)
+                codigo = self.proc.returncode
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                saida, _ = self.proc.communicate()
+                codigo = -9
+        except (OSError, ValueError):
+            self._log("executar", v["resumo"], "falhou ao iniciar")
+            raise MotorErro(500, "não consegui iniciar o comando") from None
+        finally:
+            self.proc = None
+        texto = saida.decode("utf-8", "replace")[: self.LIMITE_SAIDA]
+        self._log("executar", v["resumo"], "executado", {"codigo": codigo, "interrompido": self.parado})
+        return {"codigo": codigo, "saida": texto, "interrompido": self.parado}
+
+    def parar(self) -> dict:
+        """Botão de parada imediata: mata o processo em curso, descarta pedidos e trava tudo até `retomar`."""
+        self.parado = True
+        p = self.proc
+        if p and p.poll() is None:
+            try:
+                p.kill()
+            except OSError:
+                pass
+        self.pendentes.clear()
+        self._log("parar", "-", "parada imediata")
+        return {"parado": True}
+
+    def retomar(self) -> dict:
+        self.parado = False
+        self._log("retomar", "-", "retomado pelo dono")
+        return {"parado": False}
+
+
 # ------------------------------------------------------------------ servidor local
 def carregar_config(caminho: Path = CONFIG) -> dict:
     cfg: dict = {}
@@ -350,6 +538,7 @@ class Ritmo:
 
 def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
     ritmo = Ritmo()
+    pc = Computador(cfg, CONFIG.with_name(CONFIG.stem + "-auditoria.jsonl"))
     origens = set(cfg["origens"])
     token = cfg["token"]
     porta_real = cfg["porta"] if porta is None else porta
@@ -408,6 +597,10 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
                 return
             if self.path == "/saude":
                 return self._enviar(200, saude())
+            if self.path == "/computador/estado":
+                return self._enviar(200, pc.estado())
+            if self.path == "/computador/auditoria":
+                return self._enviar(200, {"itens": pc.lista_auditoria()})
             self._enviar(404, {"erro": "não existe"})
 
         def do_POST(self):
@@ -429,6 +622,20 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
                     if not msgs:
                         raise MotorErro(400, "sem mensagens")
                     return self._enviar(200, chamar_provedor(str(p.get("prov")), str(p.get("modelo")), msgs, min(int(p.get("max_tokens", 1200)), 4000)))
+                if self.path.startswith("/computador/"):
+                    rota = self.path[len("/computador/"):]
+                    if rota == "propor":
+                        return self._enviar(200, pc.propor(p))
+                    if rota == "aprovar":
+                        return self._enviar(200, pc.aprovar(str(p.get("id"))))
+                    if rota == "recusar":
+                        return self._enviar(200, pc.recusar(str(p.get("id"))))
+                    if rota == "executar":
+                        return self._enviar(200, pc.executar(str(p.get("id"))))
+                    if rota == "parar":
+                        return self._enviar(200, pc.parar())
+                    if rota == "retomar":
+                        return self._enviar(200, pc.retomar())
                 if self.path == "/openjarvis/perguntar":
                     return self._enviar(200, openjarvis_perguntar(str(p.get("texto", ""))[:4000], p.get("modelo"), p.get("engine")))
                 if self.path == "/dspy/planejar":

@@ -83,10 +83,10 @@ export const METODOS_AGENTE: Record<string, Metodo> = {
     "Apostas de dinheiro em tecnologia nova: apresentar como decisão do usuário, com risco de perda total.",
   ),
   maestro: M(
-    ["Entenda o comportamento esperado e os casos-limite", "Escreva a solução mais simples que funciona", "Escreva os testes que a quebrariam e rode mentalmente"],
-    "Código que roda, curto, com linguagem indicada, o essencial explicado e os testes.",
-    ["Entradas vazias, grandes ou maliciosas foram tratadas?", "Há segredo embutido no código?"],
-    "Mudança destrutiva (apagar dados, migrar produção) é proposta com plano de volta, não executada.",
+    ["Explore antes de escrever: diga o que leu e o que ainda não sabe", "Proponha um plano curto e defina antes uma verificação que dê passa ou falha (teste, comando, saída esperada)", "Implemente em passos pequenos, verificando a cada um; mostre só o diff necessário", "Se a verificação falhar, investigue a causa raiz antes de mudar; nunca enfraqueça o teste para passar"],
+    "Plano, mudança mínima com linguagem indicada, a verificação a rodar e o resultado esperado; diga o que NÃO foi executado.",
+    ["Existe uma verificação objetiva, e ela cobre entradas vazias, grandes ou maliciosas?", "Há segredo embutido no código?", "Há ponto de retorno (cópia ou commit) antes de alterar arquivos?"],
+    "Mudança destrutiva (apagar dados, migrar produção) é proposta com plano de volta, não executada. No computador do dono, escrever e executar só pelo painel, com aprovação por ação, dentro das pastas liberadas.",
   ),
   vulcanus: M(
     ["Defina a tarefa do agente e como saber que ele acertou", "Escreva o prompt, as regras e os casos de teste, inclusive os adversariais", "Meça, ache o erro mais frequente e ajuste uma coisa por vez"],
