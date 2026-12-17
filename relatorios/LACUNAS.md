@@ -73,3 +73,16 @@ Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estado
 | Computador virtual na nuvem e navegador próprio com várias abas | bloqueado | Exige infraestrutura de execução isolada (paga ou Cloudflare Browser Rendering/Containers a autorizar) |
 | Modelo principal GPT-OSS 120B/20B | bloqueado | Nunca medido: sem GPU/RAM conhecida e provedores inacessíveis daqui; rodada no PC em andamento |
 | Muse | identificado | Meta Muse (agente) + Muse Spark (API paga): ver REPOSITORIOS.md |
+
+## Medições reais no PC do Borges (2026-12-17)
+Fonte: sessão do PC (relatório completo em `relatorios/real-2026-12-17.md`, 9 commits só no PC até o Borges rodar o `git push`). Números abaixo vieram do relato da sessão; o arquivo do relatório ainda não está neste repositório.
+| Item | Status | Medido |
+|---|---|---|
+| Hardware | medido | i5-5200U, 2 núcleos, 7,9 GB RAM, sem GPU dedicada, 325 GB livres |
+| GPT-OSS 20B/120B | **reprovado neste PC** | Não cabe (20B pede ≥16 GB livres; 120B muito mais). Só em outro computador ou provedor |
+| Velocidade de inferência local | medido | 2,3 a 4,5 tokens/s (5 modelos) |
+| Qualificação (amostra de 20) | **reprovado** | phi4-mini 11/20, qwen2.5 3B 9/20, llama3.2 3B 8/20, qwen3 4B 2/20. Critério é 199/200 por rodada: nenhum agente qualificado |
+| Pedido complexo multiagente | parcial | 41 min, 7 chamadas, Honor aprovou, resposta genérica (sem preço/cronograma) |
+| Tarefas persistentes | concluído (no PC) | Rodou sem o site, sobreviveu a reinício do motor, concluiu após aprovação. 2 correções feitas no PC aguardam push |
+| Computer Use em tela real | concluído (no PC) | Digitou e salvou no Bloco de Notas pela interface, com aprovação por ação; "tela" voltou a ficar desligada |
+| Voz (Piper, Whisper.cpp) | **falhou** | Piper: "aɪ is not a single codepoint" (voz pt_BR mais nova que o programa); sem áudio, sem transcrição; cópia compatível da config ainda não testada |

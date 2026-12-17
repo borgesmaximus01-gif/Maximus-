@@ -36,3 +36,8 @@ Não aplicado ainda: análise estrutural de código (CodeGraph/Graphify) como re
 2. Escrever o bloco `"computador"` no arquivo do motor (pastas e comandos que aceita liberar).
 3. Definir `MAXIMUS_ACESSO=privado`, `MAXIMUS_DONO_TOKEN`, `MAXIMUS_SESSAO_SEGREDO`, `MAXIMUS_APROVACAO_SEGREDO` na produção; configurar Cloudflare Access; confirmar o deploy oficial.
 4. Concluir a autorização do Google Calendar e adicionar o conector Composio, se quiser essas integrações.
+
+## Estado em 2026-12-17 (fim do dia)
+- Feito e testado: F9 local (OCR, backup, notas, análise de repositório, rotinas), cérebro conectado, skills nativas, controle de tela (no motor e numa tela real do PC do Borges), tarefas persistentes (testes e no PC), matriz dos 79 repositórios.
+- Bloqueado, dono da ação: **qualificação 199/200** (nenhum modelo que este PC roda chega perto: melhor 11/20), exige provedor gratuito com chave ou máquina maior; **push** dos 9 commits do PC; voz (reexecutar Piper com a config compatível).
+- Bloqueado por infraestrutura: computador virtual na nuvem e execução 24 h com o PC desligado (Cloudflare a autorizar), geração de imagem/vídeo (GPU).
