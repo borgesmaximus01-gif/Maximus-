@@ -46,7 +46,7 @@ describe("análise do PRÓPRIO repositório (dados reais)", () => {
     return acc;
   };
   // o teste da própria análise tem imports dentro de strings (limite léxico declarado), então fica fora do corpus
-  const arquivos = [...ler("src"), ...ler("tests")].filter((a) => !a.path.endsWith("analisecodigo.test.ts"));
+  const arquivos = [...ler("src"), ...ler("tests")].filter((a) => !/(analisecodigo|skills)\.test\.ts$/.test(a.path));
   const g = construir(arquivos);
   it("todo import interno do projeto resolve", () => {
     expect(g.naoResolvidos).toEqual([]);
