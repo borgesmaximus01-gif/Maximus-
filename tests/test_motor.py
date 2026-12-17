@@ -223,5 +223,55 @@ class TestOpenJarvis(unittest.TestCase):
         self.assertEqual(c.exception.status, 503)
 
 
+class FalsoOllama(BaseHTTPRequestHandler):
+    """DUPLO de teste do Ollama: responde /api/tags no formato documentado em docs.ollama.com (isto não prova modelos reais)."""
+    def log_message(self, *a):
+        pass
+
+    def do_GET(self):
+        corpo = json.dumps({"models": [
+            {"name": "gpt-oss:20b", "size": 13_000_000_000, "details": {"parameter_size": "20.9B", "quantization_level": "MXFP4"}},
+            {"name": "llama3.2:3b", "size": 2_000_000_000, "details": {"parameter_size": "3.2B", "quantization_level": "Q4_K_M"}},
+            {"name": "nuvem:671b", "size": 0, "remote_host": "https://ollama.com", "remote_model": "x", "details": {}},
+            {"name": "../ruim", "size": 1, "details": {}},
+        ]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+
+
+class TestOllama(unittest.TestCase):
+    def setUp(self):
+        self.srv = HTTPServer(("127.0.0.1", 0), FalsoOllama)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        import os
+        self._antes = os.environ.get("OLLAMA_HOST")
+        os.environ["OLLAMA_HOST"] = f"127.0.0.1:{self.srv.server_port}"
+
+    def tearDown(self):
+        import os
+        self.srv.shutdown()
+        if self._antes is None:
+            os.environ.pop("OLLAMA_HOST", None)
+        else:
+            os.environ["OLLAMA_HOST"] = self._antes
+
+    def test_lista_so_modelos_baixados_com_tamanho_e_quantizacao(self):
+        d = motor.ollama_detalhes()
+        self.assertEqual([m["nome"] for m in d], ["gpt-oss:20b", "llama3.2:3b"])
+        self.assertEqual(d[0]["gb"], 13.0)
+        self.assertEqual(d[1]["quant"], "Q4_K_M")
+
+    def test_saude_inclui_detalhes_do_ollama(self):
+        self.assertEqual(len(motor.saude()["provedores"]["ollama"]["detalhes"]), 2)
+
+    def test_ollama_host_fora_deste_computador_e_ignorado(self):
+        import os
+        for h in ["10.0.0.5:11434", "evil.com", "127.0.0.1.evil.com", "http://169.254.169.254"]:
+            os.environ["OLLAMA_HOST"] = h
+            self.assertEqual(motor._base_ollama(), "http://127.0.0.1:11434")
+
+
 if __name__ == "__main__":
     unittest.main()

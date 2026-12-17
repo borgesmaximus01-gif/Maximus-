@@ -28,3 +28,20 @@ describe("cliente do motor local (fetch simulado: prova o cliente, não o motor)
     expect(csp).not.toMatch(/connect-src[^`"]*\*\s/);
   });
 });
+
+import { escolherDestino, guardarModelosLocais, modelosLocaisConhecidos, type SaudeMotor } from "@/lib/motorLocal";
+const memL = new Map<string, string>();
+describe("destino: Ollama como provedor local de primeira classe", () => {
+  const s = (p: SaudeMotor["provedores"]): SaudeMotor => ({ versao: "1", provedores: p, openjarvis: { instalado: false }, dspy: { instalado: false } });
+  const ambos = s({ groq: { chave: true }, ollama: { alcancavel: true, modelos: ["gpt-oss:20b"], detalhes: [{ nome: "gpt-oss:20b", gb: 13, params: "20.9B", quant: "MXFP4" }] } });
+  it("padrão local: Ollama antes da nuvem; preferência nuvem inverte; sem nada, null", () => {
+    expect(escolherDestino(ambos)).toEqual({ prov: "ollama", modelo: "gpt-oss:20b" });
+    expect(escolherDestino(ambos, "nuvem")).toEqual({ prov: "groq", modelo: "openai/gpt-oss-120b" });
+    expect(escolherDestino(s({ ollama: { alcancavel: false, modelos: [] }, groq: { chave: false } }))).toBeNull();
+  });
+  it("guarda só o inventário confirmado, com tamanho e parâmetros", () => {
+    vi.stubGlobal("localStorage", { getItem: (k: string) => memL.get(k) ?? null, setItem: (k: string, v: string) => void memL.set(k, v), removeItem: (k: string) => void memL.delete(k) });
+    guardarModelosLocais(ambos);
+    expect(modelosLocaisConhecidos()).toEqual([{ prov: "ollama", modelo: "gpt-oss:20b", params: "20.9B", gb: 13 }]);
+  });
+});

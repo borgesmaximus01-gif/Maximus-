@@ -105,3 +105,9 @@ Escopo: o que foi implementado e testado **neste repositório, em ambiente de de
 
 Limitações da qualificação: banco gerado por máquina (conta, lógica, unidades, permissões da ficha, injeção); não mede profundidade de domínio, que pede avaliador independente.
 Ainda não feitos por falta de implementação (não por bloqueio): importação de PDF/DOCX/EPUB com OCR na Biblioteca Império, voz bidirecional de baixa latência, backups cifrados no servidor, rotina automática dos agentes.
+
+## Rodada 4 — Ollama como provedor local de primeira classe
+- Motor: lista os modelos baixados via `GET /api/tags` (tamanho, parâmetros, quantização; ignora modelos remotos/nuvem e nomes inválidos); `OLLAMA_HOST` só é aceito se apontar para este computador. Testes: `tests/test_motor.py` (23; o Ollama é um DUPLO no formato documentado, não prova modelos reais).
+- Chat e roteador: o motor escolhe Ollama/LM Studio primeiro (grátis, privado) com opção "provedores com chave primeiro"; testes medem de verdade e alimentam latência/disponibilidade/acerto do roteador; a tabela do Ecossistema mostra os modelos locais confirmados.
+- Site: guia de download de modelos gratuitos (RAM → modelo) e esclarecimento de que `ollama launch claude` abre o Claude Code, não o MAXIMUS.
+- Não verificado: nenhuma inferência com Ollama real (não há Ollama neste ambiente).

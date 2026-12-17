@@ -6,6 +6,7 @@ import { PROVEDORES } from "@/lib/cerebroia";
 import { INVENTARIO } from "@/lib/nucleo/modelos";
 import { apagarMetricas, chaveMetrica, estimar, lerMetricas, type Metricas } from "@/lib/nucleo/metricas";
 import { ECOSSISTEMA } from "@/lib/nucleo/agentes";
+import { modelosLocaisConhecidos, type ModeloLocal } from "@/lib/motorLocal";
 
 /**
  * Mostra o que o MAXIMUS SABE (medido) e o que só supõe (palpite do catálogo). Um modelo só aparece como "ok" depois
@@ -15,10 +16,12 @@ const ROTULO = { nao_testado: "não testado", ok: "ok (medido)", instavel: "inst
 
 export default function Ecossistema() {
   const [m, setM] = useState<Metricas>({});
+  const [locais, setLocais] = useState<ModeloLocal[]>([]);
   const [naConta, setNaConta] = useState<Set<string>>(new Set());
   useEffect(() => {
     const atualiza = () => {
       setM(lerMetricas());
+      setLocais(modelosLocaisConhecidos());
       const c = lerConselho();
       setNaConta(new Set(c ? membrosComChave(c).map((x) => `${x.p}|${x.m}`) : []));
     };
@@ -52,6 +55,20 @@ export default function Ecossistema() {
                   <td>{ROTULO[e.estado]}</td>
                   <td>{e.amostras}</td>
                   <td>{e.medido ? `${(e.lat / 1000).toFixed(1)} s` : `~${(p.prior.lat / 1000).toFixed(0)} s (palpite)`}</td>
+                  <td>{(m[k]?.qn ?? 0) > 0 ? `${Math.round(e.qual * 100)}% (${m[k].qn} teste${m[k].qn > 1 ? "s" : ""})` : "sem teste"}</td>
+                </tr>
+              );
+            })}
+            {locais.map((l) => {
+              const k = chaveMetrica(`motor:${l.prov}`, l.modelo);
+              const e = estimar(m[k], { disp: 0.7, lat: 20000, qual: 0.55 });
+              return (
+                <tr key={`local|${l.prov}|${l.modelo}`}>
+                  <td>{l.modelo} <small>{l.params}{l.gb ? ` · ${l.gb} GB` : ""}</small> · local · grátis · no seu computador</td>
+                  <td>{l.prov}</td>
+                  <td>{ROTULO[e.estado]}</td>
+                  <td>{e.amostras}</td>
+                  <td>{e.medido ? `${(e.lat / 1000).toFixed(1)} s` : "sem medição"}</td>
                   <td>{(m[k]?.qn ?? 0) > 0 ? `${Math.round(e.qual * 100)}% (${m[k].qn} teste${m[k].qn > 1 ? "s" : ""})` : "sem teste"}</td>
                 </tr>
               );

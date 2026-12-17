@@ -1,6 +1,6 @@
 import { think } from "./brain";
 import type { Ouvintes, RespostaChat } from "./chatclient";
-import { escolherDestino, inferirNoMotor, lerCredMotor, saudeMotor } from "./motorLocal";
+import { escolherDestino, inferirNoMotor, lerCredMotor, lerPreferencia, saudeMotor } from "./motorLocal";
 import { ChatRequestSchema, sanitizeRequest } from "./security";
 import { gravarEvento } from "./nucleo/metricas";
 import { chaveMetrica } from "./nucleo/metricas";
@@ -22,7 +22,7 @@ export async function tentarMotor(payload: unknown, on: Ouvintes, signal?: Abort
   const local = think(body);
   if (local.flag || local.exato) return { resposta: { text: local.text, source: "local", ...(local.flag ? { flag: local.flag } : {}), profilePatch: local.profilePatch } };
   try {
-    const destino = escolherDestino(await saudeMotor(cred));
+    const destino = escolherDestino(await saudeMotor(cred), lerPreferencia());
     if (!destino) return { motivo: "O motor está pareado, mas não tem chave de provedor nem Ollama/LM Studio alcançável." };
     const sistema = [
       "Você é o MAXIMUS, assistente pessoal de uso geral. Responda em português do Brasil, direto e correto; nunca invente fatos, números ou fontes; se não souber, diga.",

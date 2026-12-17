@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { lerCredMotor, PORTA_MOTOR, salvarCredMotor, esquecerMotor, saudeMotor, testarNoMotor, type SaudeMotor, type TesteMotor } from "@/lib/motorLocal";
+import { guardarModelosLocais, lerCredMotor, lerPreferencia, PORTA_MOTOR, salvarCredMotor, salvarPreferencia, esquecerMotor, saudeMotor, testarNoMotor, type Preferencia, type SaudeMotor, type TesteMotor } from "@/lib/motorLocal";
+import { chaveMetrica, gravarEvento } from "@/lib/nucleo/metricas";
 
 /** Motor local: modelos no seu computador (Ollama, LM Studio, OpenJarvis) e DSPy. Mostra só o que o motor confirma. */
 export default function MotorLocal() {
@@ -10,12 +11,16 @@ export default function MotorLocal() {
   const [testes, setTestes] = useState<TesteMotor[]>([]);
   const [msg, setMsg] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  const [pref, setPref] = useState<Preferencia>("local");
+  useEffect(() => setPref(lerPreferencia()), []);
 
   const carregar = async () => {
     const c = lerCredMotor();
     if (!c) return;
     try {
-      setSaude(await saudeMotor(c));
+      const sd = await saudeMotor(c);
+      setSaude(sd);
+      guardarModelosLocais(sd);
       setMsg("");
     } catch (e) {
       setSaude(null);
@@ -32,7 +37,15 @@ export default function MotorLocal() {
     setOcupado(true);
     const out: TesteMotor[] = [];
     try {
-      for (const [prov, v] of Object.entries(saude.provedores)) for (const m of (v.modelos ?? []).slice(0, 3)) out.push(await testarNoMotor(c, prov, m)), setTestes([...out]);
+      for (const [prov, v] of Object.entries(saude.provedores)) for (const m of (v.modelos ?? []).slice(0, 3)) {
+        const t = await testarNoMotor(c, prov, m);
+        // medição REAL entra no roteador: latência/disponibilidade e acerto da conta de teste
+        const k = chaveMetrica(`motor:${prov}`, m);
+        gravarEvento({ k, ok: t.estado === "ok", ms: t.ms ?? 0, ...(t.status !== undefined ? { status: t.status } : {}) });
+        if (t.estado === "ok") gravarEvento({ k, ok: true, ms: 0, status: -1, qualidade: t.acertou ? 1 : 0 });
+        out.push(t);
+        setTestes([...out]);
+      }
       if (!out.length) setMsg("Nenhum modelo local alcançável. Instale o Ollama (grátis) ou o OpenJarvis e baixe um modelo.");
     } catch (e) {
       setMsg((e as Error).message);
@@ -74,6 +87,18 @@ export default function MotorLocal() {
               <li key={p}><strong>{p}</strong>: {v.chave !== undefined ? (v.chave ? "chave presente no ambiente" : "sem chave") : v.alcancavel ? `${v.modelos?.length} modelo(s) local(is)` : "não alcançável"}</li>
             ))}
           </ul>
+          {saude.provedores.ollama?.detalhes?.length ? (
+            <ul className="ledger">
+              {saude.provedores.ollama.detalhes.map((d) => <li key={d.nome}>Ollama · {d.nome}: {d.params}, {d.quant}, {d.gb} GB em disco</li>)}
+            </ul>
+          ) : null}
+          <div className="linha-form">
+            <label htmlFor="pref-motor">Preferir</label>
+            <select id="pref-motor" value={pref} onChange={(e) => { const v = e.target.value === "nuvem" ? "nuvem" : "local"; setPref(v); salvarPreferencia(v); }}>
+              <option value="local">modelos locais (Ollama/LM Studio) primeiro</option>
+              <option value="nuvem">provedores com chave primeiro</option>
+            </select>
+          </div>
           <div className="linha-form">
             <button type="button" className="ask" disabled={ocupado} onClick={() => void testarTodos()}>{ocupado ? "Testando…" : "Testar modelos locais"}</button>
             <button type="button" className="ask" onClick={() => { esquecerMotor(); setSaude(null); setTestes([]); }}>Desconectar</button>
@@ -85,6 +110,16 @@ export default function MotorLocal() {
           </ul>
         </>
       )}
+      <details>
+        <summary>Como baixar modelos gratuitos no Ollama</summary>
+        <ol>
+          <li>Instale o Ollama (grátis, ollama.com) e deixe-o rodando.</li>
+          <li>Escolha pelo tamanho da sua memória (RAM, ou VRAM se tiver placa de vídeo): 8 GB → <code>ollama pull llama3.2:3b</code>; 16 GB → <code>ollama pull gpt-oss:20b</code> (o modelo de 20 bilhões do projeto); mais que isso → modelos maiores da biblioteca do Ollama.</li>
+          <li>Não use modelos marcados como “cloud”/remotos: não são locais e podem ter custo. O motor ignora esses.</li>
+          <li>Rode o motor, cole o token acima e use “Testar modelos locais”. Um modelo só conta como funcionando depois que responde aqui.</li>
+        </ol>
+        <p>O comando <code>ollama launch claude</code> do Ollama abre o Claude Code usando um modelo seu: é outra coisa, serve para programar, não liga o MAXIMUS.</p>
+      </details>
       {msg ? <p role="status">{msg}</p> : null}
     </article>
   );

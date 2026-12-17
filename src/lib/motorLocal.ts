@@ -28,7 +28,7 @@ export const esquecerMotor = () => localStorage.removeItem(CHAVE_LS);
 
 const Saude = z.object({
   versao: z.string(),
-  provedores: z.record(z.string(), z.object({ chave: z.boolean().optional(), alcancavel: z.boolean().optional(), modelos: z.array(z.string()).optional() }).passthrough()),
+  provedores: z.record(z.string(), z.object({ chave: z.boolean().optional(), alcancavel: z.boolean().optional(), modelos: z.array(z.string()).optional(), detalhes: z.array(z.object({ nome: z.string(), gb: z.number().optional(), params: z.string().optional(), quant: z.string().optional() })).optional() }).passthrough()),
   openjarvis: z.object({ instalado: z.boolean(), versao: z.string().optional(), licenca: z.string().optional() }).passthrough(),
   dspy: z.object({ instalado: z.boolean(), versao: z.string().optional() }).passthrough(),
 });
@@ -82,8 +82,44 @@ export async function inferirNoMotor(c: CredMotor, prov: string, modelo: string,
 }
 
 /** Escolhe, entre o que o motor realmente tem (chave presente ou motor local alcançável), o melhor destino. Nada é presumido. */
-export function escolherDestino(s: SaudeMotor): { prov: string; modelo: string } | null {
-  const ordem = ["groq", "nvidia", "openrouter", "gemini", "ollama", "lmstudio"];
+const CHAVE_PREF = "maximus.motor.pref.v1";
+export type Preferencia = "local" | "nuvem";
+/** Padrão "local": Ollama/LM Studio primeiro (grátis, privado, sem cota). "nuvem" prefere provedores com chave. */
+export function lerPreferencia(): Preferencia {
+  try {
+    return localStorage.getItem(CHAVE_PREF) === "nuvem" ? "nuvem" : "local";
+  } catch {
+    return "local";
+  }
+}
+export const salvarPreferencia = (p: Preferencia) => localStorage.setItem(CHAVE_PREF, p);
+
+const CHAVE_MODELOS = "maximus.motor.modelos.v1";
+export type ModeloLocal = { prov: string; modelo: string; params: string; gb?: number };
+/** Último inventário confirmado pelo motor (para o roteador e a tabela do ecossistema mostrarem os modelos locais). */
+export function guardarModelosLocais(s: SaudeMotor) {
+  const l: ModeloLocal[] = [];
+  for (const p of ["ollama", "lmstudio"]) {
+    const i = s.provedores[p];
+    for (const m of i?.modelos ?? []) {
+      const d = i?.detalhes?.find((x) => x.nome === m);
+      l.push({ prov: p, modelo: m, params: d?.params ?? "?", ...(d?.gb !== undefined ? { gb: d.gb } : {}) });
+    }
+  }
+  localStorage.setItem(CHAVE_MODELOS, JSON.stringify(l.slice(0, 50)));
+}
+export function modelosLocaisConhecidos(): ModeloLocal[] {
+  try {
+    const j = JSON.parse(localStorage.getItem(CHAVE_MODELOS) ?? "[]");
+    return Array.isArray(j) ? j.filter((x) => x && typeof x.prov === "string" && typeof x.modelo === "string").slice(0, 50) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function escolherDestino(s: SaudeMotor, pref: Preferencia = "local"): { prov: string; modelo: string } | null {
+  const nuvem = ["groq", "nvidia", "openrouter", "gemini"], local = ["ollama", "lmstudio"];
+  const ordem = pref === "local" ? [...local, ...nuvem] : [...nuvem, ...local];
   const padrao: Record<string, string> = { groq: "openai/gpt-oss-120b", nvidia: "nvidia/nemotron-3-ultra-550b-a55b", openrouter: "nvidia/nemotron-3-ultra-550b-a55b:free", gemini: "gemini-flash-latest" };
   for (const p of ordem) {
     const i = s.provedores[p];

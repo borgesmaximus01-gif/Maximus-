@@ -40,7 +40,7 @@ PROVEDORES = {
     "groq": {"base": "https://api.groq.com/openai/v1", "env": "GROQ_API_KEY", "modelo": "openai/gpt-oss-120b"},
     "gemini": {"base": "https://generativelanguage.googleapis.com/v1beta/openai", "env": "GEMINI_API_KEY", "modelo": "gemini-flash-latest"},
     # motores locais, sem chave e sem custo: rodam no seu computador
-    "ollama": {"base": "http://127.0.0.1:11434/v1", "env": None, "modelo": None},
+    "ollama": {"base": "http://127.0.0.1:11434/v1", "env": None, "modelo": None},  # OLLAMA_HOST (só local) vale para a listagem; veja _base_ollama
     "lmstudio": {"base": "http://127.0.0.1:1234/v1", "env": None, "modelo": None},
 }
 _MODELO_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$")
@@ -105,7 +105,8 @@ def chamar_provedor(prov: str, modelo: str, mensagens: list[dict], max_tokens: i
     if chave:
         cab["Authorization"] = f"Bearer {chave}"
     corpo = json.dumps({"model": modelo, "messages": mensagens, "max_tokens": max_tokens, "temperature": 0.4, "stream": False}).encode()
-    req = urllib.request.Request(PROVEDORES[prov]["base"] + "/chat/completions", data=corpo, headers=cab, method="POST")
+    base = _base_ollama() + "/v1" if prov == "ollama" and os.environ.get("OLLAMA_HOST") else PROVEDORES[prov]["base"]
+    req = urllib.request.Request(base + "/chat/completions", data=corpo, headers=cab, method="POST")
     t0 = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -123,7 +124,35 @@ def chamar_provedor(prov: str, modelo: str, mensagens: list[dict], max_tokens: i
     return {"texto": texto, "ms": int((time.monotonic() - t0) * 1000)}
 
 
+def _base_ollama() -> str:
+    """Raiz do Ollama. OLLAMA_HOST só é aceito se apontar para ESTE computador (127.0.0.1/localhost): o motor nunca conversa com outra máquina."""
+    h = (os.environ.get("OLLAMA_HOST") or "127.0.0.1:11434").strip().removeprefix("http://")
+    m = re.fullmatch(r"(127\.0\.0\.1|localhost)(?::(\d{2,5}))?", h)
+    return f"http://{m.group(1)}:{m.group(2) or 11434}" if m else "http://127.0.0.1:11434"
+
+
+def ollama_detalhes() -> list[dict]:
+    """Modelos BAIXADOS no Ollama (GET /api/tags). Modelos remotos (`remote_host`, nuvem do Ollama) são ignorados: não são locais nem garantidamente gratuitos."""
+    try:
+        with urllib.request.urlopen(_base_ollama() + "/api/tags", timeout=3) as r:
+            ms = json.loads(r.read(1_000_000)).get("models", [])
+    except Exception:
+        return []
+    out = []
+    for m in ms[:50]:
+        nome = m.get("name") if isinstance(m, dict) else None
+        if not isinstance(nome, str) or not _MODELO_RE.match(nome) or m.get("remote_host") or m.get("remote_model"):
+            continue
+        d = m.get("details") or {}
+        out.append({"nome": nome, "gb": round((m.get("size") or 0) / 1e9, 1), "params": str(d.get("parameter_size", "?"))[:12], "quant": str(d.get("quantization_level", "?"))[:12]})
+    return out
+
+
 def modelos_locais(prov: str) -> list[str]:
+    if prov == "ollama":
+        n = [d["nome"] for d in ollama_detalhes()]
+        if n:
+            return n
     """Lista os modelos que o motor local (Ollama/LM Studio) realmente tem. Vazio se não está rodando."""
     try:
         with urllib.request.urlopen(PROVEDORES[prov]["base"] + "/models", timeout=3) as r:
@@ -151,6 +180,8 @@ def saude() -> dict:
         else:
             ms = modelos_locais(p)
             out["provedores"][p] = {"alcancavel": bool(ms), "modelos": ms}
+            if p == "ollama":
+                out["provedores"][p]["detalhes"] = ollama_detalhes()
     return out
 
 
