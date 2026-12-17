@@ -20,3 +20,6 @@ public/ponte/
 public/motor/
 test-results/
 playwright-report/
+
+# OCR (copiado de node_modules no predev/prebuild)
+public/ocr/

@@ -14,6 +14,8 @@ import StatusHonesto from "./StatusHonesto";
 import Cowork from "./Cowork";
 import IdiomaVoz from "./IdiomaVoz";
 import ComputadorPainel from "./ComputadorPainel";
+import BackupLocal from "./BackupLocal";
+import AnaliseRepo from "./AnaliseRepo";
 import MotorLocal from "./MotorLocal";
 import { PORTA_PONTE, acaoPC, estadoPC, type AcaoPC, type EstadoPC } from "@/lib/pc";
 import { cofreParaZip, montarCofre } from "@/lib/obsidian/cofre";
@@ -50,6 +52,8 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
       <Cowork />
       <IdiomaVoz />
       <ComputadorPainel />
+      <BackupLocal />
+      <AnaliseRepo />
       <MotorLocal />
       <Cofre c={c} backup={backup} restaurar={restaurar} onToast={onToast} mudou={recarregar} />
       <Spotify c={c} retorno={retorno} mudou={recarregar} />

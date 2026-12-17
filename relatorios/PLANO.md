@@ -14,7 +14,7 @@ Base: `relatorios/LACUNAS.md`. Regras fixas: custo R$ 0,00; nada simulado como r
 | F6 | **Inferência real** e medição (modelos, roteador, 53 agentes, qualificação 31.800) | chave gratuita ou Ollama no PC do dono | relatório `validacao-real-*.json` e `qualificacao-*.json` | **bloqueado** (credencial/rede/aparelho) |
 | F7 | Produção: acesso privado + Cloudflare Access, segredos, URL oficial, rollback | decisões do dono | sonda contra o site publicado com sessão anônima/expirada | **bloqueado** (conta/deploy) |
 | F8 | Integrações: Google Calendar/Gmail no site (leitura), Composio | conectores autorizados | leitura real exibida; envio só com bilhete | **bloqueado** |
-| F9 | Biblioteca Império completa (OCR, anotações, citação de página DOCX/EPUB), voz de duas vias, rotinas em segundo plano, backups agendados, análise estrutural de repositório (Vibe Coder), testes de carga | F6/F7 para parte | cada item com teste e evidência | **pendente** |
+| F9 | Biblioteca Império (OCR de imagens, anotações, citação de página), rotinas locais, backup cifrado local, análise estrutural (Vibe Coder), teste de carga | — | testes + E2E (21/21) | **parcial**: feito em local (ver LACUNAS); faltam OCR de PDF escaneado, rotinas/backup agendados no servidor (precisam Cloudflare), voz de duas vias |
 
 ## Como o Max controla o computador (decisão de projeto)
 - O escopo (pastas e comandos exatos) é escrito pelo dono em `~/.maximus-motor.json` → `"computador": {"pastas": [...], "comandos": [["python","-m","pytest"]]}`. **Não existe rota que amplie o escopo**; a IA e o site não conseguem escalar privilégio. Sem configuração, tudo é negado.

@@ -3,23 +3,23 @@
  * Nada sai daqui até o usuário pedir uma pergunta sobre um trecho. Este módulo é puro (validação, divisão e busca).
  */
 export const DOC_LIMITS = { textBytes: 2 * 1024 * 1024, pdfBytes: 20 * 1024 * 1024, maxText: 3_000_000, maxPages: 500, maxDocs: 200, passage: 700 } as const;
-export const DOC_EXT = /\.(txt|md|markdown|pdf|docx|epub)$/i;
+export const DOC_EXT = /\.(txt|md|markdown|pdf|docx|epub|png|jpe?g|webp|bmp)$/i;
 
-export type Doc = { id: string; nome: string; tipo: "txt" | "md" | "pdf" | "docx" | "epub"; texto: string; paginas?: number; criado: number };
+export type Doc = { id: string; nome: string; tipo: "txt" | "md" | "pdf" | "docx" | "epub" | "img"; texto: string; paginas?: number; criado: number };
 
 export const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
 /** Valida o arquivo ANTES de ler. Devolve a mensagem de erro, ou null se pode seguir. */
 export function validarArquivo(nome: string, bytes: number, total: number): string | null {
-  if (!DOC_EXT.test(nome)) return "Formato não aceito. Use .txt, .md, .pdf, .docx ou .epub.";
+  if (!DOC_EXT.test(nome)) return "Formato não aceito. Use .txt, .md, .pdf, .docx, .epub ou imagem (.png/.jpg).";
   if (total >= DOC_LIMITS.maxDocs) return `Limite de ${DOC_LIMITS.maxDocs} documentos atingido.`;
-  const pdf = /\.(pdf|docx|epub)$/i.test(nome);
+  const pdf = /\.(pdf|docx|epub|png|jpe?g|webp|bmp)$/i.test(nome);
   if (bytes === 0) return "O arquivo está vazio.";
   if (bytes > (pdf ? DOC_LIMITS.pdfBytes : DOC_LIMITS.textBytes)) return `Arquivo grande demais (máximo ${pdf ? "20" : "2"} MB).`;
   return null;
 }
 
-export const tipoDe = (nome: string): Doc["tipo"] => (/\.pdf$/i.test(nome) ? "pdf" : /\.docx$/i.test(nome) ? "docx" : /\.epub$/i.test(nome) ? "epub" : /\.(md|markdown)$/i.test(nome) ? "md" : "txt");
+export const tipoDe = (nome: string): Doc["tipo"] => (/\.pdf$/i.test(nome) ? "pdf" : /\.docx$/i.test(nome) ? "docx" : /\.epub$/i.test(nome) ? "epub" : /\.(png|jpe?g|webp|bmp)$/i.test(nome) ? "img" : /\.(md|markdown)$/i.test(nome) ? "md" : "txt");
 
 /** Tira caracteres de controle e de direção (bidi), preservando quebras de linha e tabs. */
 export function limparTexto(t: string): string {
@@ -50,7 +50,8 @@ export function dividir(texto: string, tam: number = DOC_LIMITS.passage): string
   return out;
 }
 
-export type Trecho = { docId: string; doc: string; texto: string; score: number };
+export type Trecho = { docId: string; doc: string; texto: string; score: number; /** "Página 12" / "Capítulo 3", quando o documento tem marcadores (PDF e EPUB novos) */ ref?: string };
+const MARCADOR = /^§ (Página|Capítulo) (\d{1,5})\s*/;
 
 /** Busca por termos (sem acento). Pontua por termos distintos presentes e repetições; exige todos os termos longos. */
 export function buscarTrechos(docs: Doc[], q: string, max = 8): Trecho[] {
@@ -58,7 +59,12 @@ export function buscarTrechos(docs: Doc[], q: string, max = 8): Trecho[] {
   if (!termos.length) return [];
   const achados: Trecho[] = [];
   for (const d of docs) {
-    for (const p of dividir(d.texto)) {
+    let ref: string | undefined;
+    for (const bruto of dividir(d.texto)) {
+      const mk = MARCADOR.exec(bruto);
+      if (mk) ref = `${mk[1]} ${mk[2]}`;
+      const p = mk ? bruto.slice(mk[0].length) : bruto;
+      if (!p) continue;
       const n = norm(p);
       let score = 0;
       let distintos = 0;
@@ -71,7 +77,7 @@ export function buscarTrechos(docs: Doc[], q: string, max = 8): Trecho[] {
           i = n.indexOf(t, i + t.length);
         }
       }
-      if (distintos === termos.length || (termos.length > 2 && distintos >= termos.length - 1)) achados.push({ docId: d.id, doc: d.nome, texto: p, score: score + distintos * 5 });
+      if (distintos === termos.length || (termos.length > 2 && distintos >= termos.length - 1)) achados.push({ docId: d.id, doc: d.nome, texto: p, score: score + distintos * 5, ...(ref ? { ref } : {}) });
     }
   }
   return achados.sort((a, b) => b.score - a.score).slice(0, max);
@@ -118,7 +124,7 @@ const tx = async <T,>(modo: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 const DocOk = (d: unknown): d is Doc => {
   if (!d || typeof d !== "object") return false;
   const x = d as Record<string, unknown>;
-  return typeof x.id === "string" && /^[a-z0-9-]{6,40}$/.test(x.id) && typeof x.nome === "string" && typeof x.texto === "string" && ["txt", "md", "pdf"].includes(x.tipo as string) && typeof x.criado === "number";
+  return typeof x.id === "string" && /^[a-z0-9-]{6,40}$/.test(x.id) && typeof x.nome === "string" && typeof x.texto === "string" && ["txt", "md", "pdf", "docx", "epub", "img"].includes(x.tipo as string) && typeof x.criado === "number";
 };
 export const listarDocs = async (): Promise<Doc[]> => {
   const todos = (await tx("readonly", (s) => s.getAll())) as unknown[];
@@ -157,7 +163,7 @@ export async function pdfParaTexto(data: ArrayBuffer): Promise<{ texto: string; 
       page.cleanup();
       t = t.replace(/[ \t]+\n/g, "\n").replace(/([^.!?:;\n])\n(?=\S)/g, "$1 ").trim();
       if (t) {
-        paginas.push(t);
+        paginas.push(`§ Página ${n}\n${t}`);
         tam += t.length;
       }
     }

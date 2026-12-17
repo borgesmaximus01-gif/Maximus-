@@ -115,3 +115,9 @@ Ainda não feitos por falta de implementação (não por bloqueio): importação
 ## Rodada 5 — plano, controle do computador, widgets
 Ver `relatorios/PLANO.md` (fases, dependências, critérios) e `relatorios/LACUNAS.md`. Novo: `Computador` no motor (escopo fechado, aprovação por ação, PARAR, auditoria), painel "Max no seu computador", comandos "leia o arquivo/liste a pasta" que só propõem, widgets do painel inicial, método do Maestro com verificação objetiva e ponto de retorno. Verificação: 909 vitest, 50 pytest (23+9 do motor), 17 E2E, sonda 173/0.
 Observação: durante o pytest, a biblioteca OpenJarvis tenta alcançar `integrate.api.nvidia.com` ao detectar motores (bloqueado no ambiente; sem credenciais enviadas); não é código do MAXIMUS.
+
+## Rodada 6 (2026-12-17): completar o PLANO (F9)
+- Teste de carga, backup cifrado local, anotações/citação de página, análise estrutural, rotinas locais e OCR de imagens implementados com testes.
+- OCR: tesseract.js 7.0.0 (Apache-2.0) + dados por/eng; copiados para `public/ocr` por `scripts/copiar-ocr.mjs`. A CSP do worker `/ocr/*` é própria (sem Trusted Types, só 'self' e WebAssembly) porque o worker usa `importScripts` com texto puro.
+- Bug achado pelo E2E: `listarDocs` descartava DOCX/EPUB; corrigido.
+- Verificação: vitest 61 arquivos/927 testes; tsc limpo; next build ok; E2E 21/21; sonda de segurança 173/0 (confiando no proxy) e 40/0; pytest motor 32. Inferência real continua sem rodar (sem chaves, provedores bloqueados, PC não conectado).

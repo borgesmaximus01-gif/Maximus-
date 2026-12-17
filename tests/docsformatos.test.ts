@@ -53,3 +53,36 @@ describe("DOCX e EPUB (ZIP real, sem dependências)", () => {
     expect(validarArquivo("a.docx", 10, 0)).toBeNull();
   });
 });
+
+import { buscarTrechos, type Doc } from "@/lib/docs";
+import { adicionarNota, apagarNotasDe, notasDe, removerNota } from "@/lib/docnotas";
+describe("citação de página/capítulo e anotações", () => {
+  const doc = (texto: string): Doc => ({ id: "d1", nome: "livro.pdf", tipo: "pdf", texto, criado: 1 });
+  it("a busca devolve a página/capítulo do trecho e tira o marcador do texto", () => {
+    const d = doc("§ Página 1\nIntrodução sobre disciplina e rotina.\n\n§ Página 2\nA virtude da temperança aparece aqui com clareza.\n\n§ Página 3\nOutro assunto totalmente diferente.");
+    const r = buscarTrechos([d], "temperança virtude");
+    expect(r).toHaveLength(1);
+    expect(r[0].ref).toBe("Página 2");
+    expect(r[0].texto).not.toContain("§");
+    const e = buscarTrechos([doc("§ Capítulo 4\nO capítulo sobre estoicismo e calma.")], "estoicismo");
+    expect(e[0].ref).toBe("Capítulo 4");
+  });
+  it("documento sem marcadores não inventa página", () => {
+    expect(buscarTrechos([doc("Texto simples sobre estoicismo e calma interior.")], "estoicismo")[0].ref).toBeUndefined();
+  });
+  it("anotações: adicionar, evitar duplicata, remover e apagar com o documento; entrada corrompida vira vazio", () => {
+    const m = new Map<string, string>();
+    const a = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+    expect(adicionarNota(a, "d1", { t: "ideia importante", tipo: "nota", ref: "Página 2" })).toBe(true);
+    adicionarNota(a, "d1", { t: "ideia importante", tipo: "nota" });
+    expect(notasDe(a, "d1")).toHaveLength(1);
+    expect(adicionarNota(a, "d1", { t: "   ", tipo: "nota" })).toBe(false);
+    removerNota(a, "d1", notasDe(a, "d1")[0].id);
+    expect(notasDe(a, "d1")).toHaveLength(0);
+    adicionarNota(a, "d2", { t: "x", tipo: "marcador" });
+    apagarNotasDe(a, "d2");
+    expect(notasDe(a, "d2")).toEqual([]);
+    m.set("maximus.docnotas.v1", "{lixo");
+    expect(notasDe(a, "d1")).toEqual([]);
+  });
+});

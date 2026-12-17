@@ -165,3 +165,91 @@ for (const [nome, w, h] of [["celular", 390, 800], ["tablet", 820, 1100], ["desk
     expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   });
 }
+
+test("backup cifrado: baixa arquivo ilegível, não leva segredo e restaura com a senha", async ({ page }) => {
+  await abrirConexoes(page);
+  await page.evaluate(() => { localStorage.setItem("maximus.cowork.v1", "[]"); localStorage.setItem("maximus.voz.idioma.v1", "es"); localStorage.setItem("maximus.conselho.v1", '{"chave":"SEGREDO-DE-IA"}'); });
+  const card = page.locator("article:has(h3:text('Backup cifrado'))");
+  await card.getByLabel("Senha do backup").fill("uma frase longa e boa 2026");
+  const [dl] = await Promise.all([page.waitForEvent("download", { timeout: 60_000 }), card.getByRole("button", { name: "Criar backup" }).click()]);
+  const caminho = join(mkdtempSync(join(tmpdir(), "bk-")), "b.json");
+  await dl.saveAs(caminho);
+  const bruto = readFileSync(caminho, "utf8");
+  expect(JSON.parse(bruto).maximus).toBe("backup");
+  expect(bruto).not.toContain("SEGREDO-DE-IA");
+  expect(bruto).not.toContain("maximus.voz");
+  await expect(card.getByRole("status")).toContainText(/Backup salvo/);
+  await page.evaluate(() => localStorage.removeItem("maximus.voz.idioma.v1"));
+  await card.getByLabel("Arquivo de backup").setInputFiles(caminho);
+  await card.getByLabel("Senha para restaurar").fill("senha errada mesmo assim");
+  await card.getByRole("button", { name: "Restaurar" }).click();
+  await expect(card.getByRole("status")).toContainText(/Senha errada/, { timeout: 60_000 });
+  await card.getByLabel("Senha para restaurar").fill("uma frase longa e boa 2026");
+  await card.getByRole("button", { name: "Restaurar" }).click();
+  await expect(card.getByRole("status")).toContainText(/Restaurado/, { timeout: 60_000 });
+  expect(await page.evaluate(() => localStorage.getItem("maximus.voz.idioma.v1"))).toBe("es");
+});
+
+test("Vibe Coder: escolhe uma pasta e mostra o impacto de mudar um arquivo", async ({ page }) => {
+  const raiz = mkdtempSync(join(tmpdir(), "proj-"));
+  const proj = join(raiz, "meuprojeto");
+  mkdirSync(join(proj, "src"), { recursive: true });
+  mkdirSync(join(proj, "tests"));
+  writeFileSync(join(proj, "src", "base.ts"), "export const x = 1;");
+  writeFileSync(join(proj, "src", "uso.ts"), 'import { x } from "./base"; export const y = x;');
+  writeFileSync(join(proj, "tests", "uso.test.ts"), 'import { y } from "@/uso"; ');
+  await abrirConexoes(page);
+  const card = page.getByLabel("Análise do repositório");
+  await card.getByLabel("Pasta do projeto").setInputFiles(proj);
+  await expect(card.getByRole("status")).toContainText("3 arquivos de código lidos");
+  await card.getByLabel("Arquivo a mudar").selectOption("src/base.ts");
+  await expect(card).toContainText("2 arquivo(s) dependem dele");
+  await expect(card).toContainText("teste: tests/uso.test.ts");
+});
+
+test("rotinas: criar, pausar e excluir pela interface", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^Rotina/ }).first().click();
+  await page.getByRole("button", { name: "Hoje", exact: true }).click();
+  const r = page.getByLabel("Rotinas dos agentes");
+  await r.getByLabel("Nome da rotina").fill("Bom dia");
+  await r.getByLabel("Texto do lembrete").fill("Beber água");
+  await r.getByLabel("Tipo").selectOption("lembrete");
+  await r.getByLabel("Hora").fill("00:01");
+  await r.getByRole("button", { name: "Criar rotina" }).click();
+  await expect(r.getByText(/Bom dia · Concórdia · 00:01 · todo dia · (ativa|pausada)/)).toBeVisible();
+  await r.getByRole("button", { name: "pausar" }).click();
+  await expect(r.getByText(/pausada/)).toBeVisible();
+  await r.getByRole("button", { name: "excluir" }).click();
+  await expect(r.getByText("Nenhuma rotina.")).toBeVisible();
+});
+
+test("OCR: imagem com texto vira documento pesquisável, tudo do próprio site", async ({ page }) => {
+  test.setTimeout(180_000);
+  const externos: string[] = [];
+  page.on("request", (r) => { const u = new URL(r.url()); if (!["localhost", "127.0.0.1"].includes(u.hostname) && u.protocol.startsWith("http")) externos.push(r.url()); });
+  await page.goto("/");
+  const b64 = await page.evaluate(() => {
+    const c = document.createElement("canvas");
+    c.width = 900; c.height = 220;
+    const g = c.getContext("2d")!;
+    g.fillStyle = "#fff"; g.fillRect(0, 0, 900, 220);
+    g.fillStyle = "#000"; g.font = "bold 52px sans-serif";
+    g.fillText("MAXIMUS LEITURA 2026", 40, 90);
+    g.fillText("Biblioteca Imperio", 40, 170);
+    return c.toDataURL("image/png").split(",")[1];
+  });
+  const arq = join(mkdtempSync(join(tmpdir(), "ocr-")), "placa.png");
+  writeFileSync(arq, Buffer.from(b64, "base64"));
+  await page.getByRole("button", { name: /^Aprendizado/ }).first().click();
+  await page.getByRole("button", { name: /Biblioteca/ }).first().click();
+  await page.getByRole("button", { name: "Meus documentos" }).click();
+  await page.locator('input[type="file"]').first().setInputFiles(arq);
+  await expect(page.getByText("placa.png: importado.")).toBeVisible({ timeout: 150_000 });
+  const busca = page.getByLabel("Buscar nos meus documentos");
+  await expect(busca).toBeVisible({ timeout: 30_000 });
+  await busca.fill("LEITURA 2026");
+  await expect(page.locator(".classicos")).toContainText(/MAXIMUS/i);
+  await expect(page.locator(".classicos")).toContainText(/OCR/);
+  expect(externos).toEqual([]);
+});

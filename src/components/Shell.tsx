@@ -72,6 +72,7 @@ import { cabecalhosIA } from "@/lib/conselho";
 import { lembrarAgente, notasParaEnvio } from "@/lib/nucleo/memoriaAgente";
 import { estilo } from "@/lib/estilo";
 import Chamada from "./Chamada";
+import { ciclo as cicloRotinas } from "@/lib/rotinas";
 import { adiarLigacao, agendarLigacao, avisarChamada, guardarLigacoes, lerLigacoes, ligacaoDevida, pedirPermissaoDeAviso, removerLigacao, MAX_ADIAMENTOS, type Ligacao } from "@/lib/ligacao";
 
 const Stage = dynamic(() => import("./Stage"), {
@@ -226,6 +227,18 @@ export default function Shell() {
     }, 500);
     return () => clearInterval(id);
   }, [timer]);
+  // Rotinas dos agentes: só ações internas, só com o app aberto (ver lib/rotinas.ts)
+  const estadoRef = useRef(state);
+  estadoRef.current = state;
+  useEffect(() => {
+    const roda = () => {
+      const novas = cicloRotinas(localStorage, estadoRef.current);
+      if (novas.length) setToast({ msg: novas[0].resultado.slice(0, 200) });
+    };
+    roda();
+    const id = setInterval(roda, 30_000);
+    return () => clearInterval(id);
+  }, []);
   useEffect(() => {
     if (!toast) return;
     const id = setTimeout(() => setToast(null), 9000);

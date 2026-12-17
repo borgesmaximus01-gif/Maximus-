@@ -15,6 +15,14 @@ export async function proxy(request: NextRequest) {
       return NextResponse.redirect(new URL("/acesso", request.url), 307);
     }
   }
+  // Arquivos do OCR (/ocr/*) rodam dentro de um Web Worker, onde não existe a política "default" de Trusted Types do layout e o
+  // programa do tesseract usa importScripts() com texto puro. Só para esses arquivos estáticos do próprio site (nunca HTML nem entrada
+  // do usuário) o worker recebe uma CSP própria: tudo bloqueado, exceto código do próprio site e WebAssembly.
+  if (request.nextUrl.pathname.startsWith("/ocr/")) {
+    const r = NextResponse.next();
+    r.headers.set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
+    return r;
+  }
   const nonce = btoa(crypto.randomUUID());
   const isDev = process.env.NODE_ENV === "development";
 

@@ -11,7 +11,7 @@ Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estado
 | Remover /ADM público | concluído se inexistente | Nenhuma rota `/adm` no código (`src/app`) | — |
 | Aprovação humana de ações externas | concluído (local) | Bilhetes HMAC 5 min, uso único (`tests/nucleo-aprovacao.test.ts`) | Definir `MAXIMUS_APROVACAO_SEGREDO` e `MAXIMUS_DONO_TOKEN` em produção |
 | Rate limits, CSRF/origem, SSRF, validação | concluído (local) | Sonda: 173 defesas/0 falhas (proxy confiável), 40/0 (não confiável) | — |
-| Backups cifrados em repouso | parcial | Cofre cifrado no cliente (XChaCha20+AES-GCM, Argon2id) existe; sem rotina de backup agendada no servidor | Escolher/ativar um armazenamento (R2/KV) na conta Cloudflare |
+| Backups cifrados em repouso | parcial | Backup local cifrado (Argon2id + XChaCha20/AES, sem segredos de IA/conexões) com baixar/restaurar: `tests/backup.test.ts`, E2E "backup cifrado". Sem backup **agendado** no servidor | Escolher/ativar armazenamento (R2/KV) na conta Cloudflare |
 | Implantação ativa/URL oficial | bloqueado | Só prévias Vercel (projeto `maximus-virtus-honor`, nome possivelmente trocado com Virtus Honor); `maximus.maximus-app.workers.dev` não verificada | Confirmar qual implantação é a oficial e autorizar deploy |
 
 ## P1 — memória, agentes, ferramentas, integrações centrais
@@ -31,22 +31,22 @@ Atualizada em 2026-12-17 (branch `claude/project-thread-5p9q2g`, PR #38). Estado
 ## P2 — Biblioteca, Vibe Coder, voz, automações, Imperium, educação
 | Item | Estado | Evidência / causa |
 |---|---|---|
-| Biblioteca/Documentos: TXT, MD, PDF, **DOCX, EPUB** (sem dependências, limites anti-bomba) | concluído (local) | `tests/docsformatos.test.ts` (ZIP real). Falta: OCR de imagens/PDF escaneado, imagens, compactados, anotações/marcadores, citação de página por EPUB/DOCX |
+| Biblioteca/Documentos: TXT, MD, PDF, DOCX, EPUB, **imagens por OCR** | concluído (local) | `tests/docsformatos.test.ts`; OCR tesseract.js (Apache-2.0) servido de /ocr, sem CDN, E2E "OCR" passa (zero requisições externas); página/capítulo citados, anotações e marcadores. Corrigido bug: DOCX/EPUB importados não apareciam na lista. Falta: OCR de PDF escaneado e compactados |
 | Cowork (salas, tarefas, decisões, importação como dado) | parcial | `tests/cowork.test.ts`; agentes não respondem na sala (inferência) |
 | Voz: pt/en/es (microfone escolhido; fala por idioma detectado) | parcial | `tests/idiomavoz.test.ts`. Falta: duas vias de baixa latência, interrupção natural, escolha de gênero (o navegador não informa de forma confiável) |
-| Rotinas automáticas dos agentes (condição, frequência, limite, log, cancelamento) | pendente / parcial | O app só roda com o navegador aberto; existe "Operação" com autonomia sugerir/agir e log. Rotina em segundo plano exige executor (Cloudflare Cron/Queues) | Autorizar/criar o executor na conta Cloudflare |
+| Rotinas automáticas dos agentes | parcial | Rotinas locais (relatório do dia/lembrete, dias, limite diário, deduplicação, pausa/exclusão): `tests/rotinas.test.ts`, E2E. Só rodam com o navegador aberto; em segundo plano exige executor (Cloudflare Cron/Queues) | Autorizar/criar o executor na conta Cloudflare |
 | Imperium (estratégia, funil, CRM) | parcial | Painel Imperium existe; sem dados de mercado reais (não inventados) |
 | Educação e laboratórios 2D/3D | parcial | Lab, Aula, Atlas existem no app (testes `lab.test.ts`, `estudo.test.ts`); validação científica por revisão humana pendente |
 | Controle do computador pelo Max (escopo, aprovação por ação, PARAR, auditoria) | concluído (local) | `tests/test_motor.py::TestComputador` (9) + E2E; ver `relatorios/PLANO.md`. Precisa do PC do dono para uso real |
 | Widgets do painel inicial | concluído (local) | E2E: dados reais ou "sem medição", 3 tamanhos |
-| Vibe Coder / CodeGraph | parcial (método do Maestro atualizado); análise estrutural | Existe editor/Código simples; análise estrutural de repositório (referências, impacto) não implementada; Graphify/Serena disponíveis como conectores mas não integrados ao produto |
+| Vibe Coder / CodeGraph | parcial | Análise estrutural léxica no navegador (grafo de imports, impacto, testes afetados, ciclos, órfãos): `tests/analisecodigo.test.ts` (7), E2E. Limite: não resolve alias além de @/ nem chamadas entre funções; CodeGraph/Graphify não integrados ao produto |
 | Avaliação de frameworks de agentes (CrewAI, LangGraph…) | pendente | Sem valor demonstrado; evitar redundância (instrução 11) |
 
 ## P3–P4 — experiência, desempenho, refinamentos
 | Item | Estado | Evidência |
 |---|---|---|
 | Acessibilidade (axe) e responsividade 3 resoluções | concluído (local) | E2E Playwright: 12 testes |
-| Desempenho/carga/recuperação | pendente | Sem teste de carga; medição só local |
+| Desempenho/carga/recuperação | parcial | `scripts/carga.mjs`, medido em `relatorios/carga-2026-12-17.json`: GET / ~161/s (1 conc.) a ~242/s (32 conc.), p95 154 ms, tudo 200; limitador de /api/chat devolveu 429 após 20 (uma máquina, não é capacidade de produção) |
 | Meta 64 GiB de RAM / 240 GB | bloqueado | Sem provisionamento comprovado; recursos de nós distintos não somam RAM; nada contado |
 | Importar conversas de ChatGPT/Claude/Gemini | parcial | Importação em salas Cowork (JSON/texto) |
 

@@ -11,6 +11,7 @@ import { chaveMetrica } from "@/lib/nucleo/metricas";
 import { listar } from "@/lib/nucleo/memoriaAgente";
 import { ECOSSISTEMA } from "@/lib/nucleo/agentes";
 import { salas } from "@/lib/cowork";
+import RotinasPainel from "./RotinasPainel";
 
 const ATALHOS: { id: string; nome: string }[] = [
   { id: "max", nome: "Max" }, { id: "invictus", nome: "Invictus" }, { id: "prime", nome: "Prime" }, { id: "honor", nome: "Honor" },
@@ -73,6 +74,7 @@ export default function Widgets({ state, hojeIso, onAgente, onAbrir }: { state: 
           {ATALHOS.map((a) => <button key={a.id} type="button" className="ask" onClick={() => { onAgente(a.id); onAbrir("chat"); }}>{a.nome}</button>)}
         </div>
       </article>
+      <RotinasPainel />
     </section>
   );
 }
