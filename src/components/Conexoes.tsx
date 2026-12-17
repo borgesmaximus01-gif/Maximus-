@@ -16,6 +16,7 @@ import IdiomaVoz from "./IdiomaVoz";
 import ComputadorPainel from "./ComputadorPainel";
 import SkillsPainel from "./SkillsPainel";
 import TarefasPainel from "./TarefasPainel";
+import NosPainel from "./NosPainel";
 import BackupLocal from "./BackupLocal";
 import AnaliseRepo from "./AnaliseRepo";
 import MotorLocal from "./MotorLocal";
@@ -54,6 +55,7 @@ export default function Conexoes({ backup, restaurar, onToast }: Props) {
       <Cowork />
       <IdiomaVoz />
       <ComputadorPainel />
+      <NosPainel />
       <TarefasPainel />
       <SkillsPainel />
       <BackupLocal />

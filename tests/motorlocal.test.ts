@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { algebraSimbolica, saudeMotor, testarNoMotor } from "@/lib/motorLocal";
+import { algebraSimbolica, listarNos, rotearNos, saudeMotor, testarNoMotor } from "@/lib/motorLocal";
 import { readFileSync } from "node:fs";
 
 const cred = { token: "t".repeat(40), porta: 47810 };
@@ -30,6 +30,18 @@ describe("cliente do motor local (fetch simulado: prova o cliente, não o motor)
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:47810/matematica/simbolica");
     expect(JSON.parse(String(init.body))).toEqual({ operacao: "derivar", expressao: "x^2", variavel: "x" });
+  });
+  it("nós externos: lista sem valor de chave e roteia com fallback explícito", async () => {
+    vi.stubGlobal("fetch", resp({ nos: [{ id: "nvidia", tipo: "api-gratuita", host: "integrate.api.nvidia.com", modelos: ["m"], cota: "c", chave: false, variavel: "NVIDIA_API_KEY" }] }));
+    const n = await listarNos(cred);
+    expect(n[0].chave).toBe(false);
+    const f = resp({ texto: "ok", ms: 5, no: "groq", modelo: "m", tentativas: [{ no: "nvidia", status: 429, motivo: "x" }], fallback: true });
+    vi.stubGlobal("fetch", f);
+    const r = await rotearNos(cred, [{ no: "nvidia", modelo: "m" }, { no: "groq", modelo: "m" }], [{ role: "user", content: "oi" }], "id1");
+    expect(r.fallback).toBe(true);
+    expect(r.tentativas?.[0].status).toBe(429);
+    const [url] = f.mock.calls[0] as unknown as [string];
+    expect(url).toBe("http://127.0.0.1:47810/nos/rotear");
   });
   it("a CSP libera o motor local e nenhum outro endereço novo", () => {
     const csp = readFileSync("src/proxy.ts", "utf8");

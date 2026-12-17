@@ -102,12 +102,17 @@ def chamar_provedor(prov: str, modelo: str, mensagens: list[dict], max_tokens: i
     chave = chave_de(prov)
     if PROVEDORES[prov]["env"] and not chave:
         raise MotorErro(401, f"sem chave: defina a variável {PROVEDORES[prov]['env']}")
+    base = _base_ollama() + "/v1" if prov == "ollama" and os.environ.get("OLLAMA_HOST") else PROVEDORES[prov]["base"]
+    return chamar_openai(base, chave, modelo, mensagens, max_tokens, timeout)
+
+
+def chamar_openai(base: str, chave: str | None, modelo: str, mensagens: list[dict], max_tokens: int = 1200, timeout: float = 90.0) -> dict:
+    """POST {base}/chat/completions (formato OpenAI). A base vem SEMPRE da lista fixa ou da config do dono, nunca do cliente."""
     cab = {"Content-Type": "application/json"}
     if chave:
         cab["Authorization"] = f"Bearer {chave}"
     corpo = json.dumps({"model": modelo, "messages": mensagens, "max_tokens": max_tokens, "temperature": 0.4, "stream": False}).encode()
-    base = _base_ollama() + "/v1" if prov == "ollama" and os.environ.get("OLLAMA_HOST") else PROVEDORES[prov]["base"]
-    req = urllib.request.Request(base + "/chat/completions", data=corpo, headers=cab, method="POST")
+    req = urllib.request.Request(base.rstrip("/") + "/chat/completions", data=corpo, headers=cab, method="POST")
     t0 = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -588,6 +593,108 @@ class Computador:
 
 
 # ------------------------------------------------------------------ servidor local
+# ---- nós remotos (RAM/GPU/armazenamento de OUTRAS máquinas, só camadas gratuitas) ----------------
+_NO_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+_ENV_RE = re.compile(r"^[A-Z][A-Z0-9_]{2,63}$")
+NOS_PADRAO = ("nvidia", "openrouter", "groq", "gemini")  # ordem padrão para tarefas pesadas (modelos grandes primeiro)
+COTAS_PADRAO = {
+    "nvidia": "NVIDIA Build: camada gratuita de protótipo, ~40 req/min relatadas em fórum (sem número oficial achado); não é para produção",
+    "openrouter": "OpenRouter: modelos ':free', 20 req/min e 50 req/dia sem crédito comprado (limites por conta, mudam sem aviso)",
+    "groq": "Groq: camada gratuita com limites por modelo e por minuto/dia; confira o painel da sua conta",
+    "gemini": "Gemini API: camada gratuita com limites por modelo; confira o painel da sua conta",
+}
+
+
+class Nos:
+    """Roteia inferência para máquinas externas. O dono declara os nós em config["nos"]; o cliente só escolhe entre eles.
+    Fallback é sempre EXPLÍCITO (a resposta lista cada tentativa e a causa); chaves só em variáveis de ambiente do PC."""
+
+    def __init__(self, cfg_nos: list | None = None, getenv=os.environ.get):
+        self.getenv, self.nos, self.cancelados, self.trava = getenv, {}, set(), threading.Lock()
+        for pid in NOS_PADRAO:
+            c = PROVEDORES[pid]
+            self.nos[pid] = {"id": pid, "tipo": "api-gratuita", "base": c["base"], "env": c["env"], "modelos": [c["modelo"]], "cota": COTAS_PADRAO[pid], "timeout": 90.0}
+        for n in (cfg_nos or []):
+            self._adicionar(n)
+
+    def _adicionar(self, n) -> None:
+        if not isinstance(n, dict):
+            return
+        nid, base, env = str(n.get("id", "")), str(n.get("base", "")), n.get("env")
+        host = re.match(r"^(https?)://([^/:?#]+)(:\d+)?(/[A-Za-z0-9._~/-]*)?$", base)
+        local = bool(host) and host.group(2) in ("127.0.0.1", "localhost")
+        if not _NO_ID.match(nid) or nid in PROVEDORES or not host or (host.group(1) != "https" and not local):
+            raise MotorErro(400, f"nó inválido ({nid[:32]}): id minúsculo, base https:// (http só em 127.0.0.1) e id fora dos provedores fixos")
+        if env is not None and not _ENV_RE.match(str(env)):
+            raise MotorErro(400, f"nó {nid}: nome de variável de ambiente inválido")
+        modelos = [str(m) for m in (n.get("modelos") or []) if MODELO_RE.match(str(m))][:20]
+        if not modelos:
+            raise MotorErro(400, f"nó {nid}: sem modelos válidos")
+        tipo = n.get("tipo") if n.get("tipo") in ("api-gratuita", "gpu-gratis", "vm-gratis", "propria") else "api-gratuita"
+        self.nos[nid] = {"id": nid, "tipo": tipo, "base": base, "env": env, "modelos": modelos, "cota": str(n.get("cota", ""))[:300], "timeout": min(float(n.get("timeout", 120)), 600.0)}
+
+    def _chave(self, n: dict) -> str | None:
+        return self.getenv(n["env"]) if n["env"] else None
+
+    def listar(self) -> list[dict]:
+        return [{"id": n["id"], "tipo": n["tipo"], "host": re.sub(r"^https?://", "", n["base"]).split("/")[0], "modelos": n["modelos"], "cota": n["cota"],
+                 "chave": bool(self._chave(n)) if n["env"] else None, "variavel": n["env"]} for n in self.nos.values()]
+
+    def cancelar(self, rid: str) -> dict:
+        with self.trava:
+            self.cancelados.add(rid[:64])
+        return {"ok": True}
+
+    def inferir(self, no: str, modelo: str, msgs: list[dict], max_tokens: int = 1200, rid: str = "") -> dict:
+        n = self.nos.get(no)
+        if not n:
+            raise MotorErro(400, "nó desconhecido (só os configurados)")
+        if modelo not in n["modelos"]:
+            raise MotorErro(400, "modelo não declarado neste nó")
+        chave = self._chave(n)
+        if n["env"] and not chave:
+            raise MotorErro(401, f"sem chave: defina {n['env']} no PC (só no motor)")
+        resultado: dict = {}
+
+        def trabalhar():
+            try:
+                resultado["ok"] = chamar_openai(n["base"], chave, modelo, msgs, max_tokens, n["timeout"])
+            except MotorErro as e:
+                resultado["erro"] = e
+            except Exception as e:  # pragma: no cover
+                resultado["erro"] = MotorErro(502, type(e).__name__)
+
+        t = threading.Thread(target=trabalhar, daemon=True)
+        t.start()
+        fim = time.monotonic() + n["timeout"] + 5
+        while t.is_alive():
+            with self.trava:
+                if rid and rid[:64] in self.cancelados:
+                    self.cancelados.discard(rid[:64])
+                    raise MotorErro(499, "cancelado pelo dono (a máquina remota pode terminar sozinha; nada é aproveitado)")
+            if time.monotonic() > fim:
+                raise MotorErro(504, "tempo esgotado no nó")
+            t.join(0.1)
+        if "erro" in resultado:
+            raise resultado["erro"]
+        return {**resultado["ok"], "no": no, "modelo": modelo}
+
+    def rotear(self, preferencias: list[dict], msgs: list[dict], max_tokens: int = 1200, rid: str = "") -> dict:
+        """Tenta em ordem. Cada falha entra em `tentativas` com a causa real; se tudo falhar, o erro diz isso (sem resposta inventada)."""
+        if not preferencias:
+            preferencias = [{"no": nid, "modelo": self.nos[nid]["modelos"][0]} for nid in self.nos if self._chave(self.nos[nid]) or not self.nos[nid]["env"]]
+        tentativas = []
+        for pref in preferencias[:6]:
+            try:
+                r = self.inferir(str(pref.get("no")), str(pref.get("modelo")), msgs, max_tokens, rid)
+                return {**r, "tentativas": tentativas, "fallback": bool(tentativas)}
+            except MotorErro as e:
+                tentativas.append({"no": str(pref.get("no"))[:32], "status": e.status, "motivo": e.mensagem[:200]})
+                if e.status == 499:
+                    raise
+        raise MotorErro(503, "nenhum nó respondeu: " + "; ".join(f"{t['no']}={t['status']}" for t in tentativas))
+
+
 def carregar_config(caminho: Path = CONFIG) -> dict:
     cfg: dict = {}
     if caminho.exists():
@@ -813,6 +920,7 @@ class Tarefas:
 
 def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
     ritmo = Ritmo()
+    nos = Nos(cfg.get("nos"))
     pc = Computador(cfg, CONFIG.with_name(CONFIG.stem + "-auditoria.jsonl"))
 
     def _inferir_tarefa(prompt: str, modelo) -> str:
@@ -892,6 +1000,8 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
                 return self._enviar(200, pc.estado())
             if self.path == "/tarefas/listar":
                 return self._enviar(200, {"tarefas": tarefas.listar(), "trabalhador": bool(tarefas._thread and tarefas._thread.is_alive())})
+            if self.path == "/nos/listar":
+                return self._enviar(200, {"nos": nos.listar()})
             if self.path == "/computador/auditoria":
                 return self._enviar(200, {"itens": pc.lista_auditoria()})
             self._enviar(404, {"erro": "não existe"})
@@ -915,6 +1025,17 @@ def criar_servidor(cfg: dict, porta: int | None = None) -> ThreadingHTTPServer:
                     if not msgs:
                         raise MotorErro(400, "sem mensagens")
                     return self._enviar(200, chamar_provedor(str(p.get("prov")), str(p.get("modelo")), msgs, min(int(p.get("max_tokens", 1200)), 4000)))
+                if self.path in ("/nos/inferir", "/nos/rotear"):
+                    msgs = [{"role": m["role"], "content": str(m["content"])[:6000]} for m in p.get("mensagens", [])[:16] if isinstance(m, dict) and m.get("role") in ("user", "assistant", "system")]
+                    if not msgs:
+                        raise MotorErro(400, "sem mensagens")
+                    mt, rid = min(int(p.get("max_tokens", 1200)), 4000), str(p.get("id", ""))
+                    if self.path == "/nos/inferir":
+                        return self._enviar(200, nos.inferir(str(p.get("no")), str(p.get("modelo")), msgs, mt, rid))
+                    prefs = [x for x in (p.get("preferencias") or [])[:6] if isinstance(x, dict)]
+                    return self._enviar(200, nos.rotear(prefs, msgs, mt, rid))
+                if self.path == "/nos/cancelar":
+                    return self._enviar(200, nos.cancelar(str(p.get("id", ""))))
                 if self.path.startswith("/computador/"):
                     rota = self.path[len("/computador/"):]
                     if rota == "propor":

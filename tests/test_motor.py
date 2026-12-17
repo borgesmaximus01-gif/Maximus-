@@ -415,6 +415,116 @@ class TestRitmo(unittest.TestCase):
         self.assertFalse(all(r.ok() for _ in range(200)))
 
 
+class _NoFalso(BaseHTTPRequestHandler):
+    visto_auth = []
+
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length"))
+        self.rfile.read(n)
+        _NoFalso.visto_auth.append((self.path, self.headers.get("Authorization")))
+        if self.path.startswith("/limitado"):
+            self.send_response(429)
+            self.end_headers()
+            return
+        if self.path.startswith("/lento"):
+            import time as _t
+            _t.sleep(2)
+        corpo = json.dumps({"choices": [{"message": {"content": "resposta do nó " + self.path.split("/")[1]}}]}).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(corpo)))
+        self.end_headers()
+        self.wfile.write(corpo)
+
+
+class TestNosRemotos(unittest.TestCase):
+    """Nós externos: servidor HTTP local fala o formato OpenAI (DUPLO de teste: prova roteamento, auth, fallback e cancelamento, NÃO a qualidade de um modelo)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.f = HTTPServer(("127.0.0.1", 0), _NoFalso)
+        threading.Thread(target=cls.f.serve_forever, daemon=True).start()
+        b = f"http://127.0.0.1:{cls.f.server_port}"
+        cls.cfg = [
+            {"id": "gpu-ok", "tipo": "gpu-gratis", "base": b + "/ok", "env": "NO_OK_CHAVE", "modelos": ["m-grande"], "cota": "teste"},
+            {"id": "gpu-lim", "base": b + "/limitado", "env": None, "modelos": ["m-grande"]},
+            {"id": "gpu-lento", "base": b + "/lento", "env": None, "modelos": ["m-grande"], "timeout": 10},
+        ]
+        cls.env = {"NO_OK_CHAVE": "segredo-do-no"}
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.f.shutdown()
+
+    def nos(self):
+        return motor.Nos(self.cfg, getenv=lambda k, d=None: self.env.get(k, d))
+
+    M = [{"role": "user", "content": "oi"}]
+
+    def test_lista_sem_expor_chave_e_diz_se_ha(self):
+        lst = self.nos().listar()
+        ids = {n["id"]: n for n in lst}
+        self.assertTrue(ids["gpu-ok"]["chave"])
+        self.assertFalse(ids["nvidia"]["chave"])  # sem NVIDIA_API_KEY aqui
+        self.assertNotIn("segredo-do-no", json.dumps(lst))
+        self.assertTrue(all(n["cota"] for n in lst if n["id"] in ("nvidia", "openrouter", "groq", "gemini")))
+
+    def test_inferencia_remota_com_chave_so_do_ambiente(self):
+        _NoFalso.visto_auth.clear()
+        r = self.nos().inferir("gpu-ok", "m-grande", self.M)
+        self.assertEqual(r["texto"], "resposta do nó ok")
+        self.assertEqual(r["no"], "gpu-ok")
+        self.assertIn(("/ok/chat/completions", "Bearer segredo-do-no"), _NoFalso.visto_auth)
+
+    def test_sem_chave_recusa_sem_chamar_a_rede(self):
+        _NoFalso.visto_auth.clear()
+        n = motor.Nos(self.cfg, getenv=lambda k, d=None: None)
+        with self.assertRaises(motor.MotorErro) as c:
+            n.inferir("gpu-ok", "m-grande", self.M)
+        self.assertEqual(c.exception.status, 401)
+        self.assertEqual(_NoFalso.visto_auth, [])
+
+    def test_fallback_explicito_lista_a_causa_de_cada_falha(self):
+        r = self.nos().rotear([{"no": "gpu-lim", "modelo": "m-grande"}, {"no": "gpu-ok", "modelo": "m-grande"}], self.M)
+        self.assertTrue(r["fallback"])
+        self.assertEqual(r["no"], "gpu-ok")
+        self.assertEqual(r["tentativas"][0]["no"], "gpu-lim")
+        self.assertEqual(r["tentativas"][0]["status"], 429)
+
+    def test_tudo_falhando_vira_erro_sem_resposta_inventada(self):
+        with self.assertRaises(motor.MotorErro) as c:
+            self.nos().rotear([{"no": "gpu-lim", "modelo": "m-grande"}], self.M)
+        self.assertEqual(c.exception.status, 503)
+        self.assertIn("gpu-lim=429", c.exception.mensagem)
+
+    def test_cancelamento_interrompe_a_espera(self):
+        import time as _t
+        n = self.nos()
+        threading.Timer(0.3, lambda: n.cancelar("req1")).start()
+        t0 = _t.monotonic()
+        with self.assertRaises(motor.MotorErro) as c:
+            n.inferir("gpu-lento", "m-grande", self.M, rid="req1")
+        self.assertEqual(c.exception.status, 499)
+        self.assertLess(_t.monotonic() - t0, 1.5)
+
+    def test_cliente_nao_escolhe_endereco_nem_modelo_nao_declarado(self):
+        n = self.nos()
+        for no, mod in (("http://evil.test", "m"), ("gpu-ok", "outro-modelo"), ("../x", "m")):
+            with self.assertRaises(motor.MotorErro):
+                n.inferir(no, mod, self.M)
+
+    def test_config_invalida_e_recusada(self):
+        for ruim in ({"id": "x", "base": "http://exemplo.com", "modelos": ["m"]},      # http fora do PC
+                     {"id": "nvidia", "base": "https://a.com", "modelos": ["m"]},      # sobrescrever provedor fixo
+                     {"id": "Maiusc", "base": "https://a.com", "modelos": ["m"]},
+                     {"id": "y", "base": "https://a.com", "modelos": []},
+                     {"id": "z", "base": "https://a.com", "modelos": ["m"], "env": "minusculo"}):
+            with self.assertRaises(motor.MotorErro, msg=str(ruim)):
+                motor.Nos([ruim])
+
+
 if __name__ == "__main__":
     unittest.main()
 

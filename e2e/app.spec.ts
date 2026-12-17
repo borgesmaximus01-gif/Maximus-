@@ -88,6 +88,21 @@ test.describe("motor local (processo Python real)", () => {
     await expect(card.getByRole("status")).toContainText(/Nenhum modelo local/, { timeout: 15_000 });
   });
 
+  test("nós externos: lista a cota e diz a verdade quando não há chave no PC", async ({ page }) => {
+    await abrirConexoes(page);
+    const motor = page.locator("article:has(h3:text('Motor local'))");
+    await motor.getByLabel("Token do motor").fill(token);
+    await motor.getByRole("button", { name: "Conectar" }).click();
+    await expect(motor.getByText("Conectado", { exact: true })).toBeVisible({ timeout: 15_000 });
+    const n = page.getByLabel("Nós externos");
+    await expect(n).toContainText("nvidia", { timeout: 15_000 });
+    await expect(n).toContainText("sem chave (defina NVIDIA_API_KEY)");
+    await expect(n).toContainText("OpenRouter: modelos ':free'");
+    await n.getByLabel("Pergunta ao modelo grande").fill("Quanto é 2+2?");
+    await n.getByRole("button", { name: "Perguntar" }).click();
+    await expect(n.getByRole("alert")).toContainText("Nenhum nó tem chave");
+  });
+
   test("tarefas persistentes: o trabalhador executa em segundo plano e, sem modelo local, falha com a causa real", async ({ page }) => {
     await abrirConexoes(page);
     const motor = page.locator("article:has(h3:text('Motor local'))");

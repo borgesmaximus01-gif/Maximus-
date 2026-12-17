@@ -203,3 +203,20 @@ const Algebra = z.object({ operacao: z.string(), resultado: z.string(), latex: z
 export async function algebraSimbolica(c: CredMotor, operacao: "simplificar" | "derivar" | "integrar" | "resolver" | "expandir" | "fatorar", expressao: string, variavel = "x") {
   return Algebra.parse(await chamar(c, "/matematica/simbolica", { operacao, expressao, variavel }));
 }
+
+const NoRemoto = z.object({ id: z.string(), tipo: z.string(), host: z.string(), modelos: z.array(z.string()), cota: z.string(), chave: z.boolean().nullable(), variavel: z.string().nullable() });
+export type NoRemoto = z.infer<typeof NoRemoto>;
+const Tentativa = z.object({ no: z.string(), status: z.number(), motivo: z.string() });
+const RespostaNo = z.object({ texto: z.string(), ms: z.number(), no: z.string(), modelo: z.string(), tentativas: z.array(Tentativa).optional(), fallback: z.boolean().optional() });
+export type RespostaNo = z.infer<typeof RespostaNo>;
+
+/** Nós externos (RAM/GPU de outras máquinas, só camadas gratuitas), declarados pelo dono no arquivo do motor. */
+export async function listarNos(c: CredMotor): Promise<NoRemoto[]> {
+  return z.object({ nos: z.array(NoRemoto) }).parse(await chamar(c, "/nos/listar")).nos;
+}
+type Msg = { role: "system" | "user" | "assistant"; content: string };
+/** Tenta os nós na ordem dada; o fallback é explícito (cada falha volta em `tentativas`). */
+export async function rotearNos(c: CredMotor, preferencias: { no: string; modelo: string }[], mensagens: Msg[], id: string): Promise<RespostaNo> {
+  return RespostaNo.parse(await chamar(c, "/nos/rotear", { preferencias, mensagens, id }));
+}
+export const cancelarNos = (c: CredMotor, id: string) => chamar(c, "/nos/cancelar", { id });
